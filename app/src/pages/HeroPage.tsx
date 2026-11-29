@@ -49,8 +49,11 @@ export function HeroPage() {
       {p && (
         <>
           <Panel className="hero-page__matchups">
-            <section>
-              <h3 className="section-title">Способности</h3>
+            <section className="hero-page__dota">
+              <h3 className="section-title">
+                <Ti icon={Swords} />
+                Способности, таланты и характеристики
+              </h3>
               {id && <HeroAbilities hero={id} />}
             </section>
             <MatchupList icon={Swords} title="Хорош против" rows={p.matchups.counters} />

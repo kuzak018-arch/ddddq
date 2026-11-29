@@ -133,6 +133,7 @@ function createFilter(id: string): { filter: SVGFilterElement; image: SVGFEImage
   const blur = document.createElementNS(SVG_NS, 'feGaussianBlur');
   blur.setAttribute('in', 'map');
   blur.setAttribute('stdDeviation', '1.5');
+  blur.setAttribute('edgeMode', 'duplicate');
   blur.setAttribute('result', 'smooth');
 
   const map = document.createElementNS(SVG_NS, 'feDisplacementMap');
@@ -147,23 +148,29 @@ function createFilter(id: string): { filter: SVGFilterElement; image: SVGFEImage
 }
 
 /**
- * Turns on edge refraction for a top-level glass element (nested glass would only
- * refract its parent's tint, so it isn't worth the cost there).
- * Returns a disposer.
+ * Turns on real SVG optical edge refraction on a dedicated `.glass__lens` wallpaper layer inside
+ * a top-level glass element. Using normal `filter: url(#id)` on a viewport-aligned wallpaper layer
+ * instead of `backdrop-filter: url(#id)` completely avoids WebView2's broken 256px compositor
+ * tile seams over gradients while keeping true convex lens bending along the rounded bezel.
  */
-export function refract(el: HTMLElement, opts: RefractOptions = {}): () => void {
-  if (!refractionSupported) return () => {};
+export function refract(el: HTMLElement, lensEl: HTMLElement, opts: RefractOptions = {}): () => void {
   const id = `lg-refract-${++counter}`;
   const { filter, image, map } = createFilter(id);
-  const bezel = opts.bezel ?? 22;
-  const scale = opts.scale ?? 36;
-  const blur = opts.blur ?? 18;
-  const saturate = opts.saturate ?? 185;
+  const bezel = opts.bezel ?? 26;
+  const scale = opts.scale ?? 42;
+  const saturate = opts.saturate ?? 130;
   let lastKey = '';
   let frame = 0;
 
+  const syncPos = (): void => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--lx', `${-Math.round(r.left)}px`);
+    el.style.setProperty('--ly', `${-Math.round(r.top)}px`);
+  };
+
   const update = (): void => {
     frame = 0;
+    syncPos();
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     if (!w || !h) return;
@@ -177,22 +184,33 @@ export function refract(el: HTMLElement, opts: RefractOptions = {}): () => void 
     image.setAttribute('height', String(h));
     image.setAttribute('href', displacementMap(w, h, radius, Math.min(bezel, w / 3, h / 3)));
     map.setAttribute('scale', String(scale));
-    el.style.setProperty('--refract-filter', `url(#${id}) blur(${blur}px) saturate(${saturate}%)`);
+    lensEl.style.filter = `url(#${id}) saturate(${saturate}%)`;
     el.classList.add('is-refracting');
   };
 
-  const ro = new ResizeObserver(() => {
+  const schedule = () => {
     if (!frame) frame = requestAnimationFrame(update);
-  });
+  };
+
+  const ro = new ResizeObserver(schedule);
   ro.observe(el);
+  window.addEventListener('resize', schedule);
+  // Re-sync viewport offset once page/layout entry transitions finish
+  const t1 = window.setTimeout(syncPos, 120);
+  const t2 = window.setTimeout(syncPos, 420);
   update();
 
   return () => {
     ro.disconnect();
+    window.removeEventListener('resize', schedule);
+    window.clearTimeout(t1);
+    window.clearTimeout(t2);
     cancelAnimationFrame(frame);
     filter.remove();
+    lensEl.style.filter = '';
     el.classList.remove('is-refracting');
-    el.style.removeProperty('--refract-filter');
+    el.style.removeProperty('--lx');
+    el.style.removeProperty('--ly');
   };
 }
 

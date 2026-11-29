@@ -1,5 +1,6 @@
-import { type CSSProperties, type ElementType, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ElementType, type ReactNode } from 'react';
 
+import { refract } from '../glass/refraction';
 import { useUi } from '../state/ui';
 
 interface Props {
@@ -15,10 +16,25 @@ interface Props {
 }
 
 export function Glass({ as: Tag = 'div', className = '', refracting, strong, inset, children, ...rest }: Props) {
+  const ref = useRef<HTMLElement>(null);
+  const lensRef = useRef<HTMLDivElement>(null);
   const on = useUi((s) => s.refraction && !s.performance);
-  const cls = ['glass', strong && 'glass--strong', inset && 'glass--inset', refracting && on && 'is-refracting', className].filter(Boolean).join(' ');
+  const layout = useUi((s) => s.layout);
+  const active = !!refracting && on && !inset;
+  useEffect(() => {
+    if (!active || !ref.current || !lensRef.current) return;
+    return refract(ref.current, lensRef.current, { bezel: 28, scale: 46, saturate: 135 });
+  }, [active, layout]);
+  const cls = ['glass', strong && 'glass--strong', inset && 'glass--inset', className].filter(Boolean).join(' ');
   return (
-    <Tag className={cls} {...rest}>
+    <Tag ref={ref} className={cls} {...rest}>
+      {active && (
+        <div className="glass__lens-clip" aria-hidden>
+          <div ref={lensRef} className="glass__lens">
+            <div className="glass__lens-bg" />
+          </div>
+        </div>
+      )}
       {children}
     </Tag>
   );

@@ -9628,3 +9628,683 @@ tr.is-clickable {
   flex: none;
   margin-top: 1px;
 }
+
+/* ==========================================================================
+   Hero Page -> Dota 2 Client-Style HUD (Abilities, Tooltip, Talents, Stats)
+   ========================================================================== */
+.dhud {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dhud__intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(22, 28, 38, 0.72), rgba(14, 18, 26, 0.8));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.dhud__hype {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.dhud__complex {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex: none;
+}
+.dhud__complex > span:first-child {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.dhud__diamonds {
+  display: inline-flex;
+  gap: 6px;
+}
+.dhud__diamonds i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+}
+.dhud__diamonds i.is-on {
+  border-color: #f3d280;
+  background: #f3d280;
+  box-shadow: 0 0 8px rgba(243, 210, 128, 0.6);
+}
+
+/* Facets (Аспекты) */
+.dhud__facets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+.dhud-facet {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fc, #4fa3ff) 20%, rgba(16, 20, 28, 0.88)), rgba(13, 17, 24, 0.9));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fc, #4fa3ff) 42%, transparent);
+}
+.dhud-facet--c0 { --fc: #e65c4f; }
+.dhud-facet--c1 { --fc: #f0a442; }
+.dhud-facet--c2 { --fc: #4ec774; }
+.dhud-facet--c3 { --fc: #4fa3ff; }
+.dhud-facet--c4 { --fc: #b278ff; }
+.dhud-facet--c5 { --fc: #9ea8b8; }
+.dhud-facet b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.dhud-facet p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--text-2);
+}
+
+/* Dota 2 Skill Bar */
+.dhud__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(32, 39, 52, 0.92) 0%, rgba(15, 19, 27, 0.95) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 8px 22px -12px rgba(0, 0, 0, 0.75);
+}
+.dhud__slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 52px;
+  height: 58px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.25));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, background 0.18s ease;
+}
+.dhud__slot small {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+.dhud__slot:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.dhud__slot--talent.is-on {
+  color: #f6d57f;
+  background: linear-gradient(180deg, rgba(242, 193, 78, 0.22), rgba(70, 48, 12, 0.45));
+  box-shadow: inset 0 0 0 1.5px #f0c96e, 0 0 14px -2px rgba(240, 201, 110, 0.45);
+}
+.dhud__slot--innate .dhud__hex {
+  display: inline-flex;
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+  overflow: hidden;
+  width: 36px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  background: #232a36;
+}
+.dhud__slot--innate.is-on {
+  color: #f6d57f;
+  box-shadow: inset 0 0 0 1.5px #f0c96e, 0 0 12px -2px rgba(240, 201, 110, 0.4);
+}
+.dhud__slot--aghs {
+  margin-left: auto;
+}
+.dhud__slot--aghs.is-on {
+  color: #79c4ff;
+  background: linear-gradient(180deg, rgba(66, 165, 255, 0.24), rgba(14, 42, 82, 0.55));
+  box-shadow: inset 0 0 0 1.5px #57b4ff, 0 0 14px -2px rgba(66, 165, 255, 0.5);
+}
+.dhud__skills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.dhud__skill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #10141c;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.16),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, filter 0.18s ease;
+}
+.dhud__skill .ability-icon {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 4px;
+}
+.dhud__skill:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), 0 8px 18px rgba(0, 0, 0, 0.6);
+}
+.dhud__skill.is-ult {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(240, 201, 110, 0.55),
+    0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.dhud__skill.is-on {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 2px #f2c864,
+    0 0 18px -2px rgba(242, 200, 100, 0.65);
+}
+.dhud__key {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 2;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(8, 10, 15, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  font: 700 10px/16px var(--font-mono);
+  color: #eef2f7;
+  text-align: center;
+}
+.dhud__aghs-dots {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 2;
+  display: flex;
+  gap: 3px;
+}
+.dhud__aghs-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75);
+}
+.dhud__aghs-dots i.is-scepter {
+  background: #4db8ff;
+  box-shadow: 0 0 6px #4db8ff, 0 0 0 1px rgba(0, 0, 0, 0.75);
+}
+.dhud__aghs-dots i.is-shard {
+  background: #a580ff;
+  box-shadow: 0 0 6px #a580ff, 0 0 0 1px rgba(0, 0, 0, 0.75);
+}
+
+/* Authentic Dota 2 Ability Tooltip Card */
+.dtip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(24, 30, 41, 0.94) 0%, rgba(14, 18, 26, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 12px 28px -14px rgba(0, 0, 0, 0.75);
+}
+.dtip.is-ult {
+  box-shadow:
+    inset 0 2px 0 rgba(242, 200, 100, 0.7),
+    inset 0 0 0 1px rgba(242, 200, 100, 0.28),
+    0 12px 28px -14px rgba(0, 0, 0, 0.75);
+}
+.dtip.dtip--aghs {
+  box-shadow:
+    inset 0 2px 0 rgba(77, 184, 255, 0.75),
+    inset 0 0 0 1px rgba(77, 184, 255, 0.28),
+    0 12px 28px -14px rgba(0, 0, 0, 0.75);
+}
+.dtip__head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+.dtip__title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.dtip__name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dtip__name-row b,
+.dtip__title > b {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #f4f7fb;
+}
+.dtip__key {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  font: 700 11px var(--font-mono);
+  color: #f3d280;
+}
+.dtip__type {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #96a4ba;
+}
+.dtip.is-ult .dtip__type {
+  color: #f3d280;
+}
+.dtip__res-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+.dtip__mana,
+.dtip__cd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dtip__mana {
+  color: #7cc6ff;
+}
+.dtip__mana-sq {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #52b7ff, #1b65cc);
+  box-shadow: 0 0 6px rgba(66, 165, 255, 0.55);
+}
+.dtip__cd {
+  color: #d6deea;
+}
+.dtip__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.24);
+  font-size: 11.5px;
+}
+.dtip__meta small {
+  color: #8b99af;
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.dtip__meta b {
+  font-weight: 650;
+}
+.dtip__dmg--physical { color: #f06a5c; }
+.dtip__dmg--magical { color: #67bfff; }
+.dtip__dmg--pure { color: #f5cd6a; }
+.dtip__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #d5dde9;
+  white-space: pre-line;
+}
+.dtip__vals {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.dtip__vals > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.dtip__vals dt {
+  color: #93a1b7;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+.dtip__vals dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #f3f6fb;
+  text-align: right;
+}
+.dtip__aghs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dtip__aghs {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border-left: 3px solid #48adff;
+  background: linear-gradient(90deg, rgba(46, 134, 222, 0.2), rgba(20, 36, 60, 0.35));
+}
+.dtip__aghs--shard {
+  border-left-color: #9f7aea;
+  background: linear-gradient(90deg, rgba(138, 92, 246, 0.2), rgba(32, 22, 54, 0.35));
+}
+.dtip__aghs b {
+  display: block;
+  font-size: 12px;
+  color: #89ceff;
+  margin-bottom: 2px;
+}
+.dtip__aghs--shard b {
+  color: #c8b2ff;
+}
+.dtip__aghs p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: #d6e0ef;
+}
+.dtip__notes {
+  margin: 0;
+  padding: 8px 10px 8px 24px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #94a2b8;
+  font-style: italic;
+}
+.dtip__notes li + li {
+  margin-top: 3px;
+}
+
+/* Authentic Dota 2 Golden Talent Tree */
+.dtree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  background:
+    radial-gradient(80% 55% at 50% 0%, rgba(240, 198, 102, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(22, 24, 32, 0.92), rgba(13, 15, 22, 0.95));
+  box-shadow:
+    inset 0 1px 0 rgba(242, 200, 100, 0.35),
+    inset 0 0 0 1px rgba(242, 200, 100, 0.18);
+}
+.dtree__head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #f3d280;
+}
+.dtree__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dtree__row {
+  display: grid;
+  grid-template-columns: 1fr 38px 1fr;
+  align-items: center;
+  gap: 7px;
+}
+.dtree__opt {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(0, 0, 0, 0.26));
+  box-shadow: inset 0 0 0 1px rgba(242, 200, 100, 0.14);
+  font-size: 12px;
+  line-height: 1.3;
+  color: #e4eaf3;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+.dtree__opt:hover {
+  background: linear-gradient(180deg, rgba(242, 200, 100, 0.16), rgba(40, 30, 14, 0.45));
+  box-shadow: inset 0 0 0 1px rgba(242, 200, 100, 0.48);
+}
+.dtree__opt--l {
+  text-align: right;
+}
+.dtree__opt--r {
+  text-align: left;
+}
+.dtree__lvl {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3a3019, #15120c);
+  box-shadow:
+    inset 0 0 0 1.5px #e3b95c,
+    0 0 12px -2px rgba(227, 185, 92, 0.5);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  color: #f7db92;
+}
+
+/* Authentic Dota 2 Base Stats: HP/Mana Bars + STR/AGI/INT + Combat + Roles */
+.dstats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(20, 25, 34, 0.9), rgba(13, 17, 24, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.dstats__bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.dstats__bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  height: 24px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+}
+.dstats__bar span {
+  position: absolute;
+  right: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.dstats__bar--hp {
+  background: linear-gradient(90deg, #246828 0%, #3ca638 55%, #55c445 100%);
+}
+.dstats__bar--mp {
+  background: linear-gradient(90deg, #16498c 0%, #2b79dc 55%, #499df5 100%);
+}
+.dstats__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dstats__attrs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.dstats__attr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+}
+.dstats__attr b {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f2f5fa;
+}
+.dstats__attr small {
+  font-size: 11.5px;
+  color: #8f9eb4;
+}
+.dstats__attr.is-primary {
+  background: linear-gradient(180deg, rgba(242, 200, 100, 0.16), rgba(40, 30, 12, 0.45));
+  box-shadow: inset 0 0 0 1.5px rgba(242, 200, 100, 0.65), 0 0 12px -4px rgba(242, 200, 100, 0.45);
+}
+.dstats__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.dstats__col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.dstats__col-h {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #8e9db4;
+  margin-bottom: 2px;
+}
+.dstats__col > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.dstats__col > div span {
+  color: #9ba8bd;
+}
+.dstats__col > div b {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #edf2f8;
+}
+.dstats__roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 7px 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dstats__role {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dstats__role > span:first-child {
+  font-size: 11px;
+  font-weight: 600;
+  color: #b4c0d3;
+}
+.dstats__pips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+.dstats__pips i {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.dstats__pips i.is-on {
+  background: linear-gradient(90deg, #9ec5ff, #e8f1ff);
+  box-shadow: 0 0 6px rgba(158, 197, 255, 0.55);
+}
+
+/* Light theme polish for Dota Hero HUD */
+:root[data-theme='light'] .dhud__intro,
+:root[data-theme='light'] .dtip,
+:root[data-theme='light'] .dtree,
+:root[data-theme='light'] .dstats {
+  color: #f0f4fa;
+}
+:root[data-theme='light'] .dhud__hype {
+  color: #cbd5e4;
+}

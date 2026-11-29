@@ -8,7 +8,7 @@ import { api, subscribe } from '../api/client';
 import { useHealth, useHeroes, useSaveSettings, useSettings } from '../api/hooks';
 import type { Job, Settings } from '../api/types';
 import { BrandMark, heroArt, PRESETS } from '../components/Chrome';
-import { Panel } from '../components/Glass';
+import { Glass, Panel } from '../components/Glass';
 import { Ti } from '../components/Icons';
 import { Section } from '../components/Section';
 import { HeroSearch } from '../components/HeroSearch';
@@ -152,7 +152,7 @@ export function SettingsPage() {
   const look = !found && section === 'look';
   return (
     <div className="settings settings--nav">
-      <nav className="settings-nav glass" aria-label="Разделы настроек">
+      <Glass as="nav" className="settings-nav" refracting aria-label="Разделы настроек">
         <div className="settings-nav__search glass glass--inset">
           <Ti icon={Search} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти настройку…" spellCheck={false} />
@@ -171,7 +171,7 @@ export function SettingsPage() {
             </span>
           </button>
         ))}
-      </nav>
+      </Glass>
       {look ? (
         <AppearanceCard />
       ) : (

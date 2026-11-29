@@ -19,6 +19,7 @@ import { loadBackgroundFile } from '../state/bgstore';
 import { useUi, type Background, type Page } from '../state/ui';
 import { POS_ROLE, RoleIcon } from './DotaIcons';
 import { DEMO, DEMO_PAGES } from '../demo/api';
+import { Glass } from './Glass';
 import { IconClose, IconMax, IconMin, IconSettings, Ti } from './Icons';
 
 /** The tab pill: four tabs. «Герои» holds the hero's overview, build and top players' games
@@ -92,7 +93,7 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
       ];
 
   return (
-    <aside className={`sidenav glass sidenav--${side} ${compact ? 'sidenav--rail' : ''}`} aria-label="Навигация">
+    <Glass as="aside" className={`sidenav sidenav--${side} ${compact ? 'sidenav--rail' : ''}`} refracting aria-label="Навигация">
       {showWinBtns && (
         <div className="sidenav__winbar" data-tauri-drag-region>
           <WindowButtons />
@@ -176,7 +177,7 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
         {!compact && <span className="sidenav__foot-label">Моя позиция</span>}
         <PositionPicker vertical={compact} />
       </div>
-    </aside>
+    </Glass>
   );
 }
 

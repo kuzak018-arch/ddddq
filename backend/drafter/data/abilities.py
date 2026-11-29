@@ -190,16 +190,110 @@ def _talent_name(t: dict, bonuses: dict[str, dict[str, float]]) -> str:
     return re.sub(r"\{s:(\w+)\}", sub, t.get("name_loc") or t.get("name") or "").strip()
 
 
+DAMAGE_TYPES = {
+    1: {"key": "physical", "label": "Физический"},
+    2: {"key": "magical", "label": "Магический"},
+    4: {"key": "pure", "label": "Чистый"},
+}
+ROLE_NAMES_ORDER = [
+    ("Carry", "Керри"),
+    ("Support", "Саппорт"),
+    ("Nuker", "Нюкер"),
+    ("Disabler", "Контроль"),
+    ("Jungler", "Лесник"),
+    ("Durable", "Стойкость"),
+    ("Escape", "Побег"),
+    ("Pusher", "Пуш"),
+    ("Initiator", "Инициация"),
+]
+
+
+def _behavior_label(mask: int) -> str:
+    if mask & 2:
+        return "Пассивная"
+    if mask & 512:
+        return "Переключаемая"
+    if mask & 64:
+        return "Аура"
+    if mask & 128:
+        return "Прерываемая"
+    if mask & 8 and mask & 16:
+        return "Направленная на цель / точку"
+    if mask & 8:
+        return "Направленная на существо"
+    if mask & 16:
+        return "Направленная на область"
+    if mask & 4:
+        return "Ненаправленная"
+    return "Активная"
+
+
+def _hero_stats(hero_id: int, vh: dict | None) -> dict:
+    """Dota 2 base attributes & combat stats (Valve feed primary, OpenDota constants fallback)."""
+    od = constants._load("heroes").get(str(hero_id)) or {}
+    if vh:
+        attr_map = {0: "str", 1: "agi", 2: "int", 3: "all"}
+        primary = attr_map.get(int(vh.get("primary_attr", 0)), od.get("primary_attr") or "str")
+        return {
+            "primary_attr": primary,
+            "hp": int(round(vh.get("max_health") or 0)),
+            "hp_regen": round(float(vh.get("health_regen") or 0), 1),
+            "mana": int(round(vh.get("max_mana") or 0)),
+            "mana_regen": round(float(vh.get("mana_regen") or 0), 1),
+            "str": int(round(vh.get("str_base") or 0)),
+            "str_gain": round(float(vh.get("str_gain") or 0), 1),
+            "agi": int(round(vh.get("agi_base") or 0)),
+            "agi_gain": round(float(vh.get("agi_gain") or 0), 1),
+            "int": int(round(vh.get("int_base") or 0)),
+            "int_gain": round(float(vh.get("int_gain") or 0), 1),
+            "dmg_min": int(round(vh.get("damage_min") or 0)),
+            "dmg_max": int(round(vh.get("damage_max") or 0)),
+            "armor": round(float(vh.get("armor") or 0), 1),
+            "mr": int(round(vh.get("magic_resistance") or 25)),
+            "ms": int(round(vh.get("movement_speed") or 300)),
+            "attack_range": int(round(vh.get("attack_range") or 150)),
+            "attack_rate": round(float(vh.get("attack_rate") or 1.7), 2),
+            "vision_day": int(round(vh.get("sight_range_day") or 1800)),
+            "vision_night": int(round(vh.get("sight_range_night") or 800)),
+        }
+    b_str = int(od.get("base_str") or 20)
+    b_agi = int(od.get("base_agi") or 20)
+    b_int = int(od.get("base_int") or 20)
+    return {
+        "primary_attr": od.get("primary_attr") or "str",
+        "hp": int((od.get("base_health") or 120) + b_str * 22),
+        "hp_regen": round(float((od.get("base_health_regen") or 0.25) + b_str * 0.1), 1),
+        "mana": int((od.get("base_mana") or 75) + b_int * 12),
+        "mana_regen": round(float((od.get("base_mana_regen") or 0.0) + b_int * 0.05), 1),
+        "str": b_str, "str_gain": round(float(od.get("str_gain") or 2.0), 1),
+        "agi": b_agi, "agi_gain": round(float(od.get("agi_gain") or 2.0), 1),
+        "int": b_int, "int_gain": round(float(od.get("int_gain") or 2.0), 1),
+        "dmg_min": int(od.get("base_attack_min") or 30),
+        "dmg_max": int(od.get("base_attack_max") or 36),
+        "armor": round(float((od.get("base_armor") or 0) + b_agi / 6.0), 1),
+        "mr": int(od.get("base_mr") or 25),
+        "ms": int(od.get("move_speed") or 300),
+        "attack_range": int(od.get("attack_range") or 150),
+        "attack_rate": round(float(od.get("attack_rate") or 1.7), 2),
+        "vision_day": int(od.get("day_vision") or 1800),
+        "vision_night": int(od.get("night_vision") or 800),
+    }
+
+
 def details(hero_id: int, download: bool = True) -> dict:
     """Every ability as the game describes it (Valve's feed, Russian): full description, notes,
     Aghanim's Scepter and Shard, cooldown / mana / range per level, the numbers with their headings,
-    and the talent tree by level. Without the feed: OpenDota's English names and descriptions."""
+    the talent tree by level, plus Dota 2 base stats, role bars, complexity and facets."""
     vh = constants.valve_hero(hero_id)
     icons = hero_abilities(hero_id, download=download)
+    stats = _hero_stats(hero_id, vh)
     if not vh:
         return {"abilities": [{**a, "full": a["desc"], "notes": [], "scepter": None, "shard": None, "cooldown": None,
-                               "mana": None, "range": None, "values": [], "ultimate": False} for a in icons.values()],
-                "talents": [], "source": "opendota"}
+                               "mana": None, "range": None, "values": [], "ultimate": False,
+                               "behavior": "Активная", "damage_type": None, "pierces_bkb": None, "dispel": None}
+                              for a in icons.values()],
+                "talents": [], "stats": stats, "complexity": 1, "role_levels": [], "hype": None, "facets": [],
+                "source": "opendota"}
     out = []
     for ab in vh["abilities"] + vh.get("facet_abilities", []):
         if not ab.get("name_loc") or ab["name"].startswith("generic_hidden"):
@@ -216,10 +310,17 @@ def details(hero_id: int, download: bool = True) -> dict:
         notes = ab.get("notes_loc") or []
         if isinstance(notes, str):
             notes = [notes]
+        beh = int(ab.get("behavior") or 0)
+        imm = int(ab.get("immunity") or 0)
+        disp = int(ab.get("dispellable") or 0)
         out.append({
             "key": ab["name"], "name": ab["name_loc"],
             "icon": (icons.get(ab["name"]) or {}).get("icon"),
             "innate": str(ab.get("ability_is_innate")) == "True", "ultimate": int(ab.get("type") or 0) == ULTIMATE,
+            "behavior": _behavior_label(beh),
+            "damage_type": DAMAGE_TYPES.get(int(ab.get("damage_type") or 0)),
+            "pierces_bkb": True if imm == PIERCES_IMMUNITY else False if imm == 4 else None,
+            "dispel": DISPEL.get(disp),
             "desc": _text(ab.get("desc_loc", ""), values),
             "notes": [n for n in (_text(x, values) for x in notes) if n],
             "scepter": _text(ab.get("scepter_loc", ""), _all_values(ab, "values_scepter")) or None,
@@ -237,7 +338,35 @@ def details(hero_id: int, download: bool = True) -> dict:
     tree = [{"level": lvl, "left": talents[2 * i] if 2 * i < len(talents) else None,
              "right": talents[2 * i + 1] if 2 * i + 1 < len(talents) else None}
             for i, lvl in enumerate((10, 15, 20, 25))]
-    return {"abilities": out, "talents": list(reversed(tree)), "source": "valve"}
+    rlevels = vh.get("role_levels") or []
+    role_bars = [
+        {"key": k, "label": lbl, "level": int(rlevels[i])}
+        for i, (k, lbl) in enumerate(ROLE_NAMES_ORDER)
+        if i < len(rlevels) and int(rlevels[i]) > 0
+    ]
+    role_bars.sort(key=lambda r: -r["level"])
+    hype_raw = vh.get("npe_desc_loc") or vh.get("hype_loc") or ""
+    hype = re.sub(r"<[^>]+>", "", hype_raw).strip() or None
+    facets = [
+        {
+            "name": f.get("name") or "",
+            "title": (f.get("title_loc") or f.get("name") or "").strip(),
+            "desc": re.sub(r"<[^>]+>", "", f.get("description_loc") or "").strip(),
+            "color": int(f.get("color") or 0),
+        }
+        for f in (vh.get("facets") or [])
+        if f.get("title_loc")
+    ]
+    return {
+        "abilities": out,
+        "talents": list(reversed(tree)),
+        "stats": stats,
+        "complexity": max(1, min(3, int(vh.get("complexity") or 1))),
+        "role_levels": role_bars,
+        "hype": hype,
+        "facets": facets,
+        "source": "valve",
+    }
 
 
 # ---------- what to watch out for: the enemies' abilities in a few words -----------------------

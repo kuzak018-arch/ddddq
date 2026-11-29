@@ -27,9 +27,42 @@
   z-index: 2;
 }
 
-/* Optical Liquid Glass edge refraction & Fresnel specular rim (artifact-free: keeps the smooth
-   pre-blurred glass-img layer instead of WebView2's live backdrop-filter, which tiled into bright
-   vertical seams over gradients). */
+/* Real SVG optical edge refraction on a viewport-aligned wallpaper layer inside `.glass`:
+   runs `filter: url(#lg-refract-...)` directly on `.glass__lens` instead of WebView2's live
+   `backdrop-filter`, giving genuine convex bezel magnification with ZERO vertical tile seams. */
+.glass__lens-clip {
+  position: absolute !important;
+  inset: 0;
+  z-index: -1 !important;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+html:not(.glass-img) .glass__lens-clip {
+  display: none;
+}
+.glass__lens {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.glass__lens-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background:
+    linear-gradient(rgba(0, 0, 0, var(--wall-dim, 0)), rgba(0, 0, 0, var(--wall-dim, 0))),
+    var(--glass-img);
+  background-size: 100vw 100vh;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0);
+}
+html.glass-img .glass.is-refracting:not(.glass--inset)::before {
+  display: none;
+}
 html.has-refraction .glass:not(.glass--inset)::after {
   background:
     var(--glass-grain, linear-gradient(transparent, transparent)),
