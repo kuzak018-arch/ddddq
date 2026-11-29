@@ -208,14 +208,14 @@ function ReadStatus() {
     queryFn: () => api<{ enabled: boolean; cautious: boolean; running: boolean; last_read: number | null; locked: number }>('/vision/status'),
     refetchInterval: phase === 'draft' ? 4000 : 20000,
   }).data;
-  let text = 'чтение экрана выкл.';
+  let text = 'экран выкл.';
   let on = false;
   if (st?.enabled) {
     const fresh = st.last_read && Date.now() / 1000 - st.last_read < 15;
     if (phase === 'draft' && fresh) {
-      text = 'драфт распознан с экрана';
+      text = 'драфт с экрана';
       on = true;
-    } else text = phase === 'draft' ? 'читаю экран…' : 'чтение экрана ждёт драфта';
+    } else text = phase === 'draft' ? 'читаю экран…' : 'ждёт драфта';
     if (st.cautious) text += ' · учится';
   }
   return (
