@@ -3049,7 +3049,7 @@ td.table__hero > * + * {
   background: var(--page-bg);
 }
 .tip:has(.meta-tip) {
-  max-width: 370px;
+  max-width: 410px;
   padding: 12px 14px;
 }
 .meta__hero-cell {
@@ -3061,12 +3061,15 @@ td.table__hero > * + * {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  min-width: 280px;
+  min-width: 310px;
 }
 .meta-tip__head {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.meta-tip__head .hero-icon {
+  flex: none;
 }
 .meta-tip__title {
   display: flex;
@@ -3140,26 +3143,31 @@ td.table__hero > * + * {
 .meta-tip__mu {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
 .meta-tip__mu-col {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 .meta-tip__mu-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 11.5px;
 }
-.meta-tip__mu-row img {
-  width: 22px;
-  height: 13px;
-  border-radius: 3px;
+.meta-tip__mu-row .hero-icon {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 4px;
+}
+.meta-tip__mu-row .hero-icon img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
-.meta-tip__mu-row span {
+.meta-tip__mu-row span:not(.hero-icon) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
