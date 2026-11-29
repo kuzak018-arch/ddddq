@@ -471,3 +471,28 @@ html[data-material='dota'] .pro__avatar {
 html[data-material='dota'] .pro__avatar--round {
   --shape: 50%;
 }
+
+/* ---- sidebar & icon rail in «Чёткий» material ---- */
+html[data-material='dota'] .sidenav {
+  border-radius: var(--radius-xl);
+}
+html[data-material='dota'] .sidenav__item {
+  border-radius: var(--radius-sm);
+}
+html[data-material='dota'] .sidenav__item.is-active {
+  color: var(--text);
+}
+html[data-material='dota'] .sidenav__pill {
+  background: var(--chip-on);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+html[data-material='dota'] .sidenav--right .sidenav__pill {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+html[data-material='dota'] .sidenav--rail .sidenav__pill {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--hairline));
+}
+html[data-material='dota'] .sidenav__search {
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}

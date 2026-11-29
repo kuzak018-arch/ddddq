@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { waitForBackend } from './api/client';
 import { useSettingsFromOtherWindow } from './api/hooks';
 import { useAfterMatch } from './lib/afterMatch';
-import { TitleBar, useCalmBackground, Wallpaper } from './components/Chrome';
+import { SideNav, SlimTopBar, TitleBar, useCalmBackground, Wallpaper } from './components/Chrome';
 import { CommandPalette } from './components/CommandPalette';
 import { Effects } from './components/Effects';
 import { Panel } from './components/Glass';
@@ -49,7 +49,7 @@ const PAGES: Record<Page, () => React.JSX.Element> = {
 const ORDER: Page[] = ['draft', 'hero', 'meta', 'profile', 'grids', 'settings'];
 
 function useAppearance() {
-  const { theme, refraction, tilt, material } = useUi();
+  const { theme, refraction, tilt, material, layout } = useUi();
   const calm = useCalmBackground(); // performance mode or a running match: no blur, no animations
   const shown = useResolvedTheme(theme);
   useEffect(() => {
@@ -60,7 +60,8 @@ function useAppearance() {
     document.documentElement.classList.toggle('has-refraction', refractionSupported && refraction && !calm);
     document.documentElement.classList.toggle('no-tilt', !tilt);
     document.documentElement.dataset.material = material;
-  }, [calm, refraction, tilt, material]);
+    document.documentElement.dataset.layout = layout;
+  }, [calm, refraction, tilt, material, layout]);
 }
 
 /** Calm motion: the system's "reduce motion" or the app's performance mode. */
@@ -174,49 +175,76 @@ export default function App() {
 
   const pages = stack.prev ? [stack.prev, stack.cur] : [stack.cur];
   const anim = useUi((s) => s.pageAnim);
+  const layout = useUi((s) => s.layout);
+  const mainBody = (
+    <>
+      {ready && <CommandPalette />}
+      {DEMO && <DemoBanner />}
+      {ready && !DEMO && <PatchBanner />}
+      <div className="app__body">
+        <main className="app__main" data-anim={anim} data-dir={stack.dir}>
+          {!ready ? (
+            <Panel className="boot" refracting>
+              {error ? (
+                <>
+                  <h2>Бэкенд не отвечает</h2>
+                  <p className="muted">{error}</p>
+                  <p className="hint">Лог: data/api.log. Проверь, что создан .venv и установлены зависимости.</p>
+                </>
+              ) : (
+                <>
+                  <div className="spinner" />
+                  <h2>Запускаю бэкенд…</h2>
+                  <p className="muted">Загружаю модель и данные, это несколько секунд.</p>
+                </>
+              )}
+            </Panel>
+          ) : (
+            // No opacity/filter on the page wrapper: in Chromium that turns it into a "backdrop root"
+            // and every glass panel inside loses the wallpaper blur for the whole transition.
+            // The panels fade themselves (CSS: .page--in / .page--out).
+            pages.map((p) => {
+              const Page = PAGES[p];
+              const leaving = p !== stack.cur;
+              return (
+                <div key={p} className={`page ${leaving ? 'page--out' : 'page--in'}`} inert={leaving} aria-hidden={leaving || undefined}>
+                  <Page />
+                </div>
+              );
+            })
+          )}
+        </main>
+      </div>
+    </>
+  );
+
   return (
     <>
       <Wallpaper />
       {ready && !DEMO && <Onboarding />}
-      <div className="app">
-        <TitleBar />
-        {ready && <CommandPalette />}
-        {DEMO && <DemoBanner />}
-        {ready && !DEMO && <PatchBanner />}
-        <div className="app__body">
-          <main className="app__main" data-anim={anim} data-dir={stack.dir}>
-            {!ready ? (
-              <Panel className="boot" refracting>
-                {error ? (
-                  <>
-                    <h2>Бэкенд не отвечает</h2>
-                    <p className="muted">{error}</p>
-                    <p className="hint">Лог: data/api.log. Проверь, что создан .venv и установлены зависимости.</p>
-                  </>
-                ) : (
-                  <>
-                    <div className="spinner" />
-                    <h2>Запускаю бэкенд…</h2>
-                    <p className="muted">Загружаю модель и данные, это несколько секунд.</p>
-                  </>
-                )}
-              </Panel>
-            ) : (
-              // No opacity/filter on the page wrapper: in Chromium that turns it into a "backdrop root"
-              // and every glass panel inside loses the wallpaper blur for the whole transition.
-              // The panels fade themselves (CSS: .page--in / .page--out).
-              pages.map((p) => {
-                const Page = PAGES[p];
-                const leaving = p !== stack.cur;
-                return (
-                  <div key={p} className={`page ${leaving ? 'page--out' : 'page--in'}`} inert={leaving} aria-hidden={leaving || undefined}>
-                    <Page />
-                  </div>
-                );
-              })
-            )}
-          </main>
-        </div>
+      <div className={`app app--${layout}`}>
+        {layout === 'top' ? (
+          <>
+            <TitleBar />
+            {mainBody}
+          </>
+        ) : layout === 'right' ? (
+          <>
+            <div className="app__col">
+              <SlimTopBar hideWinBtns />
+              {mainBody}
+            </div>
+            <SideNav side="right" showWinBtns />
+          </>
+        ) : (
+          <>
+            <SideNav side="left" compact={layout === 'rail'} />
+            <div className="app__col">
+              <SlimTopBar showPos={layout === 'rail'} />
+              {mainBody}
+            </div>
+          </>
+        )}
       </div>
       {/* over the panels, not under them: under the glass the effect only showed in the gaps */}
       <Effects />

@@ -25,7 +25,7 @@ import { play } from '../lib/sounds';
 import { autostartEnabled, setAutostart } from '../lib/tray';
 import { loadBackgroundFile, saveBackgroundFile, saveFile } from '../state/bgstore';
 import { resetWidgetPlaces, WIDGET_KINDS, WIDGET_NAMES, widgetOn } from '../lib/widgets';
-import { useUi, type SettingsSection } from '../state/ui';
+import { useUi, type AppLayout, type SettingsSection } from '../state/ui';
 
 /**
  * Settings: the appearance on the left, everything else in one scrolling column on the right.
@@ -55,7 +55,14 @@ const CARDS: Card[] = [
   { id: 'app', section: 'app', words: 'программа трей автозапуск звуки громкость мастер', el: AppCard },
   { id: 'version', section: 'app', words: 'версия обновления установить автоматически', el: VersionCard },
 ];
-const LOOK_WORDS = 'оформление внешний вид тема светлая тёмная фон обои материал стекло анимации логотип иконка эффекты';
+const LOOK_WORDS = 'оформление внешний вид тема светлая тёмная фон обои материал стекло анимации логотип иконка эффекты макет вид панель слева справа сверху док';
+
+const LAYOUTS: { id: AppLayout; name: string; hint: string }[] = [
+  { id: 'top', name: 'Сверху', hint: 'Классическая шапка' },
+  { id: 'left', name: 'Слева', hint: 'Боковая панель' },
+  { id: 'rail', name: 'Док слева', hint: 'Компактные иконки' },
+  { id: 'right', name: 'Справа', hint: 'Панель справа' },
+];
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; hint: string }[] = [
   { id: 'account', label: 'Аккаунт и данные', icon: KeyRound, hint: 'Steam ID, Stratz, ключ Steam, данные и модель' },
@@ -162,6 +169,37 @@ function AppearanceCard() {
             { value: 'light', label: 'Светлая' },
           ]}
         />
+      </div>
+      <div className="field">
+        <span className="label">Вид программы (расположение панели)</span>
+        <div className="layout-grid" role="radiogroup" aria-label="Вид программы">
+          {LAYOUTS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              role="radio"
+              aria-checked={ui.layout === l.id}
+              className={`layout-tile ${ui.layout === l.id ? 'is-on' : ''}`}
+              onClick={() => ui.set({ layout: l.id })}
+            >
+              <span className={`layout-wire layout-wire--${l.id}`} aria-hidden>
+                <span className="layout-wire__nav">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="layout-wire__body">
+                  <b />
+                  <b />
+                </span>
+              </span>
+              <span className="layout-tile__meta">
+                <b>{l.name}</b>
+                <small>{l.hint}</small>
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
       <LogoField />
       <span className="label">Фон</span>

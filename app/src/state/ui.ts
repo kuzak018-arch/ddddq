@@ -13,6 +13,7 @@ export type SettingsSection = 'account' | 'draft' | 'overlay' | 'look' | 'app';
 export type Page = 'draft' | 'meta' | 'hero' | 'builds' | 'top' | 'patches' | 'grids' | 'profile' | 'settings' | 'vision';
 export type Theme = 'system' | 'light' | 'dark';
 export type Effect = 'none' | 'rain' | 'snow' | 'stars' | 'fog' | 'particles';
+export type AppLayout = 'top' | 'left' | 'rail' | 'right';
 
 /** Background: a built-in gradient, a hero render from the Steam CDN, or the user's own file
  * (picture, GIF or video, in IndexedDB). */
@@ -38,6 +39,8 @@ interface UiState {
   refraction: boolean; // SVG edge refraction (Chromium only): needs the live blur, see lib/glassBackdrop.ts
   /** what the panels are made of (lib/glassBackdrop.ts) */
   material: Material;
+  /** app shell layout: top bar, left sidebar, compact left icon rail, or right sidebar */
+  layout: AppLayout;
   performance: boolean; // no blur, no refraction, no animations
   /** how one tab turns into another (lib/pageAnim.ts) */
   pageAnim: PageAnim;
@@ -108,6 +111,7 @@ export const useUi = create<UiState>()(
       autoUpdate: true,
       refraction: false,
       material: DEMO ? 'glass' : 'dota',
+      layout: 'top',
       performance: false,
       pageAnim: 'rise',
       settingsTab: 'account',

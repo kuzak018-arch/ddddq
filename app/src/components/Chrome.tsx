@@ -2,7 +2,7 @@
  * wallpaper behind everything (picture, GIF, video, hero art or a built-in one). */
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ChartColumnIncreasing, Palette, Search, Shield, Swords, User, type LucideIcon } from './glyphs';
+import { ChartColumnIncreasing, Palette, Search, Settings, Shield, Swords, User, type LucideIcon } from './glyphs';
 import { openSearch } from './CommandPalette';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
@@ -31,6 +31,177 @@ export const NAV: { page: Page; label: string; icon: LucideIcon; also?: Page[] }
   { page: 'meta', label: 'Мета', icon: ChartColumnIncreasing, also: ['patches'] },
   { page: 'profile', label: 'Профиль', icon: User },
 ];
+
+const PAGE_TITLES: Record<Page, string> = {
+  draft: 'Драфт',
+  hero: 'Герои',
+  builds: 'Герои · Билд',
+  top: 'Герои · Игры топов',
+  meta: 'Мета',
+  patches: 'Мета · Патчи',
+  profile: 'Профиль',
+  grids: 'Оформление',
+  settings: 'Настройки',
+  vision: 'Настройки · Чтение экрана',
+};
+
+function WindowButtons() {
+  const win = isTauri() ? getCurrentWindow() : null;
+  if (!win) return null;
+  return (
+    <div className="winbtns">
+      <button className="winbtn" aria-label="Свернуть" onClick={() => win.minimize()}>
+        <IconMin />
+      </button>
+      <button className="winbtn" aria-label="Развернуть" onClick={() => win.toggleMaximize()}>
+        <IconMax />
+      </button>
+      <button className="winbtn winbtn--close" aria-label="Закрыть" onClick={() => win.close()}>
+        <IconClose />
+      </button>
+    </div>
+  );
+}
+
+/** Vertical navigation sidebar or compact icon rail (used for «Слева», «Док слева», «Справа»). */
+export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'; compact?: boolean; showWinBtns?: boolean }) {
+  const health = useHealth().data;
+  const logo = useLogoUrl();
+  const page = useUi((s) => s.page);
+  const go = useUi((s) => s.go);
+  const update = useUpdate((s) => (s.check?.newer ? s.check.latest : null));
+  const navItems = DEMO ? NAV.filter((n) => DEMO_PAGES.includes(n.page)) : NAV;
+  const extraItems: { page: Page; label: string; icon: LucideIcon; also?: Page[]; keyIdx: number; dot?: boolean; title: string }[] = DEMO
+    ? []
+    : [
+        {
+          page: 'grids',
+          label: 'Оформление',
+          icon: Palette,
+          keyIdx: 5,
+          title: 'Оформление: сетки героев, конфиги аккаунтов, фон и шрифт игры, VPK (Ctrl+5)',
+        },
+        {
+          page: 'settings',
+          label: 'Настройки',
+          icon: Settings,
+          also: ['vision'],
+          keyIdx: 6,
+          dot: !!update,
+          title: update ? `Настройки (Ctrl+6) · доступна версия ${update}` : 'Настройки (Ctrl+6)',
+        },
+      ];
+
+  return (
+    <aside className={`sidenav glass sidenav--${side} ${compact ? 'sidenav--rail' : ''}`} aria-label="Навигация">
+      {showWinBtns && (
+        <div className="sidenav__winbar" data-tauri-drag-region>
+          <WindowButtons />
+        </div>
+      )}
+      <div className="sidenav__brand" data-tauri-drag-region>
+        {logo ? (
+          <img className="brand-logo brand-logo--img" src={logo} alt="" draggable={false} data-tauri-drag-region />
+        ) : (
+          <span className="brand-logo" data-tauri-drag-region>
+            <BrandMark />
+          </span>
+        )}
+        {!compact && (
+          <span className="sidenav__title" data-tauri-drag-region>
+            <b>Dota Drafter</b>
+            {health?.patch && <small data-tauri-drag-region>патч {health.patch}</small>}
+          </span>
+        )}
+      </div>
+
+      <button
+        className={`sidenav__search ${compact ? 'is-compact' : ''}`}
+        onClick={openSearch}
+        title="Поиск: герой, игрок, раздел (Ctrl+K)"
+        aria-label="Поиск"
+      >
+        <Ti icon={Search} />
+        {!compact && (
+          <>
+            <span>Поиск…</span>
+            <kbd>Ctrl K</kbd>
+          </>
+        )}
+      </button>
+
+      <nav className="sidenav__list" aria-label="Разделы">
+        {navItems.map(({ page: p, label, icon, also }, i) => {
+          const on = page === p || !!also?.includes(page);
+          return (
+            <button
+              key={p}
+              className={`sidenav__item ${on ? 'is-active' : ''}`}
+              onClick={() => go(p)}
+              title={`${label} (Ctrl+${i + 1})`}
+              aria-current={on ? 'page' : undefined}
+            >
+              {on && <motion.span layoutId="side-pill" className="sidenav__pill" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+              <span className="sidenav__label">
+                <Ti icon={icon} />
+                {!compact && <span>{label}</span>}
+              </span>
+            </button>
+          );
+        })}
+
+        {extraItems.length > 0 && <div className="sidenav__sep" />}
+
+        {extraItems.map(({ page: p, label, icon, also, dot, title }) => {
+          const on = page === p || !!also?.includes(page);
+          return (
+            <button
+              key={p}
+              className={`sidenav__item ${on ? 'is-active' : ''}`}
+              onClick={() => go(p)}
+              title={title}
+              aria-current={on ? 'page' : undefined}
+            >
+              {on && <motion.span layoutId="side-pill" className="sidenav__pill" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+              <span className="sidenav__label">
+                <Ti icon={icon} />
+                {!compact && <span>{label}</span>}
+                {dot && <span className="sidenav__dot" />}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {!compact && (
+        <div className="sidenav__foot">
+          <span className="sidenav__foot-label">Моя позиция</span>
+          <PositionPicker />
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/** Compact draggable top strip paired with sidebar/rail layouts. */
+export function SlimTopBar({ showPos, hideWinBtns }: { showPos?: boolean; hideWinBtns?: boolean }) {
+  const page = useUi((s) => s.page);
+  const health = useHealth().data;
+  return (
+    <header className="slimbar" data-tauri-drag-region>
+      <div className="slimbar__left" data-tauri-drag-region>
+        <span className="slimbar__crumb" data-tauri-drag-region>
+          {PAGE_TITLES[page] ?? 'Dota Drafter'}
+        </span>
+        {health?.patch && <span className="slimbar__patch" data-tauri-drag-region>патч {health.patch}</span>}
+      </div>
+      <div className="slimbar__right" data-tauri-drag-region>
+        {showPos && <PositionPicker />}
+        {!hideWinBtns && <WindowButtons />}
+      </div>
+    </header>
+  );
+}
 
 export function TitleBar() {
   const health = useHealth().data;
