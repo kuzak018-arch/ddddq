@@ -6,7 +6,7 @@
  * of the file in Steam, export to a file and the safe write into Dota.
  */
 import { useQuery } from '@tanstack/react-query';
-import { FileArchive, Image, LayoutGrid, Store, Type } from '../components/glyphs';
+import { Download, FileArchive, Image, LayoutGrid, Store, Type } from '../components/glyphs';
 import { useState } from 'react';
 
 import { api } from '../api/client';
@@ -20,6 +20,7 @@ import { Sheet } from '../components/Sheet';
 import { ErrorBox, Loading, plural, Segmented, Toggle } from '../components/ui';
 import { Workshop, WorkshopNote } from '../components/workshop/Workshop';
 import { BackgroundBuilder } from '../components/mods/BackgroundBuilder';
+import { D2PfxCatalog } from '../components/mods/D2PfxCatalog';
 import { FontBuilder } from '../components/mods/FontBuilder';
 import { ModsGate } from '../components/mods/ModsGate';
 import { PackManager } from '../components/mods/PackManager';
@@ -173,6 +174,7 @@ export function GridsPage() {
             { value: 'background', label: <><Ti icon={Image} />Фон меню</> },
             { value: 'font', label: <><Ti icon={Type} />Шрифт</> },
             { value: 'packs', label: <><Ti icon={FileArchive} />Свои VPK</> },
+            { value: 'd2pfx', label: <><Ti icon={Download} />Каталог VPK</> },
             { value: 'workshop', label: <><Ti icon={Store} />Мастерская GridStudio</> },
           ]}
         />
@@ -187,7 +189,15 @@ export function GridsPage() {
       ) : (
         <Panel className="looks">
           <ModsGate />
-          {tab === 'background' ? <BackgroundBuilder /> : tab === 'packs' ? <PackManager /> : <FontBuilder />}
+          {tab === 'background' ? (
+            <BackgroundBuilder />
+          ) : tab === 'packs' ? (
+            <PackManager />
+          ) : tab === 'd2pfx' ? (
+            <D2PfxCatalog />
+          ) : (
+            <FontBuilder />
+          )}
         </Panel>
       )}
     </div>

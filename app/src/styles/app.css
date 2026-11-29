@@ -7562,3 +7562,172 @@ a.btn {
 .settings-none {
   padding: 24px 22px;
 }
+
+/* ---------- Dota2PornFxWeb VPK catalog ---------- */
+.d2pfx {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.d2pfx__notice {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.d2pfx__notice p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.d2pfx__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.d2pfx__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 280px;
+  max-width: 460px;
+}
+.d2pfx__search .input {
+  flex: 1;
+  min-width: 0;
+}
+.d2pfx__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.d2pfx__cats .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  background: var(--control-bg);
+  color: var(--text-2);
+  transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
+}
+.d2pfx__cats .chip:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.d2pfx__cats .chip.is-on {
+  background: var(--chip-on);
+  color: var(--chip-on-text);
+}
+.d2pfx__cats .chip small {
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+.d2pfx__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.d2pfx__card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  transition: transform 0.28s var(--ease-spring), box-shadow var(--dur) var(--ease-out);
+}
+.d2pfx__card:hover {
+  transform: translateY(-2px);
+}
+.d2pfx__thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+.d2pfx__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.d2pfx__thumb-empty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.d2pfx__cat,
+.d2pfx__size {
+  position: absolute;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  background: rgba(10, 14, 22, 0.72);
+  color: #eef3fb;
+  backdrop-filter: blur(8px);
+}
+.d2pfx__cat {
+  left: 6px;
+  max-width: calc(100% - 72px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d2pfx__size {
+  right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.d2pfx__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  flex: 1;
+}
+.d2pfx__name {
+  font-size: 13.5px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d2pfx__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.d2pfx__meta span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d2pfx__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.d2pfx__actions {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+}
+.d2pfx__actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+.d2pfx__more {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0;
+}

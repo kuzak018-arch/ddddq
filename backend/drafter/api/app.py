@@ -29,7 +29,7 @@ from .. import config, dota_paths, gsi, hero_grid, ingame, keybinds, pace, ruin,
 from .. import settings as user_settings
 from ..builds import counter, standard
 from ..builds import service as build_service
-from ..data import constants, gridstudio, matches, me, my_matches, patchnotes, players, ranks, renders, stratz
+from ..data import constants, d2pfx, gridstudio, matches, me, my_matches, patchnotes, players, ranks, renders, stratz
 from ..lane import bulk as lane_bulk
 from ..lane import service as lane_service
 from ..model import draft, explain, meta, predictor, train
@@ -49,7 +49,7 @@ from .events import bus, jobs
 
 ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",
            "http://localhost:1420", "http://127.0.0.1:1420"]
-OPEN_PATHS = ("/health", "/icons/", "/mod-fonts/", "/workshop-media/", "/docs", "/openapi.json")
+OPEN_PATHS = ("/health", "/icons/", "/mod-fonts/", "/workshop-media/", "/d2pfx-media/", "/docs", "/openapi.json")
 
 
 def token() -> str | None:
@@ -690,6 +690,67 @@ def workshop_background_file(bg_id: str, name: str):
     from fastapi.responses import FileResponse
     path, kind = _workshop(gridstudio.background_file, bg_id, name)
     return FileResponse(path, media_type=kind, headers=_FOREVER)
+
+
+# ---------- Dota2PornFxWeb VPK catalog (h6rd.github.io/Dota2PornFxWeb) -------------------------
+
+def _d2pfx(fn, *a, **kw):
+    if os.environ.get("DRAFTER_NO_BUILD_LOAD") == "1":
+        raise HTTPException(503, "каталог модов выключен в тестах")
+    try:
+        return fn(*a, **kw)
+    except d2pfx.CatalogError as e:
+        raise HTTPException(404 if "не найден" in str(e) or "нет превью" in str(e) else 502, str(e))
+
+
+@app.get("/d2pfx/meta")
+def d2pfx_meta(force: bool = False):
+    return _d2pfx(d2pfx.meta, force=force)
+
+
+@app.get("/d2pfx/mods")
+def d2pfx_mods(category: str = "", q: str = "", sort: str = "downloads", page: int = Query(1, ge=1),
+               limit: int = Query(24, ge=1, le=60)):
+    return _d2pfx(d2pfx.search, category, q, sort, page, limit)
+
+
+@app.get("/d2pfx-media/{mod_id}")
+def d2pfx_media(mod_id: str):
+    from fastapi.responses import Response
+    data, kind = _d2pfx(d2pfx.preview, mod_id)
+    return Response(content=data, media_type=kind, headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.post("/d2pfx/install/{mod_id}")
+def d2pfx_install(mod_id: str, accept: bool = False):
+    """Download a VPK/ZIP mod from Dota2PornFxWeb with SHA-256 verification and install it
+    safely through game_mods.install (requires accept=true and Dota closed)."""
+    if not accept:
+        raise HTTPException(400, "сначала включи «Оформление игры» и подтверди предупреждение о рисках")
+    from ..game_mods import install as gm_install
+    # Check Dota is installed & closed BEFORE downloading potentially large files
+    try:
+        st = gm_install.status(config.settings().account_id)
+        if st.get("error"):
+            raise gm_install.ModError(st["error"])
+        if st.get("running"):
+            raise gm_install.ModError("Дота запущена: закрой её полностью (в том числе из трея Steam) и повтори")
+        if not st.get("usable"):
+            raise gm_install.ModError("язык озвучки — английский: Дота не читает папку dota_english. Поставь другой язык озвучки и повтори")
+    except gm_install.ModError as e:
+        raise HTTPException(400, str(e))
+    path, mod = _d2pfx(d2pfx.download_mod, mod_id, gm_install.incoming_dir())
+    try:
+        label = f"{mod['name']} ({mod['category_label']})"
+        if path.suffix.lower() == ".zip":
+            res = gm_install.install_zip(config.settings().account_id, path, label)
+        else:
+            res = gm_install.install_pack(config.settings().account_id, path, label)
+        return {**res, "mod_id": mod_id, "mod_name": mod["name"]}
+    except gm_install.ModError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        path.unlink(missing_ok=True)
 
 
 # ---------- links to the sites the app shows data from ------------------------------------------
