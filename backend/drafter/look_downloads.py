@@ -128,12 +128,14 @@ def list_entries(mod_status: dict | None = None) -> list[dict]:
                     known_pack_ids.add(pid)
                     changed = True
             bg = mod_status.get("background")
-            if bg and not any(it.get("kind") == "background" for it in items):
+            if isinstance(bg, dict) and not any(it.get("kind") == "background" for it in items):
+                info = bg.get("info") if isinstance(bg.get("info"), dict) else {}
+                lbl = bg.get("label") or info.get("label") or "Фон меню Dota 2"
                 items.insert(0, {
                     "id": uuid.uuid4().hex[:12],
                     "kind": "background",
                     "ref_id": "menu-bg",
-                    "name": str(bg.get("label") or "Фон меню Dota 2")[:160],
+                    "name": str(lbl)[:160],
                     "subtitle": "Установлен в игру",
                     "author": "",
                     "size": 0,
@@ -145,13 +147,22 @@ def list_entries(mod_status: dict | None = None) -> list[dict]:
                 })
                 changed = True
             fnt = mod_status.get("fonts")
-            if fnt and not any(it.get("kind") == "font" for it in items):
+            has_fonts = bool(fnt)
+            if has_fonts and not any(it.get("kind") == "font" for it in items):
+                if isinstance(fnt, dict):
+                    fname = str(fnt.get("font") or "Шрифт Dota 2")
+                    fsub = ", ".join(fnt.get("families") or [])
+                elif isinstance(fnt, list):
+                    fname = "Шрифт Dota 2"
+                    fsub = f"{len(fnt)} файлов"
+                else:
+                    fname, fsub = "Шрифт Dota 2", ""
                 items.insert(0, {
                     "id": uuid.uuid4().hex[:12],
                     "kind": "font",
-                    "ref_id": str(fnt.get("font") or "font"),
-                    "name": str(fnt.get("font") or "Шрифт Dota 2")[:160],
-                    "subtitle": ", ".join(fnt.get("families") or []),
+                    "ref_id": fname,
+                    "name": fname[:160],
+                    "subtitle": fsub[:160],
                     "author": "",
                     "size": 0,
                     "preview": "",
@@ -164,9 +175,10 @@ def list_entries(mod_status: dict | None = None) -> list[dict]:
             if changed:
                 _save(items)
 
-        active_packs = {str(p.get("id")): p for p in (mod_status or {}).get("packs") or [] if p.get("id")}
+        active_packs = {str(p.get("id")): p for p in (mod_status or {}).get("packs") or [] if isinstance(p, dict) and p.get("id")}
         bg_active = bool((mod_status or {}).get("background"))
-        font_active = (mod_status or {}).get("fonts")
+        font_active = bool((mod_status or {}).get("fonts"))
+        first_font_id = next((it.get("id") for it in items if it.get("kind") == "font"), None)
 
         enriched = []
         for it in items:
@@ -178,9 +190,7 @@ def list_entries(mod_status: dict | None = None) -> list[dict]:
             elif kind == "background":
                 installed = bg_active
             elif kind == "font":
-                installed = bool(font_active and (
-                    not it.get("ref_id") or str(font_active.get("font") or "") == it.get("ref_id")
-                ))
+                installed = font_active and it.get("id") == first_font_id
             enriched.append({**it, "installed": installed, "active_pack_ids": pids})
         return enriched
 

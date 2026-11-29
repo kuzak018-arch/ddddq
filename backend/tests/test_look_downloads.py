@@ -19,13 +19,15 @@ def test_record_dedup_enrich_and_delete(tmp_path, monkeypatch):
     # Enrich with live game-mods status (and backfill an untracked installed pack p2)
     st = {
         "packs": [{"id": "p1", "name": "Arcana Mod", "files": 12, "bytes": 5_000_000}, {"id": "p2", "name": "Manual Pack", "files": 3, "bytes": 120_000}],
-        "background": None,
-        "fonts": None,
+        "background": {"path": "x.vpk", "info": {"label": "Custom Menu"}},
+        "fonts": ["radiance.vfont", "reaver.vfont"],
     }
     rows = look_downloads.list_entries(st)
     by_name = {r["name"]: r for r in rows}
     assert by_name["Arcana Mod"]["installed"] is True
     assert by_name["Manual Pack"]["installed"] is True
+    assert by_name["Custom Menu"]["installed"] is True
+    assert by_name["Шрифт Dota 2"]["installed"] is True
     assert by_name["Immortal Grid"]["installed"] is False
 
     assert look_downloads.remove_entry(e1["id"]) is True
