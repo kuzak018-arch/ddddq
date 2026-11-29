@@ -56,6 +56,7 @@ def test_details_from_a_synthetic_feed(monkeypatch):
         "abilities": [
             {"name": "x_nuke", "name_loc": "Удар", "type": 0, "desc_loc": "Наносит %damage% урона.",
              "notes_loc": ["Оглушение длится %stun%s сек."], "scepter_loc": "Урон %damage%.",
+             "ability_has_scepter": True, "shard_loc": "Устаревший шард.", "ability_has_shard": False,
              "cooldowns": [10.5, 9, 7.5, 6], "mana_costs": [0, 0, 0, 0], "cast_ranges": [600, 600, 600, 600],
              "special_values": [
                  {"name": "damage", "values_float": [100, 200], "values_scepter": [300, 400], "heading_loc": "урон:"},
@@ -80,6 +81,7 @@ def test_details_from_a_synthetic_feed(monkeypatch):
     assert nuke["desc"] == "Наносит 100 / 200 урона."
     assert nuke["notes"] == ["Оглушение длится 1,5 сек."]
     assert nuke["scepter"] == "Урон 300 / 400."
+    assert nuke["shard"] is None  # stale shard_loc ignored when ability_has_shard is False
     assert nuke["cooldown"] == "10,5 / 9 / 7,5 / 6"
     assert nuke["mana"] is None and nuke["range"] == "600"
     assert {"label": "Урон", "value": "100 / 200"} in nuke["values"]

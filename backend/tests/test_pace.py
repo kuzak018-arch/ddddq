@@ -17,6 +17,7 @@ def top(monkeypatch):
     store = {"immortal": [], "divine": []}
     monkeypatch.setattr(pace.topgames, "patch_start", lambda: 1_700_000_000)
     monkeypatch.setattr(pace.topgames, "_read", lambda source, hero: {"matches": store.get(source, [])})
+    monkeypatch.setattr(pace, "benchmark", lambda hero: None)
     return store
 
 
