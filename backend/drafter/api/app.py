@@ -709,9 +709,9 @@ def d2pfx_meta(force: bool = False):
 
 
 @app.get("/d2pfx/mods")
-def d2pfx_mods(category: str = "", q: str = "", sort: str = "downloads", page: int = Query(1, ge=1),
+def d2pfx_mods(section: str = "", category: str = "", q: str = "", sort: str = "downloads", page: int = Query(1, ge=1),
                limit: int = Query(24, ge=1, le=60)):
-    return _d2pfx(d2pfx.search, category, q, sort, page, limit)
+    return _d2pfx(d2pfx.search, category, q, sort, page, limit, section=section)
 
 
 @app.get("/d2pfx-media/{mod_id}")

@@ -2156,7 +2156,8 @@ td.table__hero > * + * {
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, transparent 35%, rgba(0, 0, 0, calc(0.25 + var(--dim) * 0.6)) 100%),
+    linear-gradient(90deg, rgba(6, 9, 15, calc(0.32 + var(--dim) * 0.45)) 0%, rgba(6, 9, 15, calc(0.12 + var(--dim) * 0.2)) 58%, transparent 100%),
+    linear-gradient(180deg, transparent 35%, rgba(0, 0, 0, calc(0.28 + var(--dim) * 0.55)) 100%),
     rgba(0, 0, 0, var(--dim));
 }
 .banner__glow {
@@ -7738,4 +7739,443 @@ a.btn {
   display: flex;
   justify-content: center;
   padding: 6px 0;
+}
+
+/* ---------- Dota2PornFxWeb sections + live search ---------- */
+.d2pfx__sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.d2pfx__sec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--control-bg);
+  color: var(--text-2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.22s var(--ease-spring), box-shadow 0.2s ease;
+}
+.d2pfx__sec:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+.d2pfx__sec.is-on {
+  background: var(--chip-on);
+  color: var(--chip-on-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+.d2pfx__sec small {
+  font-size: 11px;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+.d2pfx__search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  max-width: 480px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.d2pfx__search-box:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, #fff);
+}
+.d2pfx__search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.d2pfx__clear {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.d2pfx__clear:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--text);
+}
+.d2pfx__heropick {
+  width: 200px;
+  flex: 0 1 200px;
+}
+.d2pfx__count {
+  margin-top: -4px;
+}
+
+/* ---------- Profile Banner Live Preview & Quick Hero Picks ---------- */
+.plook__preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  min-height: 112px;
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent-p, #9db4ff) 45%, rgba(255, 255, 255, 0.14)),
+    0 10px 26px rgba(0, 0, 0, 0.3);
+}
+.plook__preview-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.plook__preview-dim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(6, 9, 15, 0.72), rgba(6, 9, 15, 0.35));
+  pointer-events: none;
+}
+.plook__preview-fig {
+  position: absolute;
+  bottom: 0;
+  height: 115%;
+  max-width: 55%;
+  object-fit: contain;
+  translate: -50% 0;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+.plook__preview-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+}
+.plook__preview-av {
+  width: 56px !important;
+  height: 56px !important;
+}
+.plook__preview-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #fff;
+}
+.plook__preview-txt b {
+  font-size: 16px;
+}
+.plook__preview-txt small {
+  font-size: 12px;
+  opacity: 0.9;
+}
+.plook__preview-txt span {
+  font-size: 11px;
+}
+.plook__quick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plook__quick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plook__quick-btn {
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+}
+.plook__quick-btn:hover {
+  transform: translateY(-1px) scale(1.05);
+}
+.plook__quick-btn.is-on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* ---------- Profile -> Stats glass cards & visual bars ---------- */
+.mys__card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mys__card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mys__card-head .section-title {
+  margin: 0;
+}
+.mys__stat-val {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mys__stat-val .hero-icon {
+  flex: none;
+  border-radius: 6px;
+}
+.mys__wrbar {
+  height: 5px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--bad) 55%, rgba(255, 255, 255, 0.1));
+  overflow: hidden;
+  margin-top: 2px;
+}
+.mys__wrbar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #3ac46d, #6ef09c);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mys__advice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 14%, rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 32%, transparent);
+}
+.mys__filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 210px;
+}
+.mys__filter .input {
+  height: 30px;
+  font-size: 12.5px;
+  flex: 1;
+  min-width: 0;
+}
+.mys__wr-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.mys__mini-track {
+  width: 44px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.mys__mini-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-2);
+}
+.mys__mini-track i.c-good {
+  background: var(--good);
+}
+.mys__mini-track i.c-bad {
+  background: var(--bad);
+}
+.mys__day {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  padding: 6px 4px;
+}
+.mys__day.c-good {
+  background: color-mix(in srgb, var(--good) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 32%, transparent);
+}
+.mys__day.c-bad {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 30%, transparent);
+}
+.mys__mu li.is-clickable {
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 8px;
+  transition: background-color 0.16s ease;
+}
+.mys__mu li.is-clickable:hover {
+  background: var(--row-bg-hover);
+}
+.mys__split {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mys__split-nums {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mys__split-bar {
+  height: 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #a97dff 55%, rgba(255, 255, 255, 0.12));
+  overflow: hidden;
+}
+.mys__split-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5da4ff, #80c7ff);
+}
+.mys__rating-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+tr.is-clickable {
+  cursor: pointer;
+}
+
+/* ---------- PlayerSearch detailed dossier ---------- */
+.pill.is-good {
+  background: color-mix(in srgb, var(--good) 18%, transparent);
+  color: var(--good);
+}
+.pill.is-bad {
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
+  color: var(--bad);
+}
+.psearch__head.glass {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+}
+.psearch__overall {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 300px;
+  margin-top: 4px;
+}
+.psearch__overall-text {
+  font-size: 13px;
+}
+.psearch__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 10px;
+}
+.psearch__card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.psearch__viz {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 12px;
+}
+.psearch__chart {
+  width: 100%;
+  height: 112px;
+}
+.psearch__heroes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.psearch__hcard {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.2s var(--ease-spring);
+}
+.psearch__hcard:hover {
+  background: var(--row-bg-hover);
+  transform: translateY(-1px);
+}
+.psearch__hcard .hero-icon {
+  flex: none;
+}
+.psearch__hcard-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.psearch__hcard-info > b {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.psearch__hcard-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.psearch__hcard-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #7aa8ff);
+}
+.psearch__mrow .mh__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.psearch__kda {
+  font-variant-numeric: tabular-nums;
+}
+.psearch__mitems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.psearch__mneutral {
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  display: inline-flex;
 }

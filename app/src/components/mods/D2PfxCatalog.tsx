@@ -1,16 +1,32 @@
 /**
  * «Оформление → Каталог VPK»: community VPK mods from Dota2PornFxWeb
- * (https://h6rd.github.io/Dota2PornFxWeb/) — browse by category/search, preview images cached
- * through our backend, and download + install single-file VPK / ZIP mods with SHA-256 verification
- * straight into Dota's voice language folder (game_mods/install.py).
+ * (https://h6rd.github.io/Dota2PornFxWeb/), grouped into 6 logical sections (Heroes, Map/Terrain,
+ * Audio/Music, UI/HUD, Effects, Packs), with contextual sub-categories, instant debounced search
+ * (supports Russian hero nicknames like «пудж», «сф», «инвокер») and 1-click Hero quick-filter.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Download, FileArchive, Flame, RefreshCw, Search, Sparkles } from '../glyphs';
-import { useState, type ReactNode } from 'react';
+import {
+  Check,
+  Download,
+  FileArchive,
+  Flame,
+  Layers,
+  LayoutGrid,
+  Package,
+  RefreshCw,
+  Search,
+  Shield,
+  Sparkles,
+  Volume2,
+  X,
+  type LucideIcon,
+} from '../glyphs';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { api, asset } from '../../api/client';
 import { useUi } from '../../state/ui';
 import { ExternalLink } from '../ExternalLink';
+import { HeroSearch } from '../HeroSearch';
 import { Ti } from '../Icons';
 import { Empty, ErrorBox, Loading, Segmented } from '../ui';
 import { blocker, useModsStatus } from './ModsGate';
@@ -20,12 +36,21 @@ type Sort = 'downloads' | 'new' | 'name';
 interface Category {
   id: string;
   label: string;
+  section?: string;
   count: number;
+}
+
+interface SectionGroup {
+  id: string;
+  label: string;
+  count: number;
+  categories: Category[];
 }
 
 interface CatalogMeta {
   site: string;
   total: number;
+  sections?: SectionGroup[];
   categories: Category[];
   fetched: number | null;
   stale: boolean;
@@ -34,6 +59,7 @@ interface CatalogMeta {
 interface ModItem {
   id: string;
   name: string;
+  section?: string;
   category: string;
   category_label: string;
   group: string | null;
@@ -59,6 +85,15 @@ interface InstallResult {
   mod_name: string;
 }
 
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  heroes: Shield,
+  map: Layers,
+  audio: Volume2,
+  ui: LayoutGrid,
+  effects: Sparkles,
+  other: Package,
+};
+
 const SORTS: { value: Sort; label: ReactNode }[] = [
   { value: 'downloads', label: <><Ti icon={Flame} />Популярные</> },
   { value: 'new', label: <><Ti icon={Sparkles} />Новые</> },
@@ -75,6 +110,7 @@ export function D2PfxCatalog() {
   const s = status.data;
   const qc = useQueryClient();
 
+  const [section, setSection] = useState('heroes');
   const [category, setCategory] = useState('');
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
@@ -82,6 +118,18 @@ export function D2PfxCatalog() {
   const [pages, setPages] = useState(1);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<InstallResult | null>(null);
+
+  // Instant debounced live search
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = searchText.trim();
+      setQuery((prev) => {
+        if (prev !== next) setPages(1);
+        return next;
+      });
+    }, 180);
+    return () => clearTimeout(t);
+  }, [searchText]);
 
   const block =
     blocker(s, enabled) ??
@@ -94,11 +142,16 @@ export function D2PfxCatalog() {
     retry: false,
   });
 
+  const sections = meta.data?.sections ?? [];
+  const activeSection = sections.find((x) => x.id === section);
+  const subCategories = activeSection?.categories ?? [];
+
   const list = useQuery({
-    queryKey: ['d2pfx-mods', category, query, sort, pages],
+    queryKey: ['d2pfx-mods', section, category, query, sort, pages],
     queryFn: async () => {
       const qs = (p: number) =>
         new URLSearchParams({
+          section,
           category,
           q: query,
           sort,
@@ -146,9 +199,9 @@ export function D2PfxCatalog() {
   const isInstalled = (m: ModItem) =>
     installedNames.has(`${m.name} (${m.category_label})`.toLowerCase()) || installedNames.has(m.name.toLowerCase());
 
-  const submitSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setQuery(searchText.trim());
+  const selectSection = (sec: string) => {
+    setSection(sec);
+    setCategory('');
     setPages(1);
   };
 
@@ -177,9 +230,9 @@ export function D2PfxCatalog() {
       </div>
 
       <p className="hint">
-        Сообщество модов <ExternalLink href="https://h6rd.github.io/Dota2PornFxWeb/">Dota2PornFxWeb</ExternalLink>: скины героев,
-        шейдеры, ландшафты, HUD, крипы, музыка и эффекты. Мод скачивается напрямую из их релизов GitHub с проверкой SHA-256 и
-        ставится как <code>pakNN_dir.vpk</code> — файлы Доты не меняются, убрать можно в «Свои VPK» или кнопкой «Убрать всё».
+        Моды сообщества <ExternalLink href="https://h6rd.github.io/Dota2PornFxWeb/">Dota2PornFxWeb</ExternalLink>, разложенные по
+        разделам. Поддерживается живой поиск (можно писать героев по-русски — «пудж», «сф», «антимаг»). Архив скачивается с
+        проверкой SHA-256 и ставится как <code>pakNN_dir.vpk</code> — файлы Доты не меняются.
       </p>
 
       {block && <p className="warn small">{block}</p>}
@@ -204,42 +257,38 @@ export function D2PfxCatalog() {
         </div>
       )}
 
-      <div className="d2pfx__bar">
-        <form className="d2pfx__search" onSubmit={submitSearch}>
-          <Ti icon={Search} />
-          <input
-            className="input"
-            value={searchText}
-            placeholder="Поиск мода, героя или автора…"
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-          <button className="btn btn--sm" type="submit">Найти</button>
-          {query && (
-            <button
-              className="btn btn--sm btn--ghost"
-              type="button"
-              onClick={() => {
-                setSearchText('');
-                setQuery('');
-                setPages(1);
-              }}
-            >
-              Сбросить
-            </button>
-          )}
-        </form>
-        <Segmented
-          small
-          value={sort}
-          onChange={(v) => {
-            setSort(v);
-            setPages(1);
-          }}
-          options={SORTS}
-        />
-      </div>
+      {/* Top-level logical sections */}
+      {sections.length > 0 && (
+        <div className="d2pfx__sections" role="tablist">
+          <button
+            role="tab"
+            className={`d2pfx__sec ${section === '' ? 'is-on' : ''}`}
+            onClick={() => selectSection('')}
+          >
+            <Ti icon={FileArchive} />
+            <span>Все разделы</span>
+            <small>{meta.data?.total ?? 0}</small>
+          </button>
+          {sections.map((sec) => {
+            const Icon = SECTION_ICONS[sec.id] ?? Package;
+            return (
+              <button
+                key={sec.id}
+                role="tab"
+                className={`d2pfx__sec ${section === sec.id ? 'is-on' : ''}`}
+                onClick={() => selectSection(sec.id)}
+              >
+                <Ti icon={Icon} />
+                <span>{sec.label}</span>
+                <small>{sec.count}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {meta.data && (
+      {/* Sub-categories strictly inside the chosen section */}
+      {subCategories.length > 1 && (
         <div className="d2pfx__cats">
           <button
             className={`chip ${category === '' ? 'is-on' : ''}`}
@@ -248,9 +297,9 @@ export function D2PfxCatalog() {
               setPages(1);
             }}
           >
-            Все <small>{meta.data.total}</small>
+            Все в «{activeSection?.label}» <small>{activeSection?.count}</small>
           </button>
-          {meta.data.categories.map((c) => (
+          {subCategories.map((c) => (
             <button
               key={c.id}
               className={`chip ${category === c.id ? 'is-on' : ''}`}
@@ -265,13 +314,91 @@ export function D2PfxCatalog() {
         </div>
       )}
 
+      {/* Live search + hero quick-filter + sort */}
+      <div className="d2pfx__bar">
+        <div className="d2pfx__search-box">
+          <Ti icon={Search} />
+          <input
+            className="d2pfx__search-input"
+            value={searchText}
+            placeholder={
+              section === 'heroes'
+                ? 'Поиск героя или скина (например: пудж, sf, arcana)…'
+                : section === 'audio'
+                  ? 'Поиск музыки, анонсера, звуков…'
+                  : section === 'map'
+                    ? 'Поиск ландшафта, шейдера, деревьев, крипов…'
+                    : 'Живой поиск по названию, герою или автору…'
+            }
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+          {searchText && (
+            <button
+              className="d2pfx__clear"
+              type="button"
+              title="Очистить поиск"
+              onClick={() => {
+                setSearchText('');
+                setQuery('');
+                setPages(1);
+              }}
+            >
+              <Ti icon={X} />
+            </button>
+          )}
+        </div>
+        {(section === 'heroes' || section === '') && (
+          <div className="d2pfx__heropick">
+            <HeroSearch
+              placeholder="Выбрать героя…"
+              compact
+              onPick={(h) => {
+                setSection('heroes');
+                setCategory('');
+                setSearchText(h.name);
+                setQuery(h.name);
+                setPages(1);
+              }}
+            />
+          </div>
+        )}
+        <Segmented
+          small
+          value={sort}
+          onChange={(v) => {
+            setSort(v);
+            setPages(1);
+          }}
+          options={SORTS}
+        />
+      </div>
+
+      {list.data && (
+        <div className="d2pfx__count muted small">
+          Найдено: <b>{list.data.total.toLocaleString('ru')}</b>
+          {activeSection ? ` · ${activeSection.label}` : ''}
+          {category ? ` · ${subCategories.find((c) => c.id === category)?.label ?? category}` : ''}
+          {query ? ` · «${query}»` : ''}
+        </div>
+      )}
+
       {meta.error && <ErrorBox error={meta.error} />}
       {list.error && <ErrorBox error={list.error} />}
 
       {list.isPending ? (
         <Loading>Загружаю каталог Dota2PornFx…</Loading>
       ) : !list.data?.items.length ? (
-        <Empty>По этому запросу модов не нашлось.</Empty>
+        <Empty>
+          По этому запросу в разделе модов не нашлось.
+          {section && (
+            <>
+              {' '}
+              <button className="btn btn--sm btn--ghost" onClick={() => selectSection('')}>
+                Искать во всех разделах
+              </button>
+            </>
+          )}
+        </Empty>
       ) : (
         <>
           <div className="d2pfx__grid">

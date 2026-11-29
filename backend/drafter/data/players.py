@@ -19,15 +19,22 @@ import time
 import httpx
 
 from .. import config
-from . import stratz
+from . import constants, stratz
 from .http import OpenDota
 
 STEAM64_BASE = 76561197960265728
 CACHE_S = 10 * 60
-HEROES_TOP = 12
-RECENT = 20
+HEROES_TOP = 16
+RECENT = 25
 _cache: dict[int, tuple[float, dict]] = {}
 _lock = threading.Lock()
+
+
+def _item_id_map() -> dict[int, str]:
+    try:
+        return {int(k): v for k, v in constants._load("item_ids").items() if k.isdigit()}
+    except Exception:
+        return {}
 
 
 class PlayerError(ValueError):
@@ -107,7 +114,9 @@ def _opendota(acc: int) -> dict:
         "matches": [{"id": m["match_id"], "hero": m.get("hero_id"), "win": bool(m.get("radiant_win")) == (m.get("player_slot", 0) < 128),
                      "k": m.get("kills"), "d": m.get("deaths"), "a": m.get("assists"), "duration": m.get("duration"),
                      "start": m.get("start_time"), "gpm": m.get("gold_per_min"), "xpm": m.get("xp_per_min"),
-                     "lh": m.get("last_hits"), "pos": None, "ranked": m.get("lobby_type") == 7}
+                     "lh": m.get("last_hits"), "dmg": m.get("hero_damage"), "tdmg": m.get("tower_damage"),
+                     "radiant": m.get("player_slot", 0) < 128, "pos": None, "ranked": m.get("lobby_type") == 7,
+                     "items": [], "neutral": None, "imp": None}
                     for m in recent[:RECENT]],
     }
 
@@ -115,7 +124,7 @@ def _opendota(acc: int) -> dict:
 _Q_STRATZ = """{ player(steamAccountId: %d) { winCount matchCount firstMatchDate lastMatchDate
   steamAccount { name avatar isAnonymous seasonRank smurfFlag }
   matches(request: {take: %d}) { id didRadiantWin durationSeconds startDateTime lobbyType
-    players(steamAccountId: %d) { heroId isVictory kills deaths assists position goldPerMinute experiencePerMinute numLastHits } } } }"""
+    players(steamAccountId: %d) { heroId isVictory isRadiant kills deaths assists position goldPerMinute experiencePerMinute numLastHits heroDamage towerDamage networth imp item0Id item1Id item2Id item3Id item4Id item5Id neutral0Id } } } }"""
 
 
 _UNKNOWN = re.compile(r'Cannot query field \\?"(\w+)\\?"')
@@ -147,13 +156,19 @@ def _stratz(acc: int) -> dict | None:
     out = {"name": sa.get("name"), "anonymous": bool(sa.get("isAnonymous")), "rank_tier": sa.get("seasonRank"),
            "smurf": sa.get("smurfFlag"), "wins": p.get("winCount"), "games": p.get("matchCount"),
            "first": p.get("firstMatchDate"), "last": p.get("lastMatchDate"), "matches": []}
+    item_ids = _item_id_map()
     for m in p.get("matches") or []:
         me = (m.get("players") or [{}])[0]
         pos = me.get("position") or ""
+        items = [item_ids[iid] for i in range(6) if (iid := me.get(f"item{i}Id")) and iid in item_ids]
+        nid = me.get("neutral0Id")
         out["matches"].append({"id": m["id"], "hero": me.get("heroId"), "win": bool(me.get("isVictory")),
                                "k": me.get("kills"), "d": me.get("deaths"), "a": me.get("assists"),
                                "duration": m.get("durationSeconds"), "start": m.get("startDateTime"),
                                "gpm": me.get("goldPerMinute"), "xpm": me.get("experiencePerMinute"), "lh": me.get("numLastHits"),
+                               "dmg": me.get("heroDamage"), "tdmg": me.get("towerDamage"), "nw": me.get("networth"),
+                               "imp": me.get("imp"), "radiant": me.get("isRadiant"),
+                               "items": items, "neutral": item_ids.get(nid) if nid else None,
                                "pos": int(pos[-1]) if pos.startswith("POSITION_") else None,
                                "ranked": m.get("lobbyType") in ("RANKED", 7)})
     return out
@@ -202,6 +217,70 @@ def lookup(text: str, refresh: bool = False) -> dict:
     return out
 
 
+def _recent_summary(matches: list[dict]) -> dict | None:
+    if not matches:
+        return None
+    n = len(matches)
+    wins = sum(1 for m in matches if m.get("win"))
+    # Current streak from newest match
+    first_win = bool(matches[0].get("win"))
+    streak_n = 0
+    for m in matches:
+        if bool(m.get("win")) == first_win:
+            streak_n += 1
+        else:
+            break
+
+    def avg(key: str, digits: int = 1):
+        vals = [m[key] for m in matches if m.get(key) is not None]
+        return round(sum(vals) / len(vals), digits) if vals else None
+
+    ks = [m["k"] for m in matches if m.get("k") is not None]
+    ds = [m["d"] for m in matches if m.get("d") is not None]
+    as_ = [m["a"] for m in matches if m.get("a") is not None]
+    avg_kda = round((sum(ks) + sum(as_)) / max(1, sum(ds)), 2) if (ks and ds and as_) else None
+
+    # Positions breakdown
+    pos_counts: dict[int, list[int]] = {}
+    for m in matches:
+        p = m.get("pos")
+        if p in (1, 2, 3, 4, 5):
+            cur = pos_counts.setdefault(p, [0, 0])
+            cur[0] += 1
+            cur[1] += int(bool(m.get("win")))
+    pos_tot = sum(v[0] for v in pos_counts.values()) or 1
+    positions = [
+        {"pos": p, "games": g, "wins": w, "wr": round(w / g, 3), "share": round(g / pos_tot, 3)}
+        for p, (g, w) in sorted(pos_counts.items(), key=lambda kv: -kv[1][0])
+    ]
+
+    # Radiant vs Dire
+    rad = [m for m in matches if m.get("radiant") is True]
+    dire = [m for m in matches if m.get("radiant") is False]
+    side = None
+    if rad or dire:
+        side = {
+            "radiant": {"games": len(rad), "wins": sum(1 for m in rad if m.get("win")),
+                        "wr": round(sum(1 for m in rad if m.get("win")) / len(rad), 3) if rad else None},
+            "dire": {"games": len(dire), "wins": sum(1 for m in dire if m.get("win")),
+                     "wr": round(sum(1 for m in dire if m.get("win")) / len(dire), 3) if dire else None},
+        }
+
+    ranked = [m for m in matches if m.get("ranked")]
+    return {
+        "games": n, "wins": wins, "wr": round(wins / n, 3),
+        "streak": {"kind": "win" if first_win else "loss", "count": streak_n},
+        "avg_k": avg("k"), "avg_d": avg("d"), "avg_a": avg("a"), "avg_kda": avg_kda,
+        "avg_gpm": avg("gpm", 0), "avg_xpm": avg("xpm", 0), "avg_lh": avg("lh", 0),
+        "avg_dmg": avg("dmg", 0), "avg_imp": avg("imp", 1),
+        "avg_minutes": round((avg("duration", 0) or 0) / 60, 1) if avg("duration", 0) else None,
+        "positions": positions,
+        "side": side,
+        "ranked_games": len(ranked),
+        "ranked_wr": round(sum(1 for m in ranked if m.get("win")) / len(ranked), 3) if ranked else None,
+    }
+
+
 def merge(acc: int, od: dict | None, sz: dict | None) -> dict:
     """One picture from both sites. Matches: Stratz's when it has them (they carry positions),
     else OpenDota's. Wins and losses: OpenDota's all-time record, else Stratz's counts."""
@@ -219,6 +298,8 @@ def merge(acc: int, od: dict | None, sz: dict | None) -> dict:
         "rank_tier": od.get("rank_tier") or sz.get("rank_tier"), "leaderboard": od.get("leaderboard"),
         "plus": od.get("plus", False), "country": od.get("country"), "smurf": sz.get("smurf"),
         "wins": wins, "losses": losses, "games": games, "winrate": (wins / games) if games else None,
+        "first": sz.get("first"), "last": sz.get("last"),
+        "summary": _recent_summary(matches),
         "heroes": od.get("heroes") or [], "matches": matches,
         "sources": {"opendota": bool(od.get("found")), "stratz": bool(sz)},
         "closed": closed, "found": bool(od.get("found") or sz.get("name") or od.get("rank_tier")),

@@ -54,6 +54,16 @@ const ACCENTS: { value: string; name: string }[] = [
   { value: '#ffffff', name: 'Белый' },
 ];
 
+const EXTRA_BANNER_PRESETS: { id: string; name: string; css: string }[] = [
+  { id: 'dota-radiant', name: 'Radiant', css: 'radial-gradient(120% 90% at 15% 15%, rgba(94, 230, 160, 0.42), transparent 55%), linear-gradient(135deg, #0b1c17 0%, #123326 55%, #091311 100%)' },
+  { id: 'dota-dire', name: 'Dire', css: 'radial-gradient(120% 90% at 85% 20%, rgba(255, 92, 78, 0.44), transparent 55%), linear-gradient(135deg, #1b0c0e 0%, #331318 55%, #12090b 100%)' },
+  { id: 'dota-aegis', name: 'Aegis', css: 'radial-gradient(110% 90% at 75% 15%, rgba(255, 201, 92, 0.42), transparent 55%), linear-gradient(135deg, #17120a 0%, #2c2110 55%, #0f0d0a 100%)' },
+  { id: 'dota-void', name: 'Void', css: 'radial-gradient(120% 90% at 25% 10%, rgba(182, 114, 255, 0.45), transparent 55%), linear-gradient(135deg, #120d1f 0%, #24163d 55%, #0d0a16 100%)' },
+  { id: 'dota-frost', name: 'Frostivus', css: 'radial-gradient(120% 90% at 80% 15%, rgba(106, 198, 255, 0.42), transparent 55%), linear-gradient(135deg, #0b1522 0%, #142b42 55%, #0a1019 100%)' },
+  { id: 'dota-neon', name: 'Неон', css: 'radial-gradient(95% 90% at 15% 20%, rgba(94, 230, 200, 0.35), transparent 52%), radial-gradient(95% 90% at 85% 80%, rgba(255, 110, 180, 0.38), transparent 55%), linear-gradient(135deg, #0f111c 0%, #1b1730 100%)' },
+];
+const ALL_BANNER_PRESETS = [...PRESETS, ...EXTRA_BANNER_PRESETS];
+
 export function ProfilePage() {
   const prof = useProfile();
   const qc = useQueryClient();
@@ -183,7 +193,7 @@ export function ProfilePage() {
         {tab === 'pool' && !p && !prof.error && <Empty>Загрузка…</Empty>}
         {tab === 'pool' && p && <PoolTable p={p} />}
       </Panel>
-      <ProfileLook open={look} onClose={() => setLook(false)} />
+      <ProfileLook open={look} onClose={() => setLook(false)} profile={p} />
     </div>
   );
 }
@@ -331,16 +341,75 @@ function HeroName({ id }: { id: number }) {
   return <span>{name}</span>;
 }
 
-/** «Оформить»: the header's background, accent, avatar frame, status, tiles and showcase. */
-function ProfileLook({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** «Оформить»: live preview + background presets/hero/image, accent, avatar frame, status, tiles and showcase. */
+function ProfileLook({ open, onClose, profile }: { open: boolean; onClose: () => void; profile?: Profile }) {
   const b = useUi((s) => s.banner);
   const set = useUi((s) => s.set);
+  const heroes = useHeroes().data;
+  const avatar = useAvatar(profile?.avatar, profile?.fetched);
+  const heroColor = useHeroModel(b.kind === 'hero' ? b.key : null).color;
+  const heroStill = useHeroModel(b.kind === 'hero' ? b.key : null).still;
   const update = (patch: Partial<typeof b>) => set({ banner: { ...b, ...patch } });
   const [err, setErr] = useState<string | null>(null);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open || b.kind !== 'file') return;
+    let url: string | null = null;
+    let alive = true;
+    loadFile(BANNER_KEY).then((blob) => {
+      if (blob && alive) setFileUrl((url = URL.createObjectURL(blob)));
+    });
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [open, b.kind, b.key]);
+
+  const previewSrc = b.kind === 'hero' && b.key ? heroArt(b.key) : b.kind === 'file' ? fileUrl : null;
+  const previewPreset = b.kind === 'preset' ? ALL_BANNER_PRESETS.find((x) => x.id === b.key) : null;
+  const previewAccent = b.accent === 'auto' ? (heroColor ?? '#9db4ff') : b.accent;
+  const topHeroes = (profile?.heroes ?? []).slice(0, 6);
+
   return (
     <Sheet open={open} onClose={onClose} title={<><Ti icon={Paintbrush} />Оформление профиля</>}>
       <div className="plook">
+        <div
+          className="plook__preview"
+          style={{
+            '--accent-p': previewAccent,
+            ...(previewPreset ? { background: previewPreset.css } : {}),
+          } as CSSProperties}
+        >
+          {previewSrc && (
+            <img
+              className="plook__preview-img"
+              src={previewSrc}
+              alt=""
+              style={{
+                objectPosition: `${b.x}% ${b.y}%`,
+                filter: b.kind === 'hero' ? `blur(${Math.max(10, b.blur)}px) saturate(1.25)` : b.blur ? `blur(${b.blur}px)` : undefined,
+                transform: b.kind === 'hero' || b.blur ? 'scale(1.08)' : undefined,
+              }}
+            />
+          )}
+          {previewSrc && <div className="plook__preview-dim" style={{ opacity: b.dim }} />}
+          {b.kind === 'hero' && heroStill && (
+            <img className="plook__preview-fig" src={heroStill} alt="" style={{ left: `${Math.min(88, Math.max(12, 100 - b.x))}%` }} />
+          )}
+          <div className="plook__preview-body">
+            <div className={`pro__avatar pro__avatar--${b.avatar} plook__preview-av`}>
+              {avatar ? <img src={avatar} alt="" /> : <span />}
+            </div>
+            <div className="plook__preview-txt">
+              <b>{profile?.name ?? 'Твой профиль'}</b>
+              {b.status && <small>{b.status}</small>}
+              <span className="muted">{rankName(profile?.rank_tier ?? null)}</span>
+            </div>
+          </div>
+        </div>
+
         <section>
           <h3 className="section-title">
             <Ti icon={Image} />
@@ -350,7 +419,7 @@ function ProfileLook({ open, onClose }: { open: boolean; onClose: () => void }) 
             <button className={`plook__bg ${b.kind === 'none' ? 'is-on' : ''}`} onClick={() => update({ kind: 'none' })}>
               <span>Без фона</span>
             </button>
-            {PRESETS.map((x) => (
+            {ALL_BANNER_PRESETS.map((x) => (
               <button
                 key={x.id}
                 className={`plook__bg ${b.kind === 'preset' && b.key === x.id ? 'is-on' : ''}`}
@@ -366,13 +435,45 @@ function ProfileLook({ open, onClose }: { open: boolean; onClose: () => void }) 
               <Ti icon={Upload} />
               Свой файл (картинка или GIF)
             </button>
+            <button
+              className="btn btn--sm btn--ghost"
+              onClick={() => update({ kind: 'preset', key: 'dota-radiant', blur: 0, dim: 0.45, x: 50, y: 50, accent: 'auto' })}
+            >
+              Сбросить фон
+            </button>
           </div>
-          <HeroSearch placeholder="Арт героя на фон…" onPick={(h) => update({ kind: 'hero', key: h.key, x: 22, y: 20 })} compact />
+          {topHeroes.length > 0 && (
+            <div className="plook__quick">
+              <span className="muted small">Твои главные герои:</span>
+              <div className="plook__quick-list">
+                {topHeroes.map((h) => {
+                  const info = heroes?.byId.get(h.hero);
+                  if (!info) return null;
+                  const on = b.kind === 'hero' && b.key === info.key;
+                  return (
+                    <button
+                      key={h.hero}
+                      className={`plook__quick-btn ${on ? 'is-on' : ''}`}
+                      title={`Поставить ${info.name} на баннер`}
+                      onClick={() => update({ kind: 'hero', key: info.key, x: 22, y: 20 })}
+                    >
+                      <HeroIcon id={h.hero} size="sm" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <HeroSearch placeholder="Другой герой на фон…" onPick={(h) => update({ kind: 'hero', key: h.key, x: 22, y: 20 })} compact />
           {b.kind !== 'none' && b.kind !== 'preset' && (
             <>
               <Slider label="Размытие" value={b.blur} min={0} max={20} step={1} onChange={(blur) => update({ blur })} format={(v) => `${v} px`} />
               <Slider label="Затемнение" value={b.dim} min={0} max={0.85} step={0.05} onChange={(dim) => update({ dim })} format={(v) => `${Math.round(v * 100)}%`} />
-              <p className="muted small">Видимую часть картинки (или место героя) выбирают перетаскиванием в шапке: кнопка «Баннер» на ней.</p>
+              <Slider label="Позиция X" value={b.x} min={0} max={100} step={1} onChange={(x) => update({ x })} format={(v) => `${Math.round(v)}%`} />
+              {b.kind === 'file' && (
+                <Slider label="Позиция Y" value={b.y} min={0} max={100} step={1} onChange={(y) => update({ y })} format={(v) => `${Math.round(v)}%`} />
+              )}
+              <p className="muted small">Также картинку или героя можно двигать мышью прямо в шапке профиля.</p>
             </>
           )}
           {err && <p className="c-bad small">{err}</p>}
@@ -619,7 +720,7 @@ function Banner({ children }: { children: ReactNode }) {
   }, [banner.kind, banner.key]);
 
   const src = banner.kind === 'hero' && banner.key ? heroArt(banner.key) : banner.kind === 'file' ? fileUrl : null;
-  const preset = banner.kind === 'preset' ? PRESETS.find((x) => x.id === banner.key) : null;
+  const preset = banner.kind === 'preset' ? ALL_BANNER_PRESETS.find((x) => x.id === banner.key) : null;
   const accent = banner.accent === 'auto' ? (heroColor ?? '#9db4ff') : banner.accent;
   const update = (patch: Partial<typeof banner>) => set({ banner: { ...banner, ...patch } });
 

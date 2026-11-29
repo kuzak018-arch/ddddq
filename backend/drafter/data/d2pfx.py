@@ -93,6 +93,16 @@ PRIORITY_CATEGORIES = [
     "ancient", "wards", "couriers", "emblems", "item-effects", "herofx", "ti-bp-effects",
     "music", "announcers", "mega-kill", "cursors", "parts", "other",
 ]
+SECTIONS: list[tuple[str, str, tuple[str, ...]]] = [
+    ("heroes", "Герои и скины", ("heroes", "herofx", "hero-icons", "hero-items", "ranged-attack")),
+    ("map", "Карта и ландшафт", ("terrains", "shaders", "trees", "river", "creeps", "neutral-creeps", "towers", "roshan", "ancient", "tormentor", "wards", "couriers")),
+    ("audio", "Звуки и музыка", ("music", "announcers", "mega-kill", "hero-sounds", "sounds")),
+    ("ui", "Интерфейс и HUD", ("huds", "parts", "cursors", "versus-screens", "backgrounds", "fonts", "item-icons", "ranks", "pings", "pedestal")),
+    ("effects", "Эффекты", ("item-effects", "ti-bp-effects", "emblems", "creep-deny", "high-five")),
+    ("other", "Паки и разное", ("packs", "other")),
+]
+CATEGORY_TO_SECTION: dict[str, str] = {c: sid for sid, _, cats in SECTIONS for c in cats}
+SECTION_LABELS: dict[str, str] = {sid: label for sid, label, _ in SECTIONS}
 SKIP_CATEGORIES = {"tools", "sites", "guides", "news", "optimization"}
 _SAFE_ID = re.compile(r"^[0-9a-f]{16}$")
 
@@ -208,6 +218,7 @@ def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -
             items.append({
                 "id": mid,
                 "name": name,
+                "section": CATEGORY_TO_SECTION.get(category, "other"),
                 "category": category,
                 "category_label": CATEGORY_LABELS.get(category, category),
                 "group": group_name,
@@ -229,10 +240,24 @@ def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -
     ordered_cats = [c for c in PRIORITY_CATEGORIES if c in cat_counts] + sorted(
         c for c in cat_counts if c not in PRIORITY_CATEGORIES
     )
-    categories = [{"id": c, "label": CATEGORY_LABELS.get(c, c), "count": cat_counts[c]} for c in ordered_cats]
+    categories = [
+        {"id": c, "label": CATEGORY_LABELS.get(c, c), "section": CATEGORY_TO_SECTION.get(c, "other"), "count": cat_counts[c]}
+        for c in ordered_cats
+    ]
+    sections = []
+    for sid, slabel, scats in SECTIONS:
+        sec_cats = [c for c in categories if c["section"] == sid]
+        if sec_cats:
+            sections.append({
+                "id": sid,
+                "label": slabel,
+                "count": sum(c["count"] for c in sec_cats),
+                "categories": sec_cats,
+            })
     return {
         "fetched": int(time.time()),
         "total": len(items),
+        "sections": sections,
         "categories": categories,
         "items": items,
         "by_id": {x["id"]: x for x in items},
@@ -282,11 +307,54 @@ def load_catalog(*, force: bool = False) -> dict:
         return data
 
 
+def _ensure_sections(cat: dict) -> dict:
+    """Backfill `section` and `sections` on older cached catalog.json files without re-downloading."""
+    if cat.get("sections"):
+        return cat
+    for it in cat.get("items") or []:
+        it.setdefault("section", CATEGORY_TO_SECTION.get(it["category"], "other"))
+    cats = []
+    for c in cat.get("categories") or []:
+        cats.append({**c, "section": CATEGORY_TO_SECTION.get(c["id"], "other")})
+    sections = []
+    for sid, slabel, _ in SECTIONS:
+        sec_cats = [c for c in cats if c["section"] == sid]
+        if sec_cats:
+            sections.append({"id": sid, "label": slabel, "count": sum(c["count"] for c in sec_cats), "categories": sec_cats})
+    cat["categories"] = cats
+    cat["sections"] = sections
+    return cat
+
+
+def _hero_alias_terms(token: str) -> list[str]:
+    """Expand Russian hero names/nicknames (e.g. 'пудж', 'сф', 'антимаг') to English hero names for mod search."""
+    if len(token) < 2:
+        return [token]
+    try:
+        from . import constants
+        heroes = constants.hero_index()
+    except Exception:
+        return [token]
+    out = [token]
+    for h in heroes:
+        rus = [a.lower() for a in (h.get("ru") or [])]
+        if any(token == r or (len(token) >= 3 and r.startswith(token)) for r in rus):
+            en = h["name"].lower()
+            if en not in out:
+                out.append(en)
+                # Also allow without hyphen (e.g. Anti-Mage -> anti mage)
+                plain = en.replace("-", " ")
+                if plain != en:
+                    out.append(plain)
+    return out
+
+
 def meta(*, force: bool = False) -> dict:
-    cat = load_catalog(force=force)
+    cat = _ensure_sections(load_catalog(force=force))
     return {
         "site": SITE,
         "total": cat["total"],
+        "sections": cat["sections"],
         "categories": cat["categories"],
         "fetched": cat.get("fetched"),
         "stale": bool(cat.get("stale")),
@@ -297,20 +365,24 @@ def _public_item(it: dict) -> dict:
     return {k: v for k, v in it.items() if k not in ("url", "preview")}
 
 
-def search(category: str = "", q: str = "", sort: str = "downloads", page: int = 1, limit: int = 24) -> dict:
-    cat = load_catalog()
+def search(category: str = "", q: str = "", sort: str = "downloads", page: int = 1, limit: int = 24,
+           section: str = "") -> dict:
+    cat = _ensure_sections(load_catalog())
     items = cat["items"]
+    if section:
+        items = [x for x in items if x.get("section") == section]
     if category:
         items = [x for x in items if x["category"] == category]
     if q.strip():
-        needle = q.strip().lower()
-        items = [
-            x for x in items
-            if needle in x["name"].lower()
-            or needle in x["author"].lower()
-            or needle in (x.get("group") or "").lower()
-            or needle in x["category_label"].lower()
-        ]
+        tokens = [t for t in q.strip().lower().split() if t]
+        expanded = [_hero_alias_terms(t) for t in tokens]
+
+        def matches(x: dict) -> bool:
+            hay = f"{x['name']} {x['author']} {x.get('group') or ''} {x['category_label']} {x['category']}".lower()
+            hay_plain = hay.replace("-", " ")
+            return all(any(term in hay or term in hay_plain for term in group) for group in expanded)
+
+        items = [x for x in items if matches(x)]
     if sort == "new":
         items = sorted(items, key=lambda x: (-x["date"], -x["downloads"], x["name"].lower()))
     elif sort == "name":

@@ -1,11 +1,15 @@
-/** Profile → «Статистика»: the user's ranked history read like a stats site (backend me_stats.py). */
+/** Profile → «Статистика»: the user's ranked history with visual glass cards, winrate bars,
+ * rating area chart, searchable heroes table, 4-way matchups and clickable teammates. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Activity, Clock, Flame, Gamepad2, HeartHandshake, Search, Shield, Swords, Trophy, Users, type LucideIcon } from './glyphs';
 import { useMemo, useState } from 'react';
 
 import { api } from '../api/client';
 import { useHeroes } from '../api/hooks';
+import { useNav } from '../state/nav';
 import { useUi } from '../state/ui';
-import { Empty, ErrorBox, fmtPct, HeroIcon, HowTo, Loading } from './ui';
+import { Ti } from './Icons';
+import { Empty, ErrorBox, fmtPct, HeroIcon, HowTo, Loading, Segmented } from './ui';
 
 interface Row {
   games: number;
@@ -85,8 +89,13 @@ export function MyStats({ onAnalyze }: { onAnalyze?: (matchId: number) => void }
   return (
     <div className="mys">
       <Overview s={s} onAnalyze={onAnalyze} />
+      {s.tilt?.advice && (
+        <div className="mys__advice">
+          <Ti icon={Flame} />
+          <span>{s.tilt.advice}</span>
+        </div>
+      )}
       <Ratings onAnalyze={onAnalyze} />
-      {s.tilt?.advice && <p className="mys__advice">{s.tilt.advice}</p>}
       <HeroesTable rows={s.heroes ?? []} base={base} />
       <div className="mys__grid">
         {s.when && <When w={s.when} base={base} />}
@@ -108,27 +117,40 @@ export function MyStats({ onAnalyze }: { onAnalyze?: (matchId: number) => void }
 function Overview({ s, onAnalyze }: { s: Stats; onAnalyze?: (id: number) => void }) {
   const heroes = useHeroes().data;
   const r = s.records;
-  const losses = s.games - (s.wins ?? 0);
+  const wins = s.wins ?? 0;
+  const losses = s.games - wins;
+  const wrPct = s.wr != null ? Math.round(s.wr * 1000) / 10 : 50;
   const name = (h: number) => heroes?.byId.get(h)?.name ?? '';
   return (
     <div className="mys__over">
-      <Stat label="Матчей" value={s.games.toLocaleString('ru')} sub={`${date(s.first)} – ${date(s.last)}`} />
-      <Stat label="Победы" value={fmtPct(s.wr ?? null)} sub={`${s.wins} – ${losses}`} cls={wrCls(s.wr ?? null)} />
-      {r && <Stat label="Средняя игра" value={`${r.avg_minutes} мин`} />}
-      {r && <Stat label="Лучшая серия" value={`${r.win_streak} побед`} sub={`худшая — ${r.loss_streak} поражений`} />}
+      <Stat icon={Gamepad2} label="Матчей" value={s.games.toLocaleString('ru')} sub={`${date(s.first)} – ${date(s.last)}`} />
+      <Stat
+        icon={Trophy}
+        label="Победы"
+        value={fmtPct(s.wr ?? null)}
+        sub={`${wins} – ${losses}`}
+        cls={wrCls(s.wr ?? null)}
+        bar={wrPct}
+      />
+      {r && <Stat icon={Clock} label="Средняя игра" value={`${r.avg_minutes} мин`} sub="длительность матча" />}
+      {r && <Stat icon={Flame} label="Лучшая серия" value={`${r.win_streak} побед`} sub={`худшая — ${r.loss_streak} поражений`} />}
       {r && (
         <Stat
-          label="Больше всего убийств"
+          icon={Swords}
+          label="Рекорд убийств"
           value={String(r.kills.value)}
           sub={name(r.kills.hero)}
+          hero={r.kills.hero}
           onClick={onAnalyze ? () => onAnalyze(r.kills.match) : undefined}
         />
       )}
       {r && (
         <Stat
+          icon={Activity}
           label="Самая долгая"
           value={`${r.longest.minutes} мин`}
           sub={`${name(r.longest.hero)} · ${r.longest.win ? 'победа' : 'поражение'}`}
+          hero={r.longest.hero}
           onClick={onAnalyze ? () => onAnalyze(r.longest.match) : undefined}
         />
       )}
@@ -136,11 +158,44 @@ function Overview({ s, onAnalyze }: { s: Stats; onAnalyze?: (id: number) => void
   );
 }
 
-function Stat({ label, value, sub, cls, onClick }: { label: string; value: string; sub?: string; cls?: string; onClick?: () => void }) {
+function Stat({
+  icon,
+  label,
+  value,
+  sub,
+  cls,
+  bar,
+  hero,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  sub?: string;
+  cls?: string;
+  bar?: number;
+  hero?: number;
+  onClick?: () => void;
+}) {
   return (
-    <div className={`mys__stat ${onClick ? 'is-link' : ''}`} onClick={onClick} title={onClick ? 'Открыть разбор этого матча' : undefined}>
-      <span className="mys__label">{label}</span>
-      <b className={cls}>{value}</b>
+    <div
+      className={`mys__stat glass glass--inset ${onClick ? 'is-link' : ''}`}
+      onClick={onClick}
+      title={onClick ? 'Открыть разбор этого матча' : undefined}
+    >
+      <span className="mys__label">
+        <Ti icon={icon} />
+        {label}
+      </span>
+      <div className="mys__stat-val">
+        <b className={cls}>{value}</b>
+        {hero != null && <HeroIcon id={hero} size="sm" />}
+      </div>
+      {bar != null && (
+        <div className="mys__wrbar" aria-hidden>
+          <i style={{ width: `${Math.min(100, Math.max(0, bar))}%` }} />
+        </div>
+      )}
       {sub && <span className="muted small">{sub}</span>}
     </div>
   );
@@ -150,13 +205,23 @@ function HeroesTable({ rows, base }: { rows: HeroRow[]; base: number }) {
   const heroes = useHeroes().data;
   const openHero = useUi((s) => s.openHero);
   const [sort, setSort] = useState<SortKey>('games');
+  const [filter, setFilter] = useState('');
   const [all, setAll] = useState(false);
   const sorted = useMemo(() => {
-    const r = [...rows];
+    const q = filter.trim().toLowerCase();
+    const r = rows.filter((x) => {
+      if (!q) return true;
+      const h = heroes?.byId.get(x.hero);
+      return (
+        h?.name.toLowerCase().includes(q) ||
+        h?.ru.some((alias) => alias.toLowerCase().includes(q)) ||
+        String(x.hero) === q
+      );
+    });
     r.sort((a, b) => ((b[sort] as number | null) ?? -1) - ((a[sort] as number | null) ?? -1));
     return r;
-  }, [rows, sort]);
-  const shown = all ? sorted : sorted.slice(0, 15);
+  }, [rows, sort, filter, heroes]);
+  const shown = all || filter.trim() ? sorted : sorted.slice(0, 15);
   const maxGames = Math.max(1, ...rows.map((r) => r.games));
   const th = (key: SortKey, text: string, title?: string) => (
     <th className={`is-sortable ${sort === key ? 'is-sorted' : ''}`} onClick={() => setSort(key)} title={title}>
@@ -164,65 +229,88 @@ function HeroesTable({ rows, base }: { rows: HeroRow[]; base: number }) {
     </th>
   );
   return (
-    <section>
-      <h3 className="section-title">Герои · {rows.length}</h3>
-      <table className="table mys__heroes">
-        <thead>
-          <tr>
-            <th>Герой</th>
-            {th('games', 'Матчи')}
-            {th('wr', 'Победы')}
-            {th('kda', 'KDA', 'Убийства + помощь на смерть; ниже — средние у/с/п')}
-            {th('recent_games', '30 дней', 'Матчи и винрейт за последние 30 дней')}
-            <th title="Винрейт за 30 дней против более раннего">Тренд</th>
-            <th>Длина</th>
-            {th('last', 'Последний')}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((r) => (
-            <tr key={r.hero} onClick={() => openHero(r.hero)}>
-              <td className="table__hero">
-                <span className="mys__hero">
-                  <HeroIcon id={r.hero} size="sm" />
-                  {heroes?.byId.get(r.hero)?.name}
-                </span>
-              </td>
-              <td>
-                <span className="mys__bar">
-                  <i style={{ width: `${(r.games / maxGames) * 100}%` }} />
-                  <span>{r.games}</span>
-                </span>
-              </td>
-              <td className={wrCls(r.wr, base)}>{fmtPct(r.wr)}</td>
-              <td>
-                {r.kda.toFixed(2)}
-                <small className="muted">
-                  {' '}
-                  {r.k}/{r.d}/{r.a}
-                </small>
-              </td>
-              <td>
-                {r.recent_games ? (
-                  <>
-                    {r.recent_games} <small className={wrCls(r.recent_wr, base)}>{fmtPct(r.recent_wr, 0)}</small>
-                  </>
-                ) : (
-                  <span className="muted">—</span>
-                )}
-              </td>
-              <td className={r.trend == null ? 'muted' : r.trend >= 0 ? 'c-good' : 'c-bad'}>
-                {r.trend == null ? '—' : `${r.trend >= 0 ? '▲' : '▼'} ${Math.abs(r.trend * 100).toFixed(0)}%`}
-              </td>
-              <td className="muted">{r.minutes} мин</td>
-              <td className="muted">{ago(r.last)}</td>
+    <section className="mys__card glass glass--inset">
+      <div className="mys__card-head">
+        <h3 className="section-title">
+          <Ti icon={Shield} />
+          Герои · {rows.length}
+        </h3>
+        <div className="mys__filter">
+          <Ti icon={Search} />
+          <input
+            className="input"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Найти героя…"
+          />
+        </div>
+      </div>
+      <div className="table-wrap">
+        <table className="table mys__heroes">
+          <thead>
+            <tr>
+              <th>Герой</th>
+              {th('games', 'Матчи')}
+              {th('wr', 'Победы')}
+              {th('kda', 'KDA', 'Убийства + помощь на смерть; рядом — средние у/с/п')}
+              {th('recent_games', '30 дней', 'Матчи и винрейт за последние 30 дней')}
+              <th title="Винрейт за 30 дней против более раннего">Тренд</th>
+              <th>Длина</th>
+              {th('last', 'Последний')}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length > 15 && (
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.hero} onClick={() => openHero(r.hero)}>
+                <td className="table__hero">
+                  <span className="mys__hero">
+                    <HeroIcon id={r.hero} size="sm" />
+                    {heroes?.byId.get(r.hero)?.name}
+                  </span>
+                </td>
+                <td>
+                  <span className="mys__bar">
+                    <i style={{ width: `${(r.games / maxGames) * 100}%` }} />
+                    <span>{r.games}</span>
+                  </span>
+                </td>
+                <td>
+                  <span className="mys__wr-cell">
+                    <b className={wrCls(r.wr, base)}>{fmtPct(r.wr)}</b>
+                    <span className="mys__mini-track" aria-hidden>
+                      <i className={wrCls(r.wr, base)} style={{ width: `${Math.min(100, Math.max(0, (r.wr ?? 0.5) * 100))}%` }} />
+                    </span>
+                  </span>
+                </td>
+                <td>
+                  <b>{r.kda.toFixed(2)}</b>
+                  <small className="muted">
+                    {' '}
+                    {r.k}/{r.d}/{r.a}
+                  </small>
+                </td>
+                <td>
+                  {r.recent_games ? (
+                    <>
+                      {r.recent_games} <small className={wrCls(r.recent_wr, base)}>{fmtPct(r.recent_wr, 0)}</small>
+                    </>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+                <td className={r.trend == null ? 'muted' : r.trend >= 0 ? 'c-good' : 'c-bad'}>
+                  {r.trend == null ? '—' : `${r.trend >= 0 ? '▲' : '▼'} ${Math.abs(r.trend * 100).toFixed(0)}%`}
+                </td>
+                <td className="muted">{r.minutes} мин</td>
+                <td className="muted">{ago(r.last)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!filter.trim() && rows.length > 15 && (
         <button className="btn btn--sm btn--ghost" onClick={() => setAll((v) => !v)}>
-          {all ? 'Только первые 15' : `Все герои (${rows.length})`}
+          {all ? 'Свернуть до 15' : `Показать всех (${rows.length})`}
         </button>
       )}
     </section>
@@ -233,8 +321,11 @@ function HeroesTable({ rows, base }: { rows: HeroRow[]; base: number }) {
 function When({ w, base }: { w: NonNullable<Stats['when']>; base: number }) {
   const max = Math.max(1, ...w.hours.map((h) => h.games));
   return (
-    <section>
-      <h3 className="section-title">Когда ты играешь</h3>
+    <section className="mys__card glass glass--inset">
+      <h3 className="section-title">
+        <Ti icon={Clock} />
+        Когда ты играешь
+      </h3>
       <div className="mys__hours">
         {w.hours.map((h) => (
           <span
@@ -242,16 +333,27 @@ function When({ w, base }: { w: NonNullable<Stats['when']>; base: number }) {
             className={`mys__hour ${h.games >= 8 ? wrCls(h.wr, base) : 'muted'}`}
             title={`${h.hour}:00–${h.hour + 1}:00 · ${h.games} матчей${h.wr != null ? ` · ${fmtPct(h.wr)} побед` : ''}`}
           >
-            <i style={{ height: `${(h.games / max) * 100}%` }} />
+            <i style={{ height: `${Math.max(4, (h.games / max) * 100)}%` }} />
           </span>
         ))}
       </div>
       <div className="mys__hours-axis muted small">
-        <span>0</span>
-        <span>6</span>
-        <span>12</span>
-        <span>18</span>
-        <span>24</span>
+        <span>00:00</span>
+        <span>06:00</span>
+        <span>12:00</span>
+        <span>18:00</span>
+        <span>24:00</span>
+      </div>
+      <div className="mys__days">
+        {w.days.map((d) => {
+          const cls = d.games >= 8 ? wrCls(d.wr, base) : 'muted';
+          return (
+            <span key={d.day} className={`mys__day ${cls}`} title={`${d.games} матчей`}>
+              <small className="muted">{d.day}</small>
+              <b className={cls}>{d.games ? fmtPct(d.wr, 0) : '—'}</b>
+            </span>
+          );
+        })}
       </div>
       <table className="table mys__mini">
         <tbody>
@@ -263,14 +365,6 @@ function When({ w, base }: { w: NonNullable<Stats['when']>; base: number }) {
           ))}
         </tbody>
       </table>
-      <div className="mys__days">
-        {w.days.map((d) => (
-          <span key={d.day} title={`${d.games} матчей`}>
-            <small className="muted">{d.day}</small>
-            <b className={d.games >= 8 ? wrCls(d.wr, base) : 'muted'}>{d.games ? fmtPct(d.wr, 0) : '—'}</b>
-          </span>
-        ))}
-      </div>
     </section>
   );
 }
@@ -278,8 +372,11 @@ function When({ w, base }: { w: NonNullable<Stats['when']>; base: number }) {
 function Tilt({ t, base }: { t: NonNullable<Stats['tilt']>; base: number }) {
   const lbl = (n: number, one: string, many: string) => (n >= 3 ? `после 3+ ${many}` : n === 2 ? `после 2 ${many}` : `после ${one}`);
   return (
-    <section>
-      <h3 className="section-title">Серии и тильт</h3>
+    <section className="mys__card glass glass--inset">
+      <h3 className="section-title">
+        <Ti icon={Flame} />
+        Серии и тильт
+      </h3>
       <table className="table mys__mini">
         <thead>
           <tr>
@@ -306,43 +403,88 @@ function Tilt({ t, base }: { t: NonNullable<Stats['tilt']>; base: number }) {
 
 function Matchups({ m, base }: { m: NonNullable<Stats['matchups']>; base: number }) {
   const heroes = useHeroes().data;
+  const openHero = useUi((s) => s.openHero);
+  const [side, setSide] = useState<'foes' | 'allies'>('foes');
   const list = (rows: (Row & { hero: number })[]) =>
     rows.map((r) => (
-      <li key={r.hero}>
+      <li key={r.hero} className="is-clickable" onClick={() => openHero(r.hero)}>
         <HeroIcon id={r.hero} size="sm" />
         <span>{heroes?.byId.get(r.hero)?.name}</span>
         <b className={wrCls(r.wr, base)}>{fmtPct(r.wr, 0)}</b>
         <small className="muted">{r.games}</small>
       </li>
     ));
-  if (!m.hard.length && !m.with_best.length) return null;
+  if (!m.hard.length && !m.easy.length && !m.with_best.length && !m.with_worst.length) return null;
   return (
-    <section>
-      <h3 className="section-title">Матчапы</h3>
+    <section className="mys__card glass glass--inset">
+      <div className="mys__card-head">
+        <h3 className="section-title">
+          <Ti icon={side === 'foes' ? Swords : HeartHandshake} />
+          Матчапы
+        </h3>
+        <Segmented
+          small
+          value={side}
+          onChange={setSide}
+          options={[
+            { value: 'foes', label: 'Враги' },
+            { value: 'allies', label: 'Союзники' },
+          ]}
+        />
+      </div>
       <div className="mys__mu">
-        <div>
-          <span className="mys__label">Тяжело против</span>
-          <ul>{list(m.hard.slice(0, 6))}</ul>
-        </div>
-        <div>
-          <span className="mys__label">Лучше всего с</span>
-          <ul>{list(m.with_best.slice(0, 6))}</ul>
-        </div>
+        {side === 'foes' ? (
+          <>
+            <div>
+              <span className="mys__label">Тяжело против</span>
+              <ul>{list(m.hard.slice(0, 6))}</ul>
+            </div>
+            <div>
+              <span className="mys__label">Легко против</span>
+              <ul>{list(m.easy.slice(0, 6))}</ul>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <span className="mys__label">Лучше всего с</span>
+              <ul>{list(m.with_best.slice(0, 6))}</ul>
+            </div>
+            <div>
+              <span className="mys__label">Тяжело вместе с</span>
+              <ul>{list(m.with_worst.slice(0, 6))}</ul>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
 }
 
 function Party({ p, base, hasPeers }: { p: NonNullable<Stats['party']>; base: number; hasPeers: boolean }) {
+  const setNav = useNav((s) => s.set);
+  const tot = (p.solo.games || 0) + (p.party.games || 0) || 1;
+  const soloPct = Math.round((p.solo.games / tot) * 100);
+  const openPeer = (id: number) => setNav({ profileTab: 'search', playerQuery: String(id) });
   return (
-    <section>
-      <h3 className="section-title">Соло и пати</h3>
-      <table className="table mys__mini">
-        <tbody>
-          <MiniRow label="соло" r={p.solo} base={base} />
-          <MiniRow label="в пати" r={p.party} base={base} />
-        </tbody>
-      </table>
+    <section className="mys__card glass glass--inset">
+      <h3 className="section-title">
+        <Ti icon={Users} />
+        Соло и пати
+      </h3>
+      <div className="mys__split">
+        <div className="mys__split-nums">
+          <span>
+            Соло: <b>{p.solo.games}</b> · <b className={wrCls(p.solo.wr, base)}>{fmtPct(p.solo.wr)}</b>
+          </span>
+          <span>
+            Пати: <b>{p.party.games}</b> · <b className={wrCls(p.party.wr, base)}>{fmtPct(p.party.wr)}</b>
+          </span>
+        </div>
+        <div className="mys__split-bar" title={`Соло ${soloPct}% · Пати ${100 - soloPct}%`}>
+          <i style={{ width: `${soloPct}%` }} />
+        </div>
+      </div>
       {p.peers.length ? (
         <table className="table mys__mini">
           <thead>
@@ -354,7 +496,13 @@ function Party({ p, base, hasPeers }: { p: NonNullable<Stats['party']>; base: nu
           </thead>
           <tbody>
             {p.peers.map((x) => (
-              <MiniRow key={x.account_id} label={x.name ?? String(x.account_id)} r={x} base={base} />
+              <MiniRow
+                key={x.account_id}
+                label={x.name ?? String(x.account_id)}
+                r={x}
+                base={base}
+                onClick={() => openPeer(x.account_id)}
+              />
             ))}
           </tbody>
         </table>
@@ -365,12 +513,22 @@ function Party({ p, base, hasPeers }: { p: NonNullable<Stats['party']>; base: nu
   );
 }
 
-function MiniRow({ label, r, base }: { label: string; r: Row; base: number }) {
+function MiniRow({ label, r, base, onClick }: { label: string; r: Row; base: number; onClick?: () => void }) {
+  const cls = r.games >= 8 ? wrCls(r.wr, base) : 'muted';
   return (
-    <tr>
+    <tr className={onClick ? 'is-clickable' : undefined} onClick={onClick} title={onClick ? 'Открыть профиль игрока' : undefined}>
       <td className="table__hero">{label}</td>
       <td>{r.games}</td>
-      <td className={r.games >= 8 ? wrCls(r.wr, base) : 'muted'}>{r.games ? fmtPct(r.wr) : '—'}</td>
+      <td>
+        <span className="mys__wr-cell">
+          <b className={cls}>{r.games ? fmtPct(r.wr) : '—'}</b>
+          {r.games > 0 && r.wr != null && (
+            <span className="mys__mini-track" aria-hidden>
+              <i className={cls} style={{ width: `${Math.min(100, Math.max(0, r.wr * 100))}%` }} />
+            </span>
+          )}
+        </span>
+      </td>
     </tr>
   );
 }
@@ -385,8 +543,7 @@ interface RatingRow {
   parsed: boolean;
 }
 
-/** My rating of «Кто заруинил» over the games: a dot per match (green — won), a ring on the games
- * I ruined, a crown colour on MVP; a click opens the breakdown. */
+/** My rating of «Кто заруинил» over the games: smooth area curve + clickable match dots. */
 function Ratings({ onAnalyze }: { onAnalyze?: (id: number) => void }) {
   const qc = useQueryClient();
   const heroes = useHeroes().data;
@@ -405,24 +562,43 @@ function Ratings({ onAnalyze }: { onAnalyze?: (id: number) => void }) {
   });
   const rows = (q.data?.matches ?? []).slice(-50);
   const W = 640;
-  const H = 110;
-  const x = (i: number) => (rows.length < 2 ? W / 2 : 8 + (i / (rows.length - 1)) * (W - 16));
-  const y = (r: number) => H - 6 - (r / 100) * (H - 12);
+  const H = 120;
+  const x = (i: number) => (rows.length < 2 ? W / 2 : 10 + (i / (rows.length - 1)) * (W - 20));
+  const y = (r: number) => H - 8 - (r / 100) * (H - 16);
   const avg = rows.length ? Math.round(rows.reduce((a, r) => a + r.rating, 0) / rows.length) : null;
   const ruined = rows.filter((r) => r.tag === 'ruiner').length;
   const mvp = rows.filter((r) => r.tag === 'mvp').length;
+  const linePts = rows.map((r, i) => `${x(i)},${y(r.rating)}`).join(' ');
+  const areaPts = rows.length > 1 ? `${x(0)},${H - 8} ${linePts} ${x(rows.length - 1)},${H - 8}` : '';
   return (
-    <section>
-      <h3 className="section-title">Твой рейтинг по играм · «Кто заруинил»</h3>
+    <section className="mys__card glass glass--inset">
+      <div className="mys__card-head">
+        <h3 className="section-title">
+          <Ti icon={Activity} />
+          Твой рейтинг по играм · «Кто заруинил»
+        </h3>
+        <button className="btn btn--sm" disabled={fill.isPending} onClick={() => fill.mutate()}>
+          {fill.isPending ? 'Разбираю матчи…' : `Посчитать последние ${q.data?.backfill ?? 20}`}
+        </button>
+      </div>
       {rows.length ? (
         <>
-          <p className="small">
-            Средний <b>{avg}</b> за {rows.length} {rows.length === 1 ? 'матч' : 'матчей'} · заруинил <b className={ruined ? 'c-bad' : ''}>{ruined}</b> ·
-            MVP <b className={mvp ? 'c-good' : ''}>{mvp}</b>
-          </p>
+          <div className="mys__rating-pills">
+            <span className="pill">Средний: <b>{avg}</b></span>
+            <span className="pill">Матчей: <b>{rows.length}</b></span>
+            <span className="pill">MVP: <b className="c-good">{mvp}</b></span>
+            <span className="pill">Заруинил: <b className={ruined ? 'c-bad' : ''}>{ruined}</b></span>
+          </div>
           <svg viewBox={`0 0 ${W} ${H}`} className="mys__rating" preserveAspectRatio="none" role="img" aria-label="Рейтинг по матчам">
+            <defs>
+              <linearGradient id="mys-rating-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent, #7aa8ff)" stopOpacity="0.34" />
+                <stop offset="100%" stopColor="var(--accent, #7aa8ff)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
             <line x1="0" x2={W} y1={y(50)} y2={y(50)} className="mys__rating-mid" />
-            <polyline points={rows.map((r, i) => `${x(i)},${y(r.rating)}`).join(' ')} className="mys__rating-line" />
+            {areaPts && <polygon points={areaPts} fill="url(#mys-rating-grad)" />}
+            <polyline points={linePts} className="mys__rating-line" />
             {rows.map((r, i) => (
               <circle
                 key={r.match}
@@ -442,12 +618,7 @@ function Ratings({ onAnalyze }: { onAnalyze?: (id: number) => void }) {
       ) : (
         <p className="muted small">После каждой игры программа сама разбирает матч и записывает сюда твой рейтинг. Можно посчитать и прошлые.</p>
       )}
-      <div>
-        <button className="btn btn--sm" disabled={fill.isPending} onClick={() => fill.mutate()}>
-          {fill.isPending ? 'Разбираю матчи…' : `Посчитать для последних ${q.data?.backfill ?? 20} матчей`}
-        </button>
-        {fill.error && <ErrorBox error={fill.error} />}
-      </div>
+      {fill.error && <ErrorBox error={fill.error} />}
     </section>
   );
 }

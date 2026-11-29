@@ -89,6 +89,13 @@ def test_build_catalog_and_search(monkeypatch, tmp_path):
     assert filtered["items"][0]["tags"] == ["effects", "icons"]
     assert filtered["items"][0]["author"] == "hrdq"
 
+    # Section filtering separates heroes from map/creeps
+    only_map = d2pfx.search(section="map")
+    assert [x["name"] for x in only_map["items"]] == ["Nemestice Radiant Creeps"]
+    only_heroes = d2pfx.search(section="heroes")
+    assert [x["name"] for x in only_heroes["items"]] == ["IO Purple"]
+    assert {s["id"] for s in cat["sections"]} == {"heroes", "map"}
+
 
 def test_download_mod_verifies_sha256(monkeypatch, tmp_path):
     payload = b"PK\x03\x04fakezipbytes"

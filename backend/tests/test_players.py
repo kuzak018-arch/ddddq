@@ -31,6 +31,7 @@ def test_merge_prefers_stratz_matches_and_opendota_record():
     out = P.merge(ACC, od, sz)
     assert out["winrate"] == pytest.approx(600 / 1100) and out["games"] == 1100
     assert out["matches"][0]["pos"] == 2 and not out["closed"]
+    assert out["summary"] is not None and out["summary"]["games"] == 1
     assert out["links"]["dotabuff"].endswith(str(ACC)) and out["links"]["steam"].endswith(str(STEAM64))
     only_stratz = P.merge(ACC, None, sz)
     assert only_stratz["games"] == 20 and only_stratz["winrate"] == 0.5
