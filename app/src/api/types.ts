@@ -180,6 +180,20 @@ export interface GamePlan {
   kill: { hero: number; verdict: 'kill' | 'team' | 'avoid'; score: number; reasons: string[] }[];
 }
 
+export type MetaSource = 'opendota' | 'stratz' | 'immortal' | 'pro';
+
+export interface TierPosition {
+  pos: number;
+  share: number;
+  games: number | null;
+  wr: number | null;
+}
+
+export interface TierMatchup {
+  hero: number;
+  delta: number;
+}
+
 export interface TierRow {
   hero: number;
   games: number;
@@ -187,19 +201,28 @@ export interface TierRow {
   pick_rate: number;
   score: number;
   ban_share: number | null;
+  contest_rate?: number | null;
   pos_share: number;
   pos_wr: number | null;
   pos_games: number | null;
   trend: { day: string; wr: number | null; games: number }[];
   trend_delta: number | null;
   tier: 'S' | 'A' | 'B' | 'C' | 'D';
+  positions?: TierPosition[];
+  pro?: { picks: number; bans: number; wr: number | null } | null;
+  good_vs?: TierMatchup[];
+  bad_vs?: TierMatchup[];
 }
 
 export interface TierList {
+  source?: MetaSource;
+  source_label?: string;
+  note?: string | null;
+  fetched?: number | null;
   tiers: number[];
   pos: number | null;
   days: number;
-  until: string;
+  until: string | null;
   matches: number;
   bracket: string | null;
   heroes: TierRow[];

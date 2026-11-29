@@ -1,27 +1,40 @@
-import { Activity, Ban, CalendarDays, ChartColumnIncreasing, Layers, Percent, Table2, TrendingUp, type LucideIcon } from '../components/glyphs';
+import { Activity, Ban, CalendarDays, ChartColumnIncreasing, Crown, Layers, Percent, RefreshCw, Shield, Swords, Table2, TrendingUp, Trophy, type LucideIcon } from '../components/glyphs';
 import { useMemo, useState } from 'react';
 
-import { useHeroes, useSettings, useTierList } from '../api/hooks';
-import type { TierRow } from '../api/types';
+import { useHeroes, useRefreshTierList, useSettings, useTierList } from '../api/hooks';
+import type { Hero, MetaSource, TierRow } from '../api/types';
 import { AttrIcon, RankMedal, RoleIcon } from '../components/DotaIcons';
 import { Panel } from '../components/Glass';
 import { MetaModeSwitch } from '../components/HeroModeSwitch';
 import { DEMO } from '../demo/api';
 import { Ti } from '../components/Icons';
-import { ErrorBox, fmtPct, HeroIcon, Loading, Segmented, Sparkline } from '../components/ui';
+import { Tip } from '../components/Tip';
+import { ErrorBox, fmtPct, fmtSigned, HeroIcon, Loading, Segmented, Sparkline } from '../components/ui';
 import { useUi } from '../state/ui';
 
 const RANKS = ['', 'Herald', 'Guardian', 'Crusader', 'Archon', 'Legend', 'Ancient', 'Divine', 'Immortal'];
-type SortKey = 'score' | 'wr' | 'pick_rate' | 'ban_share' | 'trend_delta' | 'pos_wr';
+const ROLE_NAMES = ['', 'Керри', 'Мид', 'Хард', 'Роумер', 'Саппорт'];
+type SortKey = 'score' | 'wr' | 'pick_rate' | 'ban_share' | 'contest_rate' | 'trend_delta' | 'pos_wr';
+
+const SOURCE_OPTIONS: { value: MetaSource; label: string; title: string }[] = [
+  { value: 'stratz', label: 'Stratz', title: 'Точная статистика Stratz по каждой из 5 позиций и дивизиону' },
+  { value: 'immortal', label: 'Immortal · Топ MMR', title: 'Чистый Immortal по позициям (Stratz — аналог ProTracker)' },
+  { value: 'opendota', label: 'OpenDota · Пабы', title: 'База ранговых матчей OpenDota по всем рангам с дневным трендом' },
+  { value: 'pro', label: 'Про-сцена', title: 'Турнирные пики, баны и контест-рейт на про-сцене (OpenDota)' },
+];
 
 export function MetaPage() {
   const settings = useSettings().data;
+  const [source, setSource] = useState<MetaSource>(DEMO ? 'opendota' : 'stratz');
   const [pos, setPos] = useState<number | null>(null);
   const [tier, setTier] = useState<number | null>(null);
   const [days, setDays] = useState<number | null>(null);
   const [view, setView] = useState<'tiers' | 'table'>('tiers');
   const [sort, setSort] = useState<SortKey>('score');
-  const tl = useTierList(pos, tier ? [tier] : null, days ?? settings?.tier_days ?? 14);
+  const effDays = days ?? settings?.tier_days ?? 14;
+  const effTiers = tier ? [tier] : null;
+  const tl = useTierList(pos, effTiers, effDays, source);
+  const refresh = useRefreshTierList();
   const heroes = useHeroes().data;
   const openHero = useUi((s) => s.openHero);
   const rows = useMemo(() => {
@@ -29,6 +42,8 @@ export function MetaPage() {
     return xs.sort((a, b) => ((b[sort] ?? -1) as number) - ((a[sort] ?? -1) as number));
   }, [tl.data, sort]);
   const myTier = tl.data?.tiers[0];
+  const showRanks = source === 'opendota' || source === 'stratz';
+  const showDays = source === 'opendota';
 
   return (
     <Panel className="meta" refracting>
@@ -41,12 +56,32 @@ export function MetaPage() {
         ) : (
           <MetaModeSwitch />
         )}
+        {!DEMO && (
+          <Segmented
+            value={source}
+            onChange={(s) => {
+              setSource(s);
+              if (sort === 'contest_rate' && s !== 'pro') setSort('score');
+            }}
+            options={SOURCE_OPTIONS.map((o) => ({
+              value: o.value,
+              title: o.title,
+              label: (
+                <>
+                  {o.value === 'immortal' && <Ti icon={Crown} />}
+                  {o.value === 'pro' && <Ti icon={Trophy} />}
+                  {o.label}
+                </>
+              ),
+            }))}
+          />
+        )}
         <Segmented
           value={pos}
           onChange={setPos}
           options={[{ value: null, label: 'Все' }, ...[1, 2, 3, 4, 5].map((p) => ({
               value: p,
-              title: `Позиция ${p}`,
+              title: `Позиция ${p} · ${ROLE_NAMES[p]}`,
               label: (
                 <>
                   <RoleIcon pos={p} size={14} className="seg-role" />
@@ -55,33 +90,52 @@ export function MetaPage() {
               ),
             }))]}
         />
-        <Segmented
-          small
-          value={tier}
-          onChange={setTier}
-          options={[{ value: null, label: myTier ? `Мой (${RANKS[myTier]})` : 'Мой ранг' }, ...[1, 2, 3, 4, 5, 6, 7].map((t) => ({
-            value: t,
-            title: RANKS[t],
-            label: (
-              <>
-                <RankMedal tier={t * 10} size={20} className="seg-medal" />
-                {RANKS[t]!.slice(0, 3)}
-              </>
-            ),
-          }))]}
-        />
-        <Segmented small value={days} onChange={setDays} options={[{ value: 7, label: <><Ti icon={CalendarDays} />7 дн</> }, { value: null, label: `${settings?.tier_days ?? 14} дн` }, { value: 30, label: '30 дн' }]} />
+        {showRanks && (
+          <Segmented
+            small
+            value={tier}
+            onChange={setTier}
+            options={[{ value: null, label: myTier ? `Мой (${RANKS[myTier]})` : 'Мой ранг' }, ...[1, 2, 3, 4, 5, 6, 7].map((t) => ({
+              value: t,
+              title: RANKS[t],
+              label: (
+                <>
+                  <RankMedal tier={t * 10} size={20} className="seg-medal" />
+                  {RANKS[t]!.slice(0, 3)}
+                </>
+              ),
+            }))]}
+          />
+        )}
+        {showDays && (
+          <Segmented small value={days} onChange={setDays} options={[{ value: 7, label: <><Ti icon={CalendarDays} />7 дн</> }, { value: null, label: `${settings?.tier_days ?? 14} дн` }, { value: 30, label: '30 дн' }]} />
+        )}
         <Segmented small value={view} onChange={setView} options={[{ value: 'tiers', label: <><Ti icon={Layers} />Тиры</> }, { value: 'table', label: <><Ti icon={Table2} />Таблица</> }]} />
+        {!DEMO && source !== 'opendota' && (
+          <button
+            className="btn"
+            title="Обновить статистику с сервера сейчас"
+            disabled={refresh.isPending || tl.isFetching}
+            onClick={() => refresh.mutate({ source, pos, tiers: effTiers, days: effDays })}
+          >
+            <Ti icon={RefreshCw} />
+          </button>
+        )}
       </div>
       {tl.error && <ErrorBox error={tl.error} />}
       {tl.data && (
         <div className="meta__info">
           <p className="muted">
-            {tl.data.matches.toLocaleString('ru')} ранговых матчей по {tl.data.until}
-            {pos && tl.data.bracket && ' · винрейт на позиции и баны — Stratz'}
+            <b>{tl.data.source_label ?? 'База матчей'}</b>
+            {tl.data.matches > 0 && ` · ${tl.data.matches.toLocaleString('ru')} матчей`}
+            {tl.data.until && ` · по ${tl.data.until}`}
+            {source === 'opendota' && pos && tl.data.bracket && ' · винрейт на позиции и баны — Stratz'}
+            {source === 'stratz' && pos && ` · точный срез позиции ${pos}`}
+            {source === 'immortal' && ' · высокий MMR по позициям'}
+            {tl.data.note && <span className="warn"> · {tl.data.note}</span>}
           </p>
           {/* a new filter keeps the old list on screen until the new one arrives: say so */}
-          {tl.isFetching && !tl.isPending && <Loading inline>Обновляю…</Loading>}
+          {(tl.isFetching || refresh.isPending) && !tl.isPending && <Loading inline>Обновляю…</Loading>}
         </div>
       )}
       {tl.isPending ? (
@@ -96,10 +150,15 @@ export function MetaPage() {
                   .filter((r) => r.tier === t)
                   .sort((a, b) => b.score - a.score)
                   .map((r) => (
-                    <span key={r.hero} className="tier__hero" onClick={() => openHero(r.hero)} title={tip(r, heroes?.byId.get(r.hero)?.name)}>
-                      <HeroIcon id={r.hero} size="md" />
-                      <small className={r.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.wr)}</small>
-                    </span>
+                    <Tip
+                      key={r.hero}
+                      content={<HeroMetaTip r={r} hero={heroes?.byId.get(r.hero)} heroes={heroes?.byId} source={source} pos={pos} />}
+                    >
+                      <span className="tier__hero" onClick={() => openHero(r.hero)}>
+                        <HeroIcon id={r.hero} size="md" />
+                        <small className={r.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.wr)}</small>
+                      </span>
+                    </Tip>
                   ))}
               </div>
             </div>
@@ -116,8 +175,9 @@ export function MetaPage() {
                   [
                     ['wr', 'Винрейт', Percent],
                     ['pick_rate', 'Пикрейт', TrendingUp],
+                    ...(source === 'pro' ? [['contest_rate', 'Контест', Trophy]] : []),
                     ['ban_share', 'Доля банов', Ban],
-                    ...(pos ? [['pos_wr', `WR на поз ${pos}`, Percent]] : []),
+                    ...(pos && source === 'opendota' ? [['pos_wr', `WR на поз ${pos}`, Percent]] : []),
                     ['trend_delta', 'Тренд 7 дн', Activity],
                   ] as [SortKey, string, LucideIcon][]
                 ).map(([k, label, icon]) => (
@@ -125,7 +185,13 @@ export function MetaPage() {
                     key={k}
                     className={`is-sortable ${sort === k ? 'is-sorted' : ''}`}
                     onClick={() => setSort(k)}
-                    title={k === 'ban_share' ? 'Доля героя среди всех банов на твоём ранге (Stratz). Сортировка — кого банят чаще всех.' : undefined}
+                    title={
+                      k === 'ban_share'
+                        ? 'Доля героя среди всех банов (Stratz / OpenDota Pro).'
+                        : k === 'contest_rate'
+                          ? 'Доля про-матчей, где героя пикнули или забанили.'
+                          : undefined
+                    }
                   >
                     <Ti icon={icon} />
                     {label}
@@ -137,16 +203,21 @@ export function MetaPage() {
               {rows.map((r) => (
                 <tr key={r.hero} onClick={() => openHero(r.hero)}>
                   <td className="table__hero">
-                    <HeroIcon id={r.hero} size="sm" /> <AttrIcon attr={heroes?.byId.get(r.hero)?.attr ?? ''} size={14} />{' '}
-                    {heroes?.byId.get(r.hero)?.name}
+                    <Tip content={<HeroMetaTip r={r} hero={heroes?.byId.get(r.hero)} heroes={heroes?.byId} source={source} pos={pos} />}>
+                      <span className="meta__hero-cell">
+                        <HeroIcon id={r.hero} size="sm" /> <AttrIcon attr={heroes?.byId.get(r.hero)?.attr ?? ''} size={14} />{' '}
+                        {heroes?.byId.get(r.hero)?.name}
+                      </span>
+                    </Tip>
                   </td>
                   <td>
                     <span className={`tier-badge tier--${r.tier}`}>{r.tier}</span>
                   </td>
                   <td className={r.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.wr)}</td>
                   <td>{fmtPct(r.pick_rate)}</td>
+                  {source === 'pro' ? <td>{fmtPct(r.contest_rate)}</td> : null}
                   <td>{fmtPct(r.ban_share)}</td>
-                  {pos ? <td>{fmtPct(r.pos_wr)}</td> : null}
+                  {pos && source === 'opendota' ? <td>{fmtPct(r.pos_wr)}</td> : null}
                   <td className="table__trend">
                     <Sparkline values={r.trend.map((t) => t.wr)} />
                     {r.trend_delta != null && <small className={r.trend_delta >= 0 ? 'c-good' : 'c-bad'}>{(r.trend_delta * 100).toFixed(1)}</small>}
@@ -161,8 +232,127 @@ export function MetaPage() {
   );
 }
 
-function tip(r: TierRow, name?: string) {
-  return `${name ?? ''}\nвинрейт ${fmtPct(r.wr)} (${r.games.toLocaleString('ru')} игр)\nпикрейт ${fmtPct(r.pick_rate)}${
-    r.ban_share != null ? `\nдоля банов ${fmtPct(r.ban_share)}` : ''
-  }${r.pos_wr != null ? `\nвинрейт на позиции ${fmtPct(r.pos_wr)}` : ''}`;
+function HeroMetaTip({
+  r,
+  hero,
+  heroes,
+  source,
+  pos,
+}: {
+  r: TierRow;
+  hero?: Hero;
+  heroes?: Map<number, Hero>;
+  source: MetaSource;
+  pos: number | null;
+}) {
+  const activePositions = (r.positions ?? []).filter((p) => p.share >= 0.05);
+  return (
+    <div className="meta-tip">
+      <div className="meta-tip__head">
+        <HeroIcon id={r.hero} size="sm" />
+        <div className="meta-tip__title">
+          <b>{hero?.name ?? `#${r.hero}`}</b>
+          <small className="muted">
+            {pos ? `Позиция ${pos} · ${ROLE_NAMES[pos]}` : 'Все позиции'}
+            {' · '}
+            {r.games.toLocaleString('ru')} игр
+          </small>
+        </div>
+        <span className={`tier-badge tier--${r.tier}`}>{r.tier}</span>
+      </div>
+
+      <div className="meta-tip__grid">
+        <div>
+          <span className="muted">Винрейт</span>
+          <b className={r.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.wr)}</b>
+        </div>
+        <div>
+          <span className="muted">Пикрейт</span>
+          <b>{fmtPct(r.pick_rate)}</b>
+        </div>
+        {source === 'pro' && r.contest_rate != null ? (
+          <div>
+            <span className="muted">Контест</span>
+            <b>{fmtPct(r.contest_rate)}</b>
+          </div>
+        ) : (
+          <div>
+            <span className="muted">Доля банов</span>
+            <b>{r.ban_share != null ? fmtPct(r.ban_share) : '—'}</b>
+          </div>
+        )}
+        {r.trend_delta != null && (
+          <div>
+            <span className="muted">Тренд 7 дн</span>
+            <b className={r.trend_delta >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(r.trend_delta * 100, 1)}%</b>
+          </div>
+        )}
+      </div>
+
+      {activePositions.length > 0 && (
+        <div className="meta-tip__roles">
+          <span className="meta-tip__sub">Позиции</span>
+          <div className="meta-tip__role-list">
+            {activePositions.map((p) => (
+              <span key={p.pos} className={`meta-tip__role ${pos === p.pos ? 'is-active' : ''}`}>
+                <RoleIcon pos={p.pos} size={12} />
+                <span>{Math.round(p.share * 100)}%</span>
+                {p.wr != null && <small className={p.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(p.wr, 0)}</small>}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {r.pro && (
+        <p className="meta-tip__pro">
+          <Ti icon={Trophy} />
+          Про-сцена: <b>{r.pro.picks}</b> пиков · <b>{r.pro.bans}</b> банов
+          {r.pro.wr != null && (
+            <>
+              {' · '}
+              <b className={r.pro.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.pro.wr, 0)}</b>
+            </>
+          )}
+        </p>
+      )}
+
+      {(r.good_vs?.length || r.bad_vs?.length) ? (
+        <div className="meta-tip__mu">
+          {r.good_vs && r.good_vs.length > 0 && (
+            <div className="meta-tip__mu-col">
+              <span className="meta-tip__sub">
+                <Ti icon={Swords} />
+                Силён против
+              </span>
+              {r.good_vs.map((m) => (
+                <span key={m.hero} className="meta-tip__mu-row">
+                  <HeroIcon id={m.hero} size="sm" />
+                  <span>{heroes?.get(m.hero)?.name ?? m.hero}</span>
+                  <small className="c-good">{fmtSigned(m.delta, 1)}%</small>
+                </span>
+              ))}
+            </div>
+          )}
+          {r.bad_vs && r.bad_vs.length > 0 && (
+            <div className="meta-tip__mu-col">
+              <span className="meta-tip__sub">
+                <Ti icon={Shield} />
+                Контрят
+              </span>
+              {r.bad_vs.map((m) => (
+                <span key={m.hero} className="meta-tip__mu-row">
+                  <HeroIcon id={m.hero} size="sm" />
+                  <span>{heroes?.get(m.hero)?.name ?? m.hero}</span>
+                  <small className="c-bad">{fmtSigned(m.delta, 1)}%</small>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <p className="tip__meta">Клик — открыть обзор и билд героя</p>
+    </div>
+  );
 }

@@ -15,6 +15,7 @@ import type {
   LaneOpponentsResponse,
   LaneResponse,
   MeSummary,
+  MetaSource,
   Profile,
   Settings,
   SuggestResponse,
@@ -109,15 +110,32 @@ export function useBans(d: DraftRequest) {
   });
 }
 
-export function useTierList(pos: number | null, tiers: number[] | null, days: number | null) {
+export function useTierList(pos: number | null, tiers: number[] | null, days: number | null, source: MetaSource = 'opendota') {
   const qs = new URLSearchParams();
   if (pos) qs.set('pos', String(pos));
   if (tiers?.length) qs.set('tiers', tiers.join(','));
   if (days) qs.set('days', String(days));
+  if (source !== 'opendota') qs.set('source', source);
   return useQuery({
-    queryKey: ['tierlist', pos, tiers, days],
+    queryKey: ['tierlist', source, pos, tiers, days],
     queryFn: () => api<TierList>(`/meta/tierlist?${qs}`),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useRefreshTierList() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ source, pos, tiers, days }: { source: MetaSource; pos: number | null; tiers: number[] | null; days: number | null }) => {
+      const qs = new URLSearchParams({ source, force: 'true' });
+      if (pos) qs.set('pos', String(pos));
+      if (tiers?.length) qs.set('tiers', tiers.join(','));
+      if (days) qs.set('days', String(days));
+      return api<TierList>(`/meta/tierlist?${qs}`);
+    },
+    onSuccess: (data, vars) => {
+      qc.setQueryData(['tierlist', vars.source, vars.pos, vars.tiers, vars.days], data);
+    },
   });
 }
 

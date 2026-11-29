@@ -329,12 +329,20 @@ def hero_page(hero_id: int, rank_tier: int | None = None):
 
 @app.get("/meta/tierlist")
 def tierlist(pos: int | None = Query(None, ge=1, le=5), tiers: str | None = None,
-             days: int | None = Query(None, ge=1, le=60), rank_tier: int | None = None):
+             days: int | None = Query(None, ge=1, le=60), rank_tier: int | None = None,
+             source: str = "opendota", force: bool = False):
+    if source not in ("opendota", "stratz", "immortal", "pro"):
+        raise HTTPException(422, "source: opendota, stratz, immortal или pro")
     rank = _rank(rank_tier)
     tier_list = [int(t) for t in tiers.split(",")] if tiers else [rank // 10]
     if not all(1 <= t <= 8 for t in tier_list):
         raise HTTPException(422, "tiers: числа 1..8 через запятую")
-    return meta.tierlist(tier_list, pos, _pred().pos_mat, stratz.bracket_for(rank), days or user_settings.load().tier_days)
+    effective_rank = tier_list[0] * 10 if tiers else rank
+    pr = _pred()
+    return meta.tierlist_for_source(
+        source, tier_list, pos, pr.pos_mat, stratz.bracket_for(effective_rank),
+        days or user_settings.load().tier_days, pred=pr, force=force,
+    )
 
 
 # ---------- draft ----------------------------------------------------------------------
