@@ -55,6 +55,8 @@ export interface ImageArtSource {
   kind: 'image';
   /** Picture key in IndexedDB. */
   key: string;
+  /** 'tones' = shaded fill art; 'edges' = crisp 1-dot contour line art (Canny). */
+  mode?: 'tones' | 'edges';
   /** Width of the art, in symbols. */
   cols: number;
   pitch: number;
@@ -69,6 +71,12 @@ export interface ImageArtSource {
   dither?: boolean;
   /** Background cutoff threshold (0..0.45): tones below this become spaces. */
   cutoff?: number;
+  /** Edge mode: contour sensitivity (0.05..0.60, lower = more lines). */
+  edgeThreshold?: number;
+  /** Edge mode: Gaussian pre-blur passes (0..3) to suppress photo noise. */
+  edgeBlur?: number;
+  /** Edge mode: glyph used to draw contour dots (default '.'). */
+  edgeGlyph?: string;
 }
 
 export interface ArtItem {

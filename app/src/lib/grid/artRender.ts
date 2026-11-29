@@ -1,7 +1,7 @@
 /**
  * The browser side of grid art: a text or a picture drawn on a small canvas, read back as cells.
  */
-import { artSize, cellsToRows, drawLight, rawAsciiCells, toneCells, type Cells } from './art.ts';
+import { artSize, cellsToRows, drawLight, edgeCells, rawAsciiCells, toneCells, type Cells } from './art.ts';
 import type { ImageArtSource, TextArtSource } from './doc.ts';
 
 /** Default line step: Radiance's capitals take about 12 units of a label. */
@@ -81,9 +81,9 @@ function trim(c: Cells): Cells {
 
 /** A picture in symbols: `cols` across, supersampled 2×2 per cell for clean detail & anti-aliasing. */
 export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
-  const cols = Math.max(4, Math.min(220, Math.round(s.cols)));
+  const cols = Math.max(4, Math.min(260, Math.round(s.cols)));
   // a cell is pitch wide and step tall: fewer lines than columns for the same proportions
-  const rows = Math.max(1, Math.round((cols * s.pitch * bmp.height) / (bmp.width * s.step)));
+  const rows = Math.max(1, Math.min(340, Math.round((cols * s.pitch * bmp.height) / (bmp.width * s.step))));
   const ss = 2; // 2x2 area averaging per ASCII cell prevents aliasing on thin lines & eyes
   const sw = cols * ss;
   const sh = rows * ss;
@@ -110,6 +110,14 @@ export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
       tones[r * cols + c] = 1 - lum / (ss * ss * 255);
     }
   }
+  if (s.mode === 'edges') {
+    const cells = edgeCells(tones, cols, rows, {
+      threshold: s.edgeThreshold ?? 0.18,
+      blur: s.edgeBlur ?? 1,
+      glyph: s.edgeGlyph || '.',
+    });
+    return finish(trim(cells), s.pitch, s.step);
+  }
   // the user's «invert» flips the automatic choice of what to draw
   const light = drawLight(tones, cols, rows) !== s.invert;
   return finish(
@@ -129,5 +137,5 @@ export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
 export function fitCols(bmp: { width: number; height: number }, pitch: number): number {
   const byWidth = 1100 / pitch;
   const byHeight = (560 * bmp.width) / (bmp.height * pitch);
-  return Math.max(10, Math.min(200, Math.floor(Math.min(byWidth, byHeight))));
+  return Math.max(10, Math.min(260, Math.floor(Math.min(byWidth, byHeight))));
 }

@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 
-import { glyphAdvance, FILL_GLYPHS, RAMPS } from '../../lib/grid/art';
+import { EDGE_GLYPHS, glyphAdvance, FILL_GLYPHS, RAMPS } from '../../lib/grid/art';
 import { ART_STEP, fitCols, imageArt, textArt, type ArtResult } from '../../lib/grid/artRender';
 import { CANVAS_H, CANVAS_W, LABEL_COLOR, SLOW_CATEGORIES } from '../../lib/grid/dota';
 import { clampItem, newId, type ArtItem, type ImageArtSource, type TextArtSource } from '../../lib/grid/doc';
@@ -19,33 +19,37 @@ export type ArtKind = 'text' | 'image';
 const TEXT_DEFAULT: TextArtSource = { kind: 'text', text: 'GG WP', size: 14, pitch: 11, step: ART_STEP, glyph: '@', bold: true, raw: false };
 const IMAGE_DEFAULT: Omit<ImageArtSource, 'key'> = {
   kind: 'image',
-  cols: 90,
-  pitch: 8,
-  step: 11,
+  mode: 'edges',
+  cols: 120,
+  pitch: 5,
+  step: 3,
   contrast: 1.25,
   brightness: 0,
   invert: false,
   ramp: RAMPS[0].chars,
-  sharpness: 0.75,
+  sharpness: 0.8,
   dither: true,
   cutoff: 0.04,
+  edgeThreshold: 0.18,
+  edgeBlur: 1,
+  edgeGlyph: '.',
 };
 
 const IMAGE_PRESETS: { id: string; label: string; patch: Partial<Omit<ImageArtSource, 'key'>> }[] = [
   {
-    id: 'ultra',
-    label: 'Ультра-деталь',
-    patch: { pitch: 7.5, step: 10, contrast: 1.25, brightness: 0, sharpness: 0.85, dither: true, cutoff: 0.04, ramp: RAMPS[0].chars },
+    id: 'edges-dots',
+    label: 'Контуры точками',
+    patch: { mode: 'edges', pitch: 5, step: 3, edgeThreshold: 0.18, edgeBlur: 1, edgeGlyph: '.' },
   },
   {
-    id: 'dense',
-    label: 'Плотный арт',
-    patch: { pitch: 8, step: 11, contrast: 1.35, brightness: 0, sharpness: 0.7, dither: true, cutoff: 0, ramp: RAMPS[1].chars },
+    id: 'edges-fine',
+    label: 'Мелкий контур (2 ед.)',
+    patch: { mode: 'edges', pitch: 4.5, step: 2, edgeThreshold: 0.14, edgeBlur: 1, edgeGlyph: '.' },
   },
   {
-    id: 'silhouette',
-    label: 'Чистый силуэт',
-    patch: { pitch: 8.5, step: 11, contrast: 1.55, brightness: 0, sharpness: 1.0, dither: false, cutoff: 0.22, ramp: RAMPS[0].chars },
+    id: 'tones-dense',
+    label: 'Плотные тени (3 ед.)',
+    patch: { mode: 'tones', pitch: 6, step: 3, contrast: 1.3, brightness: 0, sharpness: 0.85, dither: true, cutoff: 0.04, ramp: RAMPS[1].chars },
   },
 ];
 
@@ -73,7 +77,7 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
     if (!open) return;
     setErr(null);
     if (editing?.source.kind === 'text') setText({ ...TEXT_DEFAULT, ...editing.source });
-    if (editing?.source.kind === 'image') setImage({ ...IMAGE_DEFAULT, ...editing.source });
+    if (editing?.source.kind === 'image') setImage({ ...IMAGE_DEFAULT, mode: 'tones', ...editing.source });
   }, [open, editing]);
 
   // Ctrl+V: paste any image directly from clipboard when «Арт из картинки» is open
@@ -173,7 +177,7 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
                 onChange={(pitch) => setText({ ...text, pitch })}
                 format={(v) => `${v} ед.`}
               />
-              <Slider label="Шаг строк" value={text.step} min={6} max={24} step={1} onChange={(step) => setText({ ...text, step })} format={(v) => `${v} ед.`} />
+              <Slider label="Шаг строк" value={text.step} min={2} max={24} step={0.5} onChange={(step) => setText({ ...text, step })} format={(v) => `${v} ед.`} />
               {!text.raw && (
                 <>
                   <div className="field">
@@ -209,6 +213,31 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
                 <span className="hint" style={{ margin: 0 }}>или нажми <b>Ctrl+V</b></span>
               </div>
               <div className="field">
+                <span className="label">Режим рисования</span>
+                <Segmented
+                  small
+                  value={image.mode ?? 'tones'}
+                  options={[
+                    { value: 'edges', label: 'Контуры (точками)' },
+                    { value: 'tones', label: 'Тоновый (тени)' },
+                  ]}
+                  onChange={(m) => {
+                    const mode = m as 'edges' | 'tones';
+                    setImage((im) => {
+                      const nextPitch = mode === 'edges' ? 5 : 6.5;
+                      const nextStep = mode === 'edges' ? 3 : 3.5;
+                      return {
+                        ...im,
+                        mode,
+                        pitch: nextPitch,
+                        step: nextStep,
+                        cols: bmp ? Math.min(240, fitCols(bmp, nextPitch)) : im.cols,
+                      };
+                    });
+                  }}
+                />
+              </div>
+              <div className="field">
                 <span className="label">Быстрые пресеты</span>
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   {IMAGE_PRESETS.map((p) => (
@@ -222,7 +251,7 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
                           return {
                             ...im,
                             ...p.patch,
-                            cols: bmp ? Math.min(180, fitCols(bmp, nextPitch)) : im.cols,
+                            cols: bmp ? Math.min(240, fitCols(bmp, nextPitch)) : im.cols,
                           };
                         })
                       }
@@ -232,43 +261,83 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
                   ))}
                 </div>
               </div>
-              <Slider label="Размер: символов в ширину" value={image.cols} min={10} max={200} step={1} onChange={(cols) => setImage({ ...image, cols })} />
-              <Slider label="Плотность: шаг символов" value={image.pitch} min={5} max={20} step={0.5} onChange={(pitch) => setImage({ ...image, pitch })} format={(v) => `${v} ед.`} />
-              <Slider label="Шаг строк" value={image.step} min={6} max={24} step={1} onChange={(step) => setImage({ ...image, step })} format={(v) => `${v} ед.`} />
-              <Slider
-                label="Резкость и контуры"
-                value={image.sharpness ?? 0}
-                min={0}
-                max={2}
-                step={0.05}
-                onChange={(sharpness) => setImage({ ...image, sharpness })}
-                format={(v) => (v === 0 ? 'выкл' : `${Math.round(v * 100)}%`)}
-              />
-              <Slider label="Контраст" value={image.contrast} min={0.5} max={3} step={0.05} onChange={(contrast) => setImage({ ...image, contrast })} format={(v) => v.toFixed(2)} />
-              <Slider
-                label="Яркость"
-                value={image.brightness}
-                min={-0.5}
-                max={0.5}
-                step={0.02}
-                onChange={(brightness) => setImage({ ...image, brightness })}
-                format={(v) => (v > 0 ? '+' : '') + v.toFixed(2)}
-              />
-              <Slider
-                label="Отсечка фона (убрать лишнее)"
-                value={image.cutoff ?? 0}
-                min={0}
-                max={0.45}
-                step={0.01}
-                onChange={(cutoff) => setImage({ ...image, cutoff })}
-                format={(v) => (v === 0 ? 'выкл' : `${Math.round(v * 100)}%`)}
-              />
-              <div className="field">
-                <span className="label">Символы</span>
-                <Segmented small value={image.ramp} options={RAMPS.map((r) => ({ value: r.chars, label: r.label, title: r.chars.trim() }))} onChange={(ramp) => setImage({ ...image, ramp })} />
-              </div>
-              <Toggle on={!!image.dither} onChange={(dither) => setImage({ ...image, dither })} label="Дизеринг полутонов (плавные тени)" />
-              <Toggle on={image.invert} onChange={(invert) => setImage({ ...image, invert })} label="Наоборот: символы на другой части картинки" />
+              <Slider label="Размер: символов в ширину" value={image.cols} min={10} max={260} step={1} onChange={(cols) => setImage({ ...image, cols })} />
+              <Slider label="Плотность: шаг символов" value={image.pitch} min={3} max={20} step={0.5} onChange={(pitch) => setImage({ ...image, pitch })} format={(v) => `${v} ед.`} />
+              <Slider label="Шаг строк" value={image.step} min={2} max={24} step={0.5} onChange={(step) => setImage({ ...image, step })} format={(v) => `${v} ед.`} />
+              {image.mode === 'edges' ? (
+                <>
+                  <Slider
+                    label="Детализация линий"
+                    value={Math.round((0.65 - (image.edgeThreshold ?? 0.18)) * 100)}
+                    min={10}
+                    max={60}
+                    step={1}
+                    onChange={(v) => setImage({ ...image, edgeThreshold: Number((0.65 - v / 100).toFixed(2)) })}
+                    format={(v) => `${v}%`}
+                  />
+                  <Slider
+                    label="Сглаживание шума"
+                    value={image.edgeBlur ?? 1}
+                    min={0}
+                    max={3}
+                    step={1}
+                    onChange={(edgeBlur) => setImage({ ...image, edgeBlur })}
+                    format={(v) => (v === 0 ? 'выкл' : `${v}`)}
+                  />
+                  <div className="field">
+                    <span className="label">Символ контура</span>
+                    <div className="art__glyphs">
+                      {EDGE_GLYPHS.map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          className={`gchip ${g === (image.edgeGlyph || '.') ? 'is-on' : ''}`}
+                          onClick={() => setImage({ ...image, edgeGlyph: g })}
+                        >
+                          {g}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Slider
+                    label="Резкость и контуры"
+                    value={image.sharpness ?? 0}
+                    min={0}
+                    max={2}
+                    step={0.05}
+                    onChange={(sharpness) => setImage({ ...image, sharpness })}
+                    format={(v) => (v === 0 ? 'выкл' : `${Math.round(v * 100)}%`)}
+                  />
+                  <Slider label="Контраст" value={image.contrast} min={0.5} max={3} step={0.05} onChange={(contrast) => setImage({ ...image, contrast })} format={(v) => v.toFixed(2)} />
+                  <Slider
+                    label="Яркость"
+                    value={image.brightness}
+                    min={-0.5}
+                    max={0.5}
+                    step={0.02}
+                    onChange={(brightness) => setImage({ ...image, brightness })}
+                    format={(v) => (v > 0 ? '+' : '') + v.toFixed(2)}
+                  />
+                  <Slider
+                    label="Отсечка фона (убрать лишнее)"
+                    value={image.cutoff ?? 0}
+                    min={0}
+                    max={0.45}
+                    step={0.01}
+                    onChange={(cutoff) => setImage({ ...image, cutoff })}
+                    format={(v) => (v === 0 ? 'выкл' : `${Math.round(v * 100)}%`)}
+                  />
+                  <div className="field">
+                    <span className="label">Символы</span>
+                    <Segmented small value={image.ramp} options={RAMPS.map((r) => ({ value: r.chars, label: r.label, title: r.chars.trim() }))} onChange={(ramp) => setImage({ ...image, ramp })} />
+                  </div>
+                  <Toggle on={!!image.dither} onChange={(dither) => setImage({ ...image, dither })} label="Дизеринг полутонов (плавные тени)" />
+                  <Toggle on={image.invert} onChange={(invert) => setImage({ ...image, invert })} label="Наоборот: символы на другой части картинки" />
+                </>
+              )}
             </>
           )}
           {err && <p className="c-bad small">{err}</p>}

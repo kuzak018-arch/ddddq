@@ -198,6 +198,146 @@ export function toneCells(tones: Float32Array | number[], cols: number, rows: nu
   return { cols, rows, data };
 }
 
+/** Glyphs suited for thin contour dot-art (all verified Radiance glyphs). */
+export const EDGE_GLYPHS = ['.', '·', '•', ':', "'", '+', '*'];
+
+export interface EdgeOptions {
+  /** Relative gradient threshold (0.05..0.60): lower = more fine lines, higher = only strong contours. */
+  threshold: number;
+  /** Gaussian 3x3 blur passes (0..3) before Sobel to suppress JPEG/texture noise. */
+  blur: number;
+  /** Glyph used to draw each contour dot (default '.'). */
+  glyph: string;
+}
+
+/**
+ * Canny-style contour extraction: Gaussian blur -> Sobel gradient -> Non-Maximum Suppression
+ * (1-dot thin ridges) -> double-threshold hysteresis tracing. Produces clean dotted line-art
+ * without solid grey background blobs.
+ */
+export function edgeCells(tones: Float32Array | number[], cols: number, rows: number, o: EdgeOptions): Cells {
+  const len = cols * rows;
+  const glyph = o.glyph || '.';
+  if (cols < 3 || rows < 3) return { cols, rows, data: new Array<string>(len).fill(' ') };
+
+  let cur = Float32Array.from(tones);
+  const passes = Math.max(0, Math.min(4, Math.round(o.blur)));
+  for (let p = 0; p < passes; p++) {
+    const next = new Float32Array(len);
+    for (let r = 0; r < rows; r++) {
+      const r0 = r > 0 ? r - 1 : 0;
+      const r2 = r + 1 < rows ? r + 1 : rows - 1;
+      for (let c = 0; c < cols; c++) {
+        const c0 = c > 0 ? c - 1 : 0;
+        const c2 = c + 1 < cols ? c + 1 : cols - 1;
+        next[r * cols + c] =
+          (cur[r0 * cols + c0] + 2 * cur[r0 * cols + c] + cur[r0 * cols + c2] +
+            2 * cur[r * cols + c0] + 4 * cur[r * cols + c] + 2 * cur[r * cols + c2] +
+            cur[r2 * cols + c0] + 2 * cur[r2 * cols + c] + cur[r2 * cols + c2]) / 16;
+      }
+    }
+    cur = next;
+  }
+
+  // Sobel gradient magnitude and quantized direction (0: horiz, 1: 45deg, 2: vert, 3: 135deg)
+  const mag = new Float32Array(len);
+  const dir = new Uint8Array(len);
+  let maxMag = 0;
+  for (let r = 1; r < rows - 1; r++) {
+    for (let c = 1; c < cols - 1; c++) {
+      const idx = r * cols + c;
+      const gx =
+        -cur[(r - 1) * cols + (c - 1)] + cur[(r - 1) * cols + (c + 1)] -
+        2 * cur[r * cols + (c - 1)] + 2 * cur[r * cols + (c + 1)] -
+        cur[(r + 1) * cols + (c - 1)] + cur[(r + 1) * cols + (c + 1)];
+      const gy =
+        -cur[(r - 1) * cols + (c - 1)] - 2 * cur[(r - 1) * cols + c] - cur[(r - 1) * cols + (c + 1)] +
+        cur[(r + 1) * cols + (c - 1)] + 2 * cur[(r + 1) * cols + c] + cur[(r + 1) * cols + (c + 1)];
+      const m = Math.hypot(gx, gy);
+      mag[idx] = m;
+      if (m > maxMag) maxMag = m;
+      let deg = (Math.atan2(gy, gx) * 180) / Math.PI;
+      if (deg < 0) deg += 180;
+      dir[idx] = deg < 22.5 || deg >= 157.5 ? 0 : deg < 67.5 ? 1 : deg < 112.5 ? 2 : 3;
+    }
+  }
+  if (maxMag < 1e-6) return { cols, rows, data: new Array<string>(len).fill(' ') };
+
+  // Non-Maximum Suppression: thin thick gradients into crisp 1-cell contour lines
+  const nms = new Float32Array(len);
+  const nonZero: number[] = [];
+  for (let r = 1; r < rows - 1; r++) {
+    for (let c = 1; c < cols - 1; c++) {
+      const idx = r * cols + c;
+      const m = mag[idx];
+      if (m <= 0) continue;
+      const d = dir[idx];
+      let a = 0;
+      let b = 0;
+      if (d === 0) {
+        a = mag[idx - 1];
+        b = mag[idx + 1];
+      } else if (d === 1) {
+        a = mag[(r - 1) * cols + (c + 1)];
+        b = mag[(r + 1) * cols + (c - 1)];
+      } else if (d === 2) {
+        a = mag[(r - 1) * cols + c];
+        b = mag[(r + 1) * cols + c];
+      } else {
+        a = mag[(r - 1) * cols + (c - 1)];
+        b = mag[(r + 1) * cols + (c + 1)];
+      }
+      // Strict > on one neighbor breaks ties on symmetric step edges so lines stay strictly 1 dot thin
+      if (m >= a && m > b) {
+        nms[idx] = m;
+        nonZero.push(m);
+      }
+    }
+  }
+  if (!nonZero.length) return { cols, rows, data: new Array<string>(len).fill(' ') };
+
+  // Normalize against 98th percentile of ridge magnitudes so photos and line-art behave identically
+  nonZero.sort((x, y) => x - y);
+  const ref = Math.max(1e-6, nonZero[Math.min(nonZero.length - 1, Math.floor(nonZero.length * 0.98))]);
+  const hi = Math.max(0.03, Math.min(0.85, o.threshold)) * ref;
+  const lo = hi * 0.42;
+
+  // Hysteresis: 2 = strong edge, 1 = weak candidate
+  const state = new Uint8Array(len);
+  const stack: number[] = [];
+  for (let i = 0; i < len; i++) {
+    if (nms[i] >= hi) {
+      state[i] = 2;
+      stack.push(i);
+    } else if (nms[i] >= lo) {
+      state[i] = 1;
+    }
+  }
+  while (stack.length) {
+    const idx = stack.pop()!;
+    const r = (idx / cols) | 0;
+    const c = idx - r * cols;
+    for (let dr = -1; dr <= 1; dr++) {
+      const nr = r + dr;
+      if (nr <= 0 || nr >= rows - 1) continue;
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nc = c + dc;
+        if (nc <= 0 || nc >= cols - 1) continue;
+        const ni = nr * cols + nc;
+        if (state[ni] === 1) {
+          state[ni] = 2;
+          stack.push(ni);
+        }
+      }
+    }
+  }
+
+  const data = new Array<string>(len);
+  for (let i = 0; i < len; i++) data[i] = state[i] === 2 ? glyph : ' ';
+  return { cols, rows, data };
+}
+
 /** Turn pasted ready-made multi-line ASCII art into cells, cleaning characters Dota strips. */
 export function rawAsciiCells(text: string): Cells {
   const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[<>&\t]/g, ' ').replace(/^#+/, (m) => ' '.repeat(m.length)));

@@ -151,3 +151,24 @@ test('all RAMPS glyphs belong to Radiance and detailed toneCells supports sharpe
   assert.equal(raw.data.slice(0, 4).join(''), '  @@');
   assert.equal(raw.data.slice(4, 8).join(''), ' A  ');
 });
+
+test('edgeCells extracts crisp 1-dot contours on a synthetic shape and EDGE_GLYPHS are in Radiance', async () => {
+  const { EDGE_GLYPHS, edgeCells } = await import('../src/lib/grid/art.ts');
+  const { inFont } = await import('../src/lib/grid/dota.ts');
+  for (const ch of EDGE_GLYPHS) {
+    assert.ok(inFont(ch), `edge glyph "${ch}" not in Radiance`);
+    assert.ok(!/[<>&#]/.test(ch));
+  }
+  // 20x20 image with a solid dark 10x10 square in the center -> contour dots only along its border
+  const cols = 20;
+  const rows = 20;
+  const tones = new Float32Array(cols * rows);
+  for (let r = 5; r < 15; r++) for (let c = 5; c < 15; c++) tones[r * cols + c] = 1;
+  const res = edgeCells(tones, cols, rows, { threshold: 0.25, blur: 1, glyph: '.' });
+  const dots = res.data.filter((ch) => ch === '.').length;
+  assert.ok(dots >= 24 && dots <= 70, `expected thin square perimeter, got ${dots} dots`);
+  // Interior center of the solid square must stay empty (not filled!)
+  assert.equal(res.data[10 * cols + 10], ' ');
+  // Outer background must stay empty
+  assert.equal(res.data[1 * cols + 1], ' ');
+});
