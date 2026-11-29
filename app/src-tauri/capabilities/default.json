@@ -9,7 +9,8 @@
     "w-now",
     "w-gold",
     "w-creeps",
-    "w-networth"
+    "w-networth",
+    "w-alerts"
   ],
   "permissions": [
     "core:default",

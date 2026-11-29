@@ -37,7 +37,7 @@ installWheelDebug(); // hidden wheel-scrolling debug log (Ctrl+Alt+Shift+W), off
 // Never leave the user with a blank window: if the UI crashes or doesn't start, say why.
 function showFatal(message: string) {
   const root = document.getElementById('root');
-  if (!root || root.querySelector('.app, .ov')) return;
+  if (!root || root.querySelector('.app, .ov, .wg')) return;
   root.innerHTML = '';
   const box = document.createElement('pre');
   box.className = 'fatal';

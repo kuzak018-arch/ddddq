@@ -266,7 +266,7 @@ function AlertsWidget({ edit }: { edit: boolean }) {
       water: 15,
       night: 15,
     };
-    for (const t of g.timers) {
+    for (const t of g.timers ?? []) {
       const left = Math.max(0, Math.round(t.in - elapsed));
       const win = windows[t.key] ?? 15;
       if (left <= win && left > 0) {
