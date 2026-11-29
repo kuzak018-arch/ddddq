@@ -16,7 +16,6 @@ import { LaneBulkCard } from '../components/LaneBulkCard';
 import { openWizard } from '../components/Onboarding';
 import { VersionCard } from '../components/VersionCard';
 import { useEffectsBlocked } from '../components/Effects';
-import { refractionSupported } from '../glass/refraction';
 import { ErrorBox, Segmented, Slider, Toggle } from '../components/ui';
 import { LOGO_KEY, useIconResult, useLogoUrl } from '../lib/appIcon';
 import { MATERIALS, type Material } from '../lib/glassBackdrop';
@@ -417,13 +416,9 @@ function AppearanceCard() {
         </>
       )}
       <Toggle
-        on={ui.refraction && refractionSupported}
+        on={ui.refraction}
         onChange={(refraction) => ui.set({ refraction })}
-        label={
-          refractionSupported
-            ? 'Живое стекло с преломлением по краям (тяжелее; на некоторых видеокартах мерцает полосами)'
-            : 'Преломление (недоступно в этом движке)'
-        }
+        label="Живое стекло с преломлением по краям (объёмная кромка и блики)"
       />
       <Toggle on={ui.performance} onChange={(performance) => ui.set({ performance })} label="Режим производительности (без размытия и анимаций)" />
     </Panel>

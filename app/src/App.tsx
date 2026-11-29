@@ -8,7 +8,6 @@ import { CommandPalette } from './components/CommandPalette';
 import { Effects } from './components/Effects';
 import { Panel } from './components/Glass';
 import { Onboarding } from './components/Onboarding';
-import { refractionSupported } from './glass/refraction';
 import { BuildsPage } from './pages/BuildsPage';
 import { DraftPage } from './pages/DraftPage';
 import { GridsPage } from './pages/GridsPage';
@@ -57,7 +56,7 @@ function useAppearance() {
   }, [shown]);
   useEffect(() => {
     document.documentElement.classList.toggle('perf', calm);
-    document.documentElement.classList.toggle('has-refraction', refractionSupported && refraction && !calm);
+    document.documentElement.classList.toggle('has-refraction', refraction && !calm);
     document.documentElement.classList.toggle('no-tilt', !tilt);
     document.documentElement.dataset.material = material;
     document.documentElement.dataset.layout = layout;
@@ -240,7 +239,7 @@ export default function App() {
           <>
             <SideNav side="left" compact={layout === 'rail'} />
             <div className="app__col">
-              <SlimTopBar showPos={layout === 'rail'} />
+              <SlimTopBar />
               {mainBody}
             </div>
           </>

@@ -1,6 +1,5 @@
-import { useEffect, useRef, type CSSProperties, type ElementType, type ReactNode } from 'react';
+import { type CSSProperties, type ElementType, type ReactNode } from 'react';
 
-import { refract } from '../glass/refraction';
 import { useUi } from '../state/ui';
 
 interface Props {
@@ -16,15 +15,10 @@ interface Props {
 }
 
 export function Glass({ as: Tag = 'div', className = '', refracting, strong, inset, children, ...rest }: Props) {
-  const ref = useRef<HTMLElement>(null);
   const on = useUi((s) => s.refraction && !s.performance);
-  useEffect(() => {
-    if (!refracting || !on || !ref.current) return;
-    return refract(ref.current, { bezel: 20, scale: 30 });
-  }, [refracting, on]);
-  const cls = ['glass', strong && 'glass--strong', inset && 'glass--inset', className].filter(Boolean).join(' ');
+  const cls = ['glass', strong && 'glass--strong', inset && 'glass--inset', refracting && on && 'is-refracting', className].filter(Boolean).join(' ');
   return (
-    <Tag ref={ref} className={cls} {...rest}>
+    <Tag className={cls} {...rest}>
       {children}
     </Tag>
   );

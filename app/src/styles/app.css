@@ -9087,6 +9087,26 @@ tr.is-clickable {
   height: 32px;
   border-radius: var(--radius-sm);
 }
+.sidenav__foot--rail {
+  width: 100%;
+  align-items: center;
+  padding-top: 8px;
+}
+.sidenav__foot--rail .posnav--vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 16px;
+}
+.sidenav__foot--rail .posnav--vertical .posnav__btn,
+.sidenav__foot--rail .posnav--vertical .posnav__pill {
+  width: 38px;
+  height: 32px;
+  border-radius: 12px;
+}
 
 /* Slim top bar paired with sidebar/rail layouts */
 .slimbar {

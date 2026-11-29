@@ -13,7 +13,6 @@ import { blurPicture, loadPicture, setGlassPicture, type Material } from '../lib
 import { lightVeilFor, lumaOfBlob, lumaOfUrl, veilFor } from '../lib/wallLuma';
 import { useResolvedTheme } from '../lib/theme';
 import { useUpdate } from '../lib/updates';
-import { refractionSupported } from '../glass/refraction';
 import { useDraft } from '../state/draft';
 import { useMyPos } from '../state/myPos';
 import { loadBackgroundFile } from '../state/bgstore';
@@ -173,12 +172,10 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
         })}
       </nav>
 
-      {!compact && (
-        <div className="sidenav__foot">
-          <span className="sidenav__foot-label">Моя позиция</span>
-          <PositionPicker />
-        </div>
-      )}
+      <div className={`sidenav__foot ${compact ? 'sidenav__foot--rail' : ''}`}>
+        {!compact && <span className="sidenav__foot-label">Моя позиция</span>}
+        <PositionPicker vertical={compact} />
+      </div>
     </aside>
   );
 }
@@ -288,10 +285,10 @@ export function TitleBar() {
 }
 
 /** My position for the draft and its suggestions: round buttons with Dota's position icons. */
-function PositionPicker() {
+function PositionPicker({ vertical }: { vertical?: boolean }) {
   const [pos, setPos] = useMyPos();
   return (
-    <div className="posnav glass" role="radiogroup" aria-label="Моя позиция">
+    <div className={`posnav glass ${vertical ? 'posnav--vertical' : ''}`} role="radiogroup" aria-label="Моя позиция">
       {[1, 2, 3, 4, 5].map((p) => (
         <button
           key={p}
@@ -304,7 +301,7 @@ function PositionPicker() {
         >
           {p === pos && <motion.span layoutId="pos-pill" className="posnav__pill" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
           <span>
-            <RoleIcon pos={p} size={20} />
+            <RoleIcon pos={p} size={vertical ? 17 : 20} />
           </span>
         </button>
       ))}
@@ -418,7 +415,7 @@ export function useCalmBackground(): boolean {
  * Live refraction needs the live blur, and «Как в Доте» shows no wallpaper: both clear it.
  */
 function useGlassPicture(bg: Background, presetCss: string | null, file: { url: string; video: boolean } | null, video: React.RefObject<HTMLVideoElement | null>, calm: boolean) {
-  const { bgPos, material, refraction } = useUi();
+  const { bgPos, material } = useUi();
   const [view, setView] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -429,9 +426,7 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
-  const liveBlur = refraction && refractionSupported;
   useEffect(() => {
-    if (liveBlur) return setGlassPicture(null);
     if (presetCss) return setGlassPicture(presetCss);
     const url = bg.kind === 'hero' ? heroArt(bg.key) : file?.url;
     if (!url) return setGlassPicture(null);
@@ -462,7 +457,7 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
     return () => {
       alive = false;
     };
-  }, [liveBlur, material, presetCss, bg, file?.url, file?.video, video, view, bgPos, calm]);
+  }, [material, presetCss, bg, file?.url, file?.video, video, view, bgPos, calm]);
 }
 
 export function Wallpaper() {
