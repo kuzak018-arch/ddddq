@@ -229,110 +229,114 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
 
   return (
     <div className="dhud">
-      {d.hype && <p className="dhud__hype glass glass--inset">{d.hype}</p>}
+      {/* Compact 2-column dota2.com stage: Left = Video + Skill Selector Bar | Right = Active Tooltip / Talents / Aghanim */}
+      <div className="dhud__stage">
+        <div className="dhud__media">
+          {d.hype && <p className="dhud__hype glass glass--inset">{d.hype}</p>}
 
-      {/* Facets (Аспекты) in Liquid Glass */}
-      {d.facets && d.facets.length > 0 && (
-        <div className="dhud__facets">
-          {d.facets.map((f) => (
-            <div key={f.name || f.title} className={`dhud-facet glass glass--inset dhud-facet--c${f.color % 6}`}>
-              <b>
-                <Ti icon={Sparkles} />
-                {f.title}
-              </b>
-              {f.desc && <p>{f.desc}</p>}
-            </div>
-          ))}
-        </div>
-      )}
+          {activeSel.kind === 'ability' && activeAbility && heroKey && (
+            <AbilityVideoPreview key={`${heroKey}-${activeAbility.key}`} heroKey={heroKey} ability={activeAbility} />
+          )}
 
-      {/* Official dota2.com Ability Video Preview (auto-hides if ability has no clip) */}
-      {activeSel.kind === 'ability' && activeAbility && heroKey && (
-        <AbilityVideoPreview key={`${heroKey}-${activeAbility.key}`} heroKey={heroKey} ability={activeAbility} />
-      )}
-
-      {/* Glass Ability Selector Strip (dota2.com style in Liquid Glass) */}
-      <div className="dhud__bar glass glass--inset" role="tablist" aria-label="Панель способностей героя">
-        {d.talents.length > 0 && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSel.kind === 'talents'}
-            className={`dhud__slot dhud__slot--talent ${activeSel.kind === 'talents' ? 'is-on' : ''}`}
-            onClick={() => setSel({ kind: 'talents' })}
-            title="Древо талантов (10 / 15 / 20 / 25)"
-          >
-            <TalentIcon size={32} />
-            <small>Таланты</small>
-          </button>
-        )}
-
-        {innate && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSel.kind === 'ability' && activeAbility?.key === innate.key}
-            className={`dhud__slot dhud__slot--innate ${activeSel.kind === 'ability' && activeAbility?.key === innate.key ? 'is-on' : ''}`}
-            onClick={() => setSel({ kind: 'ability', key: innate.key })}
-            title={`Врождённая: ${innate.name}`}
-          >
-            <span className="dhud__hex">
-              <AbilityIcon info={innate as unknown as AbilityInfo} name={innate.name} size={40} />
-            </span>
-            <small>Врожд.</small>
-          </button>
-        )}
-
-        <div className="dhud__skills">
-          {regular.map((a) => {
-            const hk = hotkeys.get(a.key);
-            const on = activeSel.kind === 'ability' && activeAbility?.key === a.key;
-            return (
+          {/* Glass Ability Selector Strip */}
+          <div className="dhud__bar glass glass--inset" role="tablist" aria-label="Панель способностей героя">
+            {d.talents.length > 0 && (
               <button
-                key={a.key}
                 type="button"
                 role="tab"
-                aria-selected={on}
-                className={`dhud__skill ${a.ultimate ? 'is-ult' : ''} ${on ? 'is-on' : ''}`}
-                onClick={() => setSel({ kind: 'ability', key: a.key })}
-                title={a.name}
+                aria-selected={activeSel.kind === 'talents'}
+                className={`dhud__slot dhud__slot--talent ${activeSel.kind === 'talents' ? 'is-on' : ''}`}
+                onClick={() => setSel({ kind: 'talents' })}
+                title="Древо талантов (10 / 15 / 20 / 25)"
               >
-                {hk && <kbd className="dhud__key">{hk}</kbd>}
-                <AbilityIcon info={a as unknown as AbilityInfo} name={a.name} size={50} />
-                {(a.scepter || a.shard) && (
-                  <span className="dhud__aghs-dots" aria-hidden>
-                    {a.scepter && <i className="is-scepter" title="Улучшается Scepter" />}
-                    {a.shard && <i className="is-shard" title="Улучшается Shard" />}
-                  </span>
-                )}
+                <TalentIcon size={26} />
+                <small>Таланты</small>
               </button>
-            );
-          })}
+            )}
+
+            {innate && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSel.kind === 'ability' && activeAbility?.key === innate.key}
+                className={`dhud__slot dhud__slot--innate ${activeSel.kind === 'ability' && activeAbility?.key === innate.key ? 'is-on' : ''}`}
+                onClick={() => setSel({ kind: 'ability', key: innate.key })}
+                title={`Врождённая: ${innate.name}`}
+              >
+                <span className="dhud__hex">
+                  <AbilityIcon info={innate as unknown as AbilityInfo} name={innate.name} size={34} />
+                </span>
+                <small>Врожд.</small>
+              </button>
+            )}
+
+            <div className="dhud__skills">
+              {regular.map((a) => {
+                const hk = hotkeys.get(a.key);
+                const on = activeSel.kind === 'ability' && activeAbility?.key === a.key;
+                return (
+                  <button
+                    key={a.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    className={`dhud__skill ${a.ultimate ? 'is-ult' : ''} ${on ? 'is-on' : ''}`}
+                    onClick={() => setSel({ kind: 'ability', key: a.key })}
+                    title={a.name}
+                  >
+                    {hk && <kbd className="dhud__key">{hk}</kbd>}
+                    <AbilityIcon info={a as unknown as AbilityInfo} name={a.name} size={44} />
+                    {(a.scepter || a.shard) && (
+                      <span className="dhud__aghs-dots" aria-hidden>
+                        {a.scepter && <i className="is-scepter" title="Улучшается Scepter" />}
+                        {a.shard && <i className="is-shard" title="Улучшается Shard" />}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {aghsAbilities.length > 0 && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSel.kind === 'aghanim'}
+                className={`dhud__slot dhud__slot--aghs ${activeSel.kind === 'aghanim' ? 'is-on' : ''}`}
+                onClick={() => setSel({ kind: 'aghanim' })}
+                title="Улучшения Aghanim's Scepter и Shard"
+              >
+                <ItemIcon k="ultimate_scepter" title="Aghanim's Scepter" size={24} />
+                <small>Аганим</small>
+              </button>
+            )}
+          </div>
+
+          {d.facets && d.facets.length > 0 && (
+            <div className="dhud__facets">
+              {d.facets.map((f) => (
+                <div key={f.name || f.title} className={`dhud-facet glass glass--inset dhud-facet--c${f.color % 6}`}>
+                  <b>
+                    <Ti icon={Sparkles} />
+                    {f.title}
+                  </b>
+                  {f.desc && <p>{f.desc}</p>}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        {aghsAbilities.length > 0 && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSel.kind === 'aghanim'}
-            className={`dhud__slot dhud__slot--aghs ${activeSel.kind === 'aghanim' ? 'is-on' : ''}`}
-            onClick={() => setSel({ kind: 'aghanim' })}
-            title="Улучшения Aghanim's Scepter и Shard"
-          >
-            <ItemIcon k="ultimate_scepter" title="Aghanim's Scepter" size={28} />
-            <small>Аганим</small>
-          </button>
-        )}
+        <div className="dhud__detail">
+          {activeSel.kind === 'ability' && activeAbility && (
+            <DotaAbilityTooltip a={activeAbility} hotkey={hotkeys.get(activeAbility.key)} />
+          )}
+          {activeSel.kind === 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} />}
+          {activeSel.kind === 'aghanim' && <DotaAghanimCard abilities={aghsAbilities} />}
+        </div>
       </div>
 
-      {/* Selected Ability Details / Talent Tree / Aghanim Card (Liquid Glass) */}
-      {activeSel.kind === 'ability' && activeAbility && (
-        <DotaAbilityTooltip a={activeAbility} hotkey={hotkeys.get(activeAbility.key)} />
-      )}
-      {activeSel.kind === 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} />}
-      {activeSel.kind === 'aghanim' && <DotaAghanimCard abilities={aghsAbilities} />}
-
-      {/* Always-visible Liquid Glass Talent Tree below ability card */}
+      {/* Compact Liquid Glass Talent Tree right below stage */}
       {activeSel.kind !== 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} compact />}
     </div>
   );

@@ -1333,7 +1333,13 @@ td.table__hero > * + * {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-content: start;
-  gap: 4px 18px;
+  gap: 8px 18px;
+}
+.hero-page__dota {
+  grid-column: 1 / -1;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--hairline);
 }
 .hero-page__build {
   grid-column: 2;
@@ -9752,14 +9758,32 @@ tr.is-clickable {
 .dhud {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+.dhud__stage {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.92fr) minmax(260px, 1.08fr);
   gap: 11px;
+  align-items: start;
+}
+@media (max-width: 1220px) {
+  .dhud__stage {
+    grid-template-columns: 1fr;
+  }
+}
+.dhud__media,
+.dhud__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 .dhud__hype {
   margin: 0;
-  padding: 10px 13px;
+  padding: 8px 11px;
   border-radius: var(--radius-md);
-  font-size: 12.5px;
-  line-height: 1.48;
+  font-size: 12px;
+  line-height: 1.42;
   color: var(--text-2);
 }
 .dhud__diamonds {
@@ -9783,10 +9807,10 @@ tr.is-clickable {
 /* Official dota2.com Ability Video Preview in Liquid Glass */
 .dhud__video {
   position: relative;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
   aspect-ratio: 16 / 9;
-  max-height: 235px;
+  max-height: 188px;
   background: rgba(0, 0, 0, 0.28);
   opacity: 0;
   transition: opacity 0.25s ease;
@@ -9854,21 +9878,21 @@ tr.is-clickable {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: var(--radius-lg);
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: var(--radius-md);
 }
 .dhud__slot {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 52px;
-  height: 56px;
-  padding: 4px 6px;
+  gap: 2px;
+  min-width: 46px;
+  height: 48px;
+  padding: 3px 5px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--control-bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px var(--hairline);
   color: var(--text-2);
@@ -9877,10 +9901,10 @@ tr.is-clickable {
   transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, background 0.18s ease;
 }
 .dhud__slot small {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   line-height: 1;
 }
 .dhud__slot:hover {
@@ -9896,8 +9920,8 @@ tr.is-clickable {
   display: inline-flex;
   clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
   overflow: hidden;
-  width: 34px;
-  height: 30px;
+  width: 30px;
+  height: 26px;
   align-items: center;
   justify-content: center;
   background: var(--control-bg);
@@ -9918,17 +9942,17 @@ tr.is-clickable {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 .dhud__skill {
   position: relative;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--control-bg);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -9939,9 +9963,9 @@ tr.is-clickable {
   transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, filter 0.18s ease;
 }
 .dhud__skill .ability-icon {
-  width: 50px !important;
-  height: 50px !important;
-  border-radius: 8px;
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 7px;
 }
 .dhud__skill:hover {
   transform: translateY(-2px) scale(1.03);

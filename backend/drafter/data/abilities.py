@@ -347,18 +347,37 @@ def details(hero_id: int, download: bool = True) -> dict:
         beh = int(ab.get("behavior") or 0)
         imm = int(ab.get("immunity") or 0)
         disp = int(ab.get("dispellable") or 0)
+        has_scep = bool(ab.get("ability_has_scepter"))
+        grant_scep = bool(ab.get("ability_is_granted_by_scepter"))
+        has_shard = bool(ab.get("ability_has_shard"))
+        grant_shard = bool(ab.get("ability_is_granted_by_shard"))
+        desc_text = _text(ab.get("desc_loc", ""), values)
+        scepter_text = _text(ab.get("scepter_loc", ""), _all_values(ab, "values_scepter")) or None
+        shard_text = _text(ab.get("shard_loc", ""), _all_values(ab, "values_shard")) or None
+        # Valve often leaves stale scepter_loc / shard_loc text on abilities whose upgrade moved in a
+        # newer patch: trust the authoritative ability_has_* / ability_is_granted_by_* flags only.
+        if not (has_scep or grant_scep):
+            scepter_text = None
+        elif grant_scep and not scepter_text:
+            scepter_text = f"Дарует новую способность: {desc_text}" if desc_text else "Дарует эту способность."
+        if not (has_shard or grant_shard):
+            shard_text = None
+        elif grant_shard and not shard_text:
+            shard_text = f"Дарует новую способность: {desc_text}" if desc_text else "Дарует эту способность."
         out.append({
             "key": ab["name"], "name": ab["name_loc"],
             "icon": (icons.get(ab["name"]) or {}).get("icon"),
             "innate": str(ab.get("ability_is_innate")) == "True", "ultimate": int(ab.get("type") or 0) == ULTIMATE,
+            "granted_by_scepter": grant_scep,
+            "granted_by_shard": grant_shard,
             "behavior": _behavior_label(beh),
             "damage_type": DAMAGE_TYPES.get(int(ab.get("damage_type") or 0)),
             "pierces_bkb": True if imm == PIERCES_IMMUNITY else False if imm == 4 else None,
             "dispel": DISPEL.get(disp),
-            "desc": _text(ab.get("desc_loc", ""), values),
+            "desc": desc_text,
             "notes": [n for n in (_text(x, values) for x in notes) if n],
-            "scepter": _text(ab.get("scepter_loc", ""), _all_values(ab, "values_scepter")) or None,
-            "shard": _text(ab.get("shard_loc", ""), _all_values(ab, "values_shard")) or None,
+            "scepter": scepter_text,
+            "shard": shard_text,
             "cooldown": _levels(ab.get("cooldowns")), "mana": _levels(ab.get("mana_costs")),
             "range": _levels(ab.get("cast_ranges")), "values": rows,
         })
