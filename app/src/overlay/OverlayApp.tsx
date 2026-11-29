@@ -156,10 +156,10 @@ export function OverlayApp() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={shown}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2 }}
+              initial={perf ? false : { opacity: 0, y: 8, scale: 0.992 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={perf ? undefined : { opacity: 0, y: -5, scale: 0.995 }}
+              transition={perf ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
               {shown === 'draft' ? (
                 <DraftMode search={search} />
@@ -415,10 +415,22 @@ function GameMode() {
         <PlanMode />
       </section>
       <section className="ov__game-part">
-        <button className="ov__more" onClick={() => setLane((v) => !v)} aria-expanded={lane}>
-          <i aria-hidden>{lane ? '▾' : '▸'}</i> Линия: кто против меня и как она обычно идёт
+        <button className={`ov__more ${lane ? 'is-open' : ''}`} onClick={() => setLane((v) => !v)} aria-expanded={lane}>
+          <i aria-hidden>▸</i> Линия: кто против меня и как она обычно идёт
         </button>
-        {lane && <LaneMode />}
+        <AnimatePresence initial={false}>
+          {lane && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              style={{ overflow: 'hidden' }}
+            >
+              <LaneMode />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     </div>
   );

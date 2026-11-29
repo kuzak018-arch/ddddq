@@ -17,9 +17,17 @@ html.is-overlay body {
   overflow: hidden;
   color: var(--text);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-  transition: opacity var(--dur) var(--ease-out);
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 18px 46px rgba(0, 0, 0, 0.45);
+  transition: opacity var(--dur) var(--ease-out), box-shadow 0.25s ease;
+  animation: ov-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ov-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
 }
 /* Acrylic already blurs and tints the game: a light white veil keeps text readable. Acrylic fills
    the window rectangle, which Windows 11 rounds by 8 px (round_corners in overlay.rs): the panel
@@ -27,15 +35,15 @@ html.is-overlay body {
 .ov--acrylic {
   border-radius: 8px;
   background:
-    radial-gradient(130% 70% at 10% -10%, rgba(255, 255, 255, 0.16), transparent 55%),
-    linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)),
-    rgba(10, 11, 16, 0.42);
+    radial-gradient(125% 65% at 12% -12%, rgba(255, 255, 255, 0.18), transparent 56%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 45%, rgba(0, 0, 0, 0.1) 100%),
+    rgba(10, 12, 18, 0.46);
 }
 /* no Acrylic (or performance mode): a dark translucent glass of our own */
 .ov--tint {
   background:
-    radial-gradient(130% 70% at 10% -10%, rgba(255, 255, 255, 0.1), transparent 55%),
-    rgba(14, 15, 21, 0.88);
+    radial-gradient(125% 65% at 12% -12%, rgba(255, 255, 255, 0.11), transparent 56%),
+    linear-gradient(180deg, rgba(22, 25, 36, 0.92), rgba(11, 13, 19, 0.94));
 }
 :root[data-theme='light'] .ov--acrylic {
   background:
@@ -99,17 +107,23 @@ html.is-overlay body {
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   color: var(--text-2);
   cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.24s var(--ease-spring), box-shadow 0.2s ease;
 }
 .ov-round:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.17);
   color: var(--text);
+  transform: translateY(-1px);
+}
+.ov-round:active {
+  transform: scale(0.92);
 }
 .ov-round.is-on {
   background: var(--chip-on);
   color: var(--chip-on-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 .ov-round__min {
   width: 12px;
@@ -201,9 +215,20 @@ html.is-overlay body {
   border: 1.5px dashed rgba(255, 255, 255, 0.22);
   overflow: hidden;
   cursor: pointer;
+  transition: transform 0.26s var(--ease-spring), filter 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+}
+.ov__slot:hover {
+  border-color: rgba(255, 255, 255, 0.42);
 }
 .ov__slot.is-filled {
   border: 0;
+  animation: ov-slot-pop 0.34s var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
+}
+@keyframes ov-slot-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
 }
 .ov__slot .hero-icon--sm {
   width: 100%;
@@ -214,10 +239,11 @@ html.is-overlay body {
   object-fit: cover;
 }
 .ov__slot.is-filled:hover {
-  filter: brightness(1.15);
+  filter: brightness(1.14);
+  transform: translateY(-1px) scale(1.03);
 }
 .ov__slot.is-me {
-  box-shadow: 0 0 0 2px var(--radiant);
+  box-shadow: 0 0 0 2px var(--radiant), 0 0 12px color-mix(in srgb, var(--radiant) 45%, transparent);
 }
 .ov-winbar {
   display: grid;
@@ -229,15 +255,18 @@ html.is-overlay body {
   font-size: 13px;
 }
 .ov-winbar__track {
-  height: 6px;
-  border-radius: 6px;
-  background: var(--bad);
+  height: 7px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 80%, #ff4757), var(--bad));
   overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .ov-winbar__track .is-us {
   display: block;
   height: 100%;
-  background: var(--good);
+  background: linear-gradient(90deg, #3ac46d, #70eb9b);
+  box-shadow: 0 0 10px rgba(90, 224, 130, 0.55);
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* the lane line */
@@ -310,14 +339,26 @@ html.is-overlay body {
   padding: 7px 10px 7px 8px;
   border-radius: 14px;
   cursor: pointer;
-  transition: background-color var(--dur) var(--ease-out);
+  transition: background-color 0.2s ease, transform 0.24s var(--ease-spring), box-shadow 0.2s ease;
+  animation: ov-row-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ov__list li:nth-child(2) { animation-delay: 30ms; }
+.ov__list li:nth-child(3) { animation-delay: 60ms; }
+.ov__list li:nth-child(4) { animation-delay: 90ms; }
+.ov__list li:nth-child(5) { animation-delay: 120ms; }
+@keyframes ov-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .ov__list li.is-best {
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .ov__list li:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.15);
+  transform: translateX(2px);
 }
 .ov__list .hero-icon--sm {
   width: 30px;
@@ -461,7 +502,18 @@ html.is-overlay body {
 }
 .ov-status.is-on i {
   background: var(--good);
-  box-shadow: 0 0 6px var(--good);
+  box-shadow: 0 0 7px var(--good);
+  animation: ov-live-dot 2s ease-in-out infinite;
+}
+@keyframes ov-live-dot {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 6px var(--good);
+  }
+  50% {
+    opacity: 0.65;
+    box-shadow: 0 0 12px var(--good), 0 0 0 3px color-mix(in srgb, var(--good) 28%, transparent);
+  }
 }
 .ov__grip {
   width: 14px;
@@ -514,10 +566,13 @@ html.is-overlay body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.045));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.22);
 }
 .ov__live-head {
   display: flex;
@@ -682,15 +737,26 @@ html.perf .ov__skillnow.is-now {
 .ov__winstrip {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 6px;
   margin-bottom: 8px;
-  padding: 5px 10px;
-  border-radius: 10px;
+  padding: 6px 11px;
+  border-radius: 12px;
   font-size: 12.5px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background-color 0.35s ease, box-shadow 0.35s ease;
+}
+.ov__winstrip.is-good {
+  background: color-mix(in srgb, var(--good) 12%, rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--good) 30%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--good) 24%, transparent);
 }
 .ov__winstrip.is-good b {
   color: var(--good);
+}
+.ov__winstrip.is-bad {
+  background: color-mix(in srgb, var(--bad) 12%, rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bad) 28%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--bad) 24%, transparent);
 }
 .ov__winstrip.is-bad b {
   color: var(--bad);
@@ -776,12 +842,25 @@ html.is-widget #root {
   flex-direction: column;
   gap: 4px;
   max-width: 100%;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: rgba(12, 14, 19, 0.84);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  padding: 7px 10px;
+  border-radius: 13px;
+  background:
+    radial-gradient(120% 80% at 10% -20%, rgba(255, 255, 255, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(20, 23, 32, 0.88), rgba(11, 13, 19, 0.9));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 8px 22px rgba(0, 0, 0, 0.45);
   font-size: 12px;
   color: var(--text);
+  animation: wg-pop 0.3s var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
+  transition: box-shadow 0.25s ease, transform 0.25s var(--ease-spring);
+}
+@keyframes wg-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
 }
 /* nothing to show (an empty .hud-line counts as nothing, e.g. «Сейчас» once «Качай» is gone):
    the box is hidden, so no dark strip stays over the HUD */
@@ -1105,6 +1184,12 @@ html.is-widget #root {
   background: #5ad07a;
   transition: width 0.6s ease;
 }
+html.perf .ov,
+html.perf .ov__slot.is-filled,
+html.perf .ov__list li,
+html.perf .ov-status.is-on i,
+html.perf .wg__box,
+html.perf .ov-wmenu__list,
 html.perf .hud-chip,
 html.perf .hud-item,
 html.perf .hud-ring.is-soon,
@@ -1225,14 +1310,26 @@ html.perf .hud-gold.is-ready .hud-fill {
   top: calc(100% + 6px);
   right: 0;
   z-index: 20;
-  width: 200px;
+  width: 208px;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 8px;
-  border-radius: 12px;
-  background: rgba(14, 15, 21, 0.96);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.5);
+  border-radius: 14px;
+  background: rgba(14, 16, 24, 0.96);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 12px 32px rgba(0, 0, 0, 0.52);
+  transform-origin: top right;
+  animation: ov-menu-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes ov-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
 }
 .ov-wmenu__title {
   padding: 2px 6px 4px;
@@ -1290,7 +1387,31 @@ html.perf .hud-gold.is-ready .hud-fill {
   font-style: normal;
   display: inline-block;
   width: 12px;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ov__more.is-open i {
+  transform: rotate(90deg);
 }
 .ov__more:hover {
   color: var(--text, #fff);
+}
+.ov__items .item-icon {
+  transition: transform 0.22s var(--ease-spring), filter 0.2s ease;
+}
+.ov__items .item-icon:hover {
+  transform: translateY(-2px) scale(1.06);
+  filter: brightness(1.1);
+}
+.ov__enemy {
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.hud-pace__vs {
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ov__timing-bar i {
+  transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
