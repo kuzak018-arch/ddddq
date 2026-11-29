@@ -10,12 +10,13 @@ import { waitForBackend } from '../api/client';
 import { useSettingsFromOtherWindow } from '../api/hooks';
 import { useResolvedTheme } from '../lib/theme';
 import { LayoutGrid } from '../components/glyphs';
-import { onWidgetsInteractive, placeOnce, showWidget, WIDGET_KINDS, WIDGET_NAMES, WIDGET_SHORT, widgetOn, widgetsInteractiveNow, type WidgetKind } from '../lib/widgets';
+import { onWidgetsInteractive, placeOnce, showWidget, snapWidget, WIDGET_KINDS, WIDGET_NAMES, WIDGET_SHORT, widgetOn, widgetsInteractiveNow, type WidgetKind } from '../lib/widgets';
+import { play } from '../lib/sounds';
 import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
 import { useUi } from '../state/ui';
 import { BuybackHud, CreepsHud, GoldHud, NetworthHud, NeutralHud, NightHud, ObjectivesHud, TimersHud, WinBar } from './HudBits';
-import { SkillAnnounce, useElapsed } from './InGame';
+import { mmss, SkillAnnounce, useElapsed } from './InGame';
 import { useBuildPlan, useGameLive } from './live';
 
 export function WidgetApp({ kind }: { kind: WidgetKind }) {
@@ -26,6 +27,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const box = useRef<HTMLDivElement>(null);
   useSettingsFromOtherWindow();
   useFitToContent(box, edit);
+  useMagneticSnap(kind, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
     document.documentElement.dataset.theme = theme;
@@ -80,6 +82,8 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
             <CreepsWidget edit={edit} />
           ) : kind === 'networth' ? (
             <NetworthWidget edit={edit} />
+          ) : kind === 'alerts' ? (
+            <AlertsWidget edit={edit} />
           ) : (
             <GoldWidget />
           ))}
@@ -202,6 +206,144 @@ function NetworthWidget({ edit }: { edit: boolean }) {
   const g = useGameLive(plan, skillOrder, pos).data;
   if (g?.live && g.pace?.networth) return <NetworthHud nw={g.pace.networth} />;
   return edit ? <span className="small muted">появится с 4-й мин</span> : null;
+}
+
+/** Magnetic snapping: once dragging stops in edit mode, aligns edges to screen borders and nearby widgets. */
+function useMagneticSnap(kind: WidgetKind, edit: boolean) {
+  useEffect(() => {
+    if (!edit || !isTauri()) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let ignoreUntil = 0;
+    const un = getCurrentWindow().onMoved(() => {
+      if (Date.now() < ignoreUntil) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        ignoreUntil = Date.now() + 350;
+        void snapWidget(kind);
+      }, 170);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      void un.then((f) => f());
+    };
+  }, [kind, edit]);
+}
+
+interface AlertPill {
+  id: string;
+  label: string;
+  time: string;
+  color: string;
+  urgent?: boolean;
+}
+
+/** Floating alert strip right above Dota's skill bar: pops up 15-20s before wisdom rune, lotuses,
+ * power/bounty runes, tormentor, neutral tier, night, or camp stack window (:45-:53). */
+function AlertsWidget({ edit }: { edit: boolean }) {
+  const { pos } = useBuildPlan();
+  const q = useGameLive([], [], pos);
+  const elapsed = useElapsed(q.dataUpdatedAt);
+  const sounds = useUi((s) => s.sounds);
+  const chimed = useRef<Set<string>>(new Set());
+  const g = q.data;
+
+  const alerts: AlertPill[] = [];
+  if (g?.live && !g.live.paused) {
+    const clock = (g.live.clock ?? 0) + elapsed;
+    const colors: Record<string, string> = {
+      wisdom: '#7ee08a',
+      lotus: '#ff8fc8',
+      power: '#c77dff',
+      bounty: '#f2c14e',
+      water: '#4fb3ff',
+      night: '#9db4ff',
+    };
+    const windows: Record<string, number> = {
+      wisdom: 22,
+      lotus: 18,
+      power: 16,
+      bounty: 18,
+      water: 15,
+      night: 15,
+    };
+    for (const t of g.timers) {
+      const left = Math.max(0, Math.round(t.in - elapsed));
+      const win = windows[t.key] ?? 15;
+      if (left <= win && left > 0) {
+        alerts.push({
+          id: `${t.key}-${Math.floor((clock + left) / 30)}`,
+          label: t.name,
+          time: mmss(left),
+          color: colors[t.key] ?? '#7aa8ff',
+          urgent: left <= 8,
+        });
+      }
+    }
+    if (g.neutral_tier) {
+      const nt = g.neutral_tier;
+      if (nt.tier != null && nt.ago != null && nt.ago < 35) {
+        alerts.push({ id: `nt-open-${nt.tier}`, label: `Тир ${nt.tier} нейтралок открыт`, time: 'бери', color: '#59d7c8', urgent: true });
+      } else if (nt.next && nt.in != null && nt.in - elapsed <= 18 && nt.in - elapsed > 0) {
+        alerts.push({ id: `nt-soon-${nt.next}`, label: `Тир ${nt.next} нейтралок`, time: mmss(nt.in - elapsed), color: '#59d7c8' });
+      }
+    }
+    if (g.objectives?.tormentor && g.objectives.tormentor.state === 'dead' && g.objectives.tormentor.in != null) {
+      const left = Math.round(g.objectives.tormentor.in - elapsed);
+      if (left > 0 && left <= 20) {
+        alerts.push({ id: `torm-${Math.floor((clock + left) / 60)}`, label: 'Терзатель', time: mmss(left), color: '#ff8a8a', urgent: left <= 8 });
+      }
+    }
+    // Camp stacking reminder (:44..:53 each minute from minute 1 to 20, mainly useful for supports/offlane)
+    if (clock >= 90 && clock <= 20 * 60) {
+      const sec = Math.floor(clock) % 60;
+      if (sec >= 44 && sec <= 54) {
+        const left = 54 - sec;
+        alerts.push({
+          id: `stack-${Math.floor(clock / 60)}`,
+          label: 'Стак кемпа',
+          time: left > 0 ? `0:${String(left).padStart(2, '0')}` : 'тяни!',
+          color: '#ffd166',
+          urgent: sec >= 51,
+        });
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!sounds.on || !alerts.length) return;
+    let ring = false;
+    for (const a of alerts) {
+      if (!chimed.current.has(a.id)) {
+        chimed.current.add(a.id);
+        ring = true;
+      }
+    }
+    if (chimed.current.size > 60) chimed.current.clear();
+    if (ring) play('done', sounds.volume * 0.65);
+  }, [alerts.map((a) => a.id).join(','), sounds.on, sounds.volume]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!alerts.length) {
+    return edit ? (
+      <div className="wg-alerts">
+        <span className="wg-alert" style={{ '--ac': '#7ee08a' } as React.CSSProperties}>
+          <i />
+          <b>Руна мудрости</b>
+          <span>0:15</span>
+        </span>
+      </div>
+    ) : null;
+  }
+  return (
+    <div className="wg-alerts">
+      {alerts.slice(0, 3).map((a) => (
+        <span key={a.id} className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`} style={{ '--ac': a.color } as React.CSSProperties}>
+          <i />
+          <b>{a.label}</b>
+          <span>{a.time}</span>
+        </span>
+      ))}
+    </div>
+  );
 }
 
 /** The overlay's «Виджеты» button: turn each widget on or off right in the game. */

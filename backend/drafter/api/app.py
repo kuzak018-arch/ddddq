@@ -576,6 +576,45 @@ def my_stats():
     return {**me_stats.stats(data), "fetched": data["fetched"], "has_peers": "peers" in data}
 
 
+@app.get("/me/climb")
+def my_climb(pos: int = Query(1, ge=1, le=5)):
+    """«Кем апать MMR»: crosses the user's real hero pool with current Stratz/OpenDota meta on `pos`."""
+    pr = _pred()
+    rank = _rank(None)
+    bracket = stratz.bracket_for(rank)
+    source = "stratz" if config.settings().stratz_token else "opendota"
+    tl = meta.tierlist_for_source(source, [rank // 10], pos, pr.pos_mat, bracket, user_settings.load().tier_days, pred=pr)
+    rows = tl.get("heroes") or []
+    pool = (me.hero_pool() or {}).get("heroes") or {}
+
+    best = []
+    learn = []
+    for r in rows:
+        hid = r["hero"]
+        m_wr = float(r.get("wr") or 0.5)
+        tier = r.get("tier") or "C"
+        mine = pool.get(hid)
+        my_g = int(mine["games"]) if mine else 0
+        my_w = int(mine["wins"]) if mine else 0
+        my_wr = (my_w / my_g) if my_g else None
+        if my_g >= 5 and my_wr is not None and my_wr >= 0.50 and (tier in ("S", "A") or m_wr >= 0.505):
+            score = (m_wr - 0.5) * 1.4 + (my_wr - 0.5) * 1.2 + min(my_g, 40) / 40 * 0.04 + (0.03 if tier == "S" else 0.015 if tier == "A" else 0.0)
+            best.append({
+                "hero": hid, "tier": tier, "meta_wr": round(m_wr, 4), "pick_rate": r.get("pick_rate"),
+                "my_games": my_g, "my_wins": my_w, "my_wr": round(my_wr, 4), "score": round(score, 4),
+            })
+        elif tier in ("S", "A") and my_g < 8 and m_wr >= 0.515:
+            score = (m_wr - 0.5) * 2.0 + (0.04 if tier == "S" else 0.0) + min(float(r.get("pick_rate") or 0), 0.15) * 0.4
+            learn.append({
+                "hero": hid, "tier": tier, "meta_wr": round(m_wr, 4), "pick_rate": r.get("pick_rate"),
+                "my_games": my_g, "my_wr": round(my_wr, 4) if my_wr is not None else None, "score": round(score, 4),
+            })
+
+    best.sort(key=lambda x: -x["score"])
+    learn.sort(key=lambda x: -x["score"])
+    return {"pos": pos, "source": tl.get("source") or source, "best": best[:6], "learn": learn[:4]}
+
+
 @app.get("/me/history")
 def my_history(offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200), hero: int | None = None,
                result: Literal["win", "loss"] | None = None, party: Literal["solo", "party"] | None = None):
@@ -1758,6 +1797,16 @@ class ConfigBindingIn(BaseModel):
 class ConfigAutoIn(BaseModel):
     auto_switch: bool | None = None
     default_profile: str | None = None
+
+
+class LaunchOptionsIn(BaseModel):
+    account_id: int = Field(..., ge=1)
+    launch_options: str = Field("", max_length=500)
+
+
+@app.put("/dota-configs/launch-options")
+def dota_configs_launch_options(body: LaunchOptionsIn):
+    return _cfg_call(dota_configs.write_launch_options, body.account_id, body.launch_options)
 
 
 @app.get("/dota-configs/status")

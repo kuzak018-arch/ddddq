@@ -70,3 +70,22 @@ def test_history_newest_first_filtered_and_paged():
     assert out["rows"][0]["rating"] == 33 and out["rows"][0]["tag"] == "ruiner"
     only = me_stats.history(data, {}, hero=14, result="win", party="solo", limit=200)
     assert only["rows"] and all(r["hero"] == 14 and r["win"] and r["party"] == 1 for r in only["rows"])
+
+
+def test_periods_summary():
+    now = int(time.mktime((2026, 10, 15, 18, 0, 0, 0, 0, -1)))
+    ms = [
+        match(1, 1, True, now - 3600, kills=10, deaths=2),          # today win
+        match(2, 1, True, now - 7200, kills=8, deaths=2),           # today win
+        match(3, 14, False, now - 3 * DAY, kills=3, deaths=7),      # week loss
+        match(4, 14, True, now - 20 * DAY, kills=6, deaths=4),      # month win
+        match(5, 2, False, now - 60 * DAY, kills=1, deaths=9),      # older loss
+    ]
+    out = me_stats.stats({"matches": ms}, now)
+    p = out["periods"]
+    assert p["today"]["games"] == 2 and p["today"]["wins"] == 2 and p["today"]["mmr_est"] == 50
+    assert p["today"]["streak"] == 2 and p["today"]["streak_win"] is True
+    assert p["today"]["top_hero"]["hero"] == 1
+    assert p["week"]["games"] == 3 and p["week"]["wins"] == 2 and p["week"]["losses"] == 1
+    assert p["month"]["games"] == 4 and p["month"]["wins"] == 3
+    assert p["all"]["games"] == 5 and p["all"]["wins"] == 3

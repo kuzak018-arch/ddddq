@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 import uuid
@@ -31,7 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import config, dota_paths, hero_grid
+from . import config, dota_paths, hero_grid, kv
 
 KEEP_BACKUPS = 15
 MAX_HISTORY = 40
@@ -333,6 +334,7 @@ def status(switcher: ConfigAutoSwitcher | None = None) -> dict:
                 "updated": scan["updated"],
                 "bound_profile": bound,
                 "last_applied": last,
+                "launch_options": read_launch_options(acc_id),
             })
         try:
             running = hero_grid.dota_running()
@@ -343,6 +345,7 @@ def status(switcher: ConfigAutoSwitcher | None = None) -> dict:
             "dota_found": dota_paths.dota_path() is not None,
             "steam_found": dota_paths.steam_path() is not None,
             "dota_running": running,
+            "steam_running": steam_running(),
             "active_account": active,
             "autoexec": _dota_autoexec_info(),
             "categories": CATEGORIES,
@@ -651,6 +654,103 @@ def restore_backup(account_id: int, backup_id: str) -> dict:
             _write_bytes_atomic(dst, f.read_bytes())
             restored.append(spec.key)
         return {"account_id": account_id, "backup_id": backup_id, "restored": restored}
+
+
+# ---------- Steam Launch Options (localconfig.vdf, app 570) ------------------------------------
+
+def steam_running() -> bool:
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq steam.exe", "/NH", "/FO", "CSV"],
+            capture_output=True, timeout=6,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout or b""
+        return b"steam.exe" in out.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _localconfig_path(account_id: int) -> Path | None:
+    steam = dota_paths.steam_path()
+    if steam is None:
+        return None
+    p = steam / "userdata" / str(account_id) / "config" / "localconfig.vdf"
+    return p if p.is_file() else None
+
+
+def read_launch_options(account_id: int) -> str:
+    p = _localconfig_path(account_id)
+    if not p:
+        return ""
+    try:
+        node = kv.loads(p.read_text(encoding="utf-8", errors="replace"))
+        for key in ("userlocalconfigstore", "software", "valve", "steam", "apps", "570"):
+            if not isinstance(node, dict):
+                return ""
+            match = next((v for k, v in node.items() if k.lower() == key), None)
+            node = match
+        if isinstance(node, dict):
+            val = next((v for k, v in node.items() if k.lower() == "launchoptions"), "")
+            return str(val or "")
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def _patch_launch_options_vdf(text: str, options: str) -> str:
+    """Safely updates or inserts \"LaunchOptions\" inside the \"570\" block of localconfig.vdf
+    without re-serializing the rest of Valve's file."""
+    escaped = options.replace("\\", "\\\\").replace('"', '\\"').strip()
+    m = re.search(r'("570"\s*\{)', text)
+    if not m:
+        raise ConfigError("в localconfig.vdf этого аккаунта не найден блок Dota 2 (570)")
+    start = m.end()
+    depth = 1
+    i = start
+    in_str = False
+    while i < len(text) and depth > 0:
+        ch = text[i]
+        if ch == '"' and (i == 0 or text[i - 1] != "\\"):
+            in_str = not in_str
+        elif not in_str:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+        i += 1
+    if depth != 0:
+        raise ConfigError("файл localconfig.vdf повреждён (незакрытый блок 570)")
+    block = text[start:i - 1]
+    opt_re = re.compile(r'([ \t]*"LaunchOptions"[ \t]*)"(?:[^"\\]|\\.)*"', re.IGNORECASE)
+    if opt_re.search(block):
+        new_block = opt_re.sub(lambda mm: f'{mm.group(1)}"{escaped}"', block, count=1)
+    else:
+        indent_m = re.search(r'\n([ \t]+)"', block)
+        indent = indent_m.group(1) if indent_m else "\t\t\t\t\t\t"
+        new_block = f'\n{indent}"LaunchOptions"\t\t"{escaped}"' + block
+    return text[:start] + new_block + text[i - 1:]
+
+
+def write_launch_options(account_id: int, options: str) -> dict:
+    clean = re.sub(r"[\r\n\t]+", " ", options or "").strip()[:500]
+    with _lock:
+        if hero_grid.dota_running():
+            raise ConfigError("Закрой Dota 2 перед изменением параметров запуска.")
+        if steam_running():
+            raise ConfigError("Закрой Steam перед записью параметров запуска — иначе Steam перезапишет localconfig.vdf при выходе (или просто скопируй строку в свойства игры).")
+        p = _localconfig_path(account_id)
+        if not p:
+            raise ConfigError(f"не найден localconfig.vdf для аккаунта {account_id}")
+        raw = p.read_text(encoding="utf-8", errors="replace")
+        patched = _patch_launch_options_vdf(raw, clean)
+        # Backup localconfig.vdf before writing
+        acc_dir = backups_dir() / str(account_id)
+        acc_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_path = acc_dir / f"localconfig-{stamp}.vdf"
+        shutil.copyfile(p, backup_path)
+        _write_bytes_atomic(p, patched.encode("utf-8"))
+        return {"ok": True, "account_id": account_id, "launch_options": clean, "backup": str(backup_path)}
 
 
 # ---------- bindings & automatic switcher ------------------------------------------------------

@@ -431,7 +431,7 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
   }, []);
   const liveBlur = refraction && refractionSupported;
   useEffect(() => {
-    if (liveBlur || material === 'dota') return setGlassPicture(null);
+    if (liveBlur) return setGlassPicture(null);
     if (presetCss) return setGlassPicture(presetCss);
     const url = bg.kind === 'hero' ? heroArt(bg.key) : file?.url;
     if (!url) return setGlassPicture(null);

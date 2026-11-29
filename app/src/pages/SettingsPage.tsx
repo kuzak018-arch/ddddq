@@ -19,13 +19,13 @@ import { useEffectsBlocked } from '../components/Effects';
 import { refractionSupported } from '../glass/refraction';
 import { ErrorBox, Segmented, Slider, Toggle } from '../components/ui';
 import { LOGO_KEY, useIconResult, useLogoUrl } from '../lib/appIcon';
-import { MATERIALS } from '../lib/glassBackdrop';
+import { MATERIALS, type Material } from '../lib/glassBackdrop';
 import { PAGE_ANIMS, replayPageIn } from '../lib/pageAnim';
 import { play } from '../lib/sounds';
 import { autostartEnabled, setAutostart } from '../lib/tray';
 import { loadBackgroundFile, saveBackgroundFile, saveFile } from '../state/bgstore';
 import { resetWidgetPlaces, WIDGET_KINDS, WIDGET_NAMES, widgetOn } from '../lib/widgets';
-import { useUi, type AppLayout, type SettingsSection } from '../state/ui';
+import { useUi, type AppLayout, type Effect, type SettingsSection, type Theme } from '../state/ui';
 
 /**
  * Settings: the appearance on the left, everything else in one scrolling column on the right.
@@ -55,7 +55,60 @@ const CARDS: Card[] = [
   { id: 'app', section: 'app', words: 'программа трей автозапуск звуки громкость мастер', el: AppCard },
   { id: 'version', section: 'app', words: 'версия обновления установить автоматически', el: VersionCard },
 ];
-const LOOK_WORDS = 'оформление внешний вид тема светлая тёмная фон обои материал стекло анимации логотип иконка эффекты макет вид панель слева справа сверху док';
+const LOOK_WORDS = 'оформление внешний вид тема светлая тёмная фон обои материал стекло анимации логотип иконка эффекты макет вид панель слева справа сверху док пресеты стили готовые';
+
+const STYLE_PRESETS: {
+  id: string;
+  name: string;
+  sub: string;
+  swatch: string;
+  light?: boolean;
+  apply: {
+    theme: Theme;
+    material: Material;
+    background: { kind: 'preset'; id: string };
+    bgBlur: number;
+    bgDim: number;
+    fx: { kind: Effect; intensity: number };
+  };
+}[] = [
+  {
+    id: 'liquid',
+    name: 'Жидкое стекло',
+    sub: 'Стекло · Ночь',
+    swatch: 'radial-gradient(60% 70% at 20% 20%, #3641b8 0%, transparent 65%), radial-gradient(70% 70% at 85% 80%, #6d2899 0%, transparent 65%), #0a0b16',
+    apply: { theme: 'dark', material: 'glass', background: { kind: 'preset', id: 'night' }, bgBlur: 0, bgDim: 0.15, fx: { kind: 'none', intensity: 0.5 } },
+  },
+  {
+    id: 'acrylic',
+    name: 'Акрил Графит',
+    sub: 'Акрил · Графит',
+    swatch: 'radial-gradient(70% 70% at 25% 20%, #4b505d 0%, transparent 60%), radial-gradient(60% 60% at 80% 90%, #242830 0%, transparent 70%), #121316',
+    apply: { theme: 'dark', material: 'acrylic', background: { kind: 'preset', id: 'graphite' }, bgBlur: 0, bgDim: 0.12, fx: { kind: 'none', intensity: 0.5 } },
+  },
+  {
+    id: 'neon',
+    name: 'Ночной неон',
+    sub: 'Стекло · Частицы',
+    swatch: 'radial-gradient(55% 65% at 25% 25%, #2dd4bf 0%, transparent 60%), radial-gradient(65% 65% at 80% 75%, #8b5cf6 0%, transparent 65%), #090b16',
+    apply: { theme: 'dark', material: 'glass', background: { kind: 'preset', id: 'night' }, bgBlur: 0, bgDim: 0.08, fx: { kind: 'particles', intensity: 0.45 } },
+  },
+  {
+    id: 'frost',
+    name: 'Фростивус',
+    sub: 'Матовое · Снег',
+    swatch: 'radial-gradient(65% 60% at 30% 15%, rgba(160, 210, 255, 0.35) 0%, transparent 65%), linear-gradient(180deg, #16202e 0%, #0b1018 100%)',
+    apply: { theme: 'dark', material: 'matte', background: { kind: 'preset', id: 'slate' }, bgBlur: 0, bgDim: 0.1, fx: { kind: 'snow', intensity: 0.55 } },
+  },
+  {
+    id: 'daylight',
+    name: 'Светлое стекло',
+    sub: 'Светлая · Стекло',
+    swatch: 'radial-gradient(60% 55% at 15% 10%, #ffffff 0%, transparent 70%), linear-gradient(155deg, #f5f6fa 0%, #dce1ec 100%)',
+    light: true,
+    apply: { theme: 'light', material: 'glass', background: { kind: 'preset', id: 'light' }, bgBlur: 0, bgDim: 0, fx: { kind: 'none', intensity: 0.5 } },
+  },
+];
 
 const LAYOUTS: { id: AppLayout; name: string; hint: string }[] = [
   { id: 'top', name: 'Сверху', hint: 'Классическая шапка' },
@@ -158,6 +211,38 @@ function AppearanceCard() {
         <Ti icon={Palette} />
         Внешний вид
       </h2>
+      <div className="field">
+        <span className="label">Готовые стили (в 1 клик)</span>
+        <div className="style-presets">
+          {STYLE_PRESETS.map((p) => {
+            const active =
+              ui.theme === p.apply.theme &&
+              ui.material === p.apply.material &&
+              bg.kind === 'preset' &&
+              bg.id === p.apply.background.id &&
+              ui.fx.kind === p.apply.fx.kind;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`style-preset ${active ? 'is-on' : ''} ${p.light ? 'is-light' : ''}`}
+                onClick={() => {
+                  ui.set(p.apply);
+                  if (ui.sounds.on) play('pick', ui.sounds.volume * 0.6);
+                }}
+              >
+                <span className="style-preset__swatch" style={{ background: p.swatch }} aria-hidden>
+                  <i className="style-preset__card" />
+                </span>
+                <span className="style-preset__meta">
+                  <b>{p.name}</b>
+                  <small>{p.sub}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div className="field">
         <span className="label">Тема</span>
         <Segmented

@@ -10,10 +10,9 @@
  * cannot be read (a hero render from a CDN without CORS) the live blur stays.
  */
 
-export type Material = 'glass' | 'matte' | 'acrylic' | 'dota';
+export type Material = 'glass' | 'matte' | 'acrylic';
 
 export const MATERIALS: { value: Material; label: string; title: string }[] = [
-  { value: 'dota', label: 'Чёткий', title: 'Плотные тёмные панели с тонкой кромкой и острыми углами, без свечения — как в клиенте Доты' },
   { value: 'glass', label: 'Жидкое стекло', title: 'Прозрачные панели с бликом и светлой кромкой поверх размытых обоев' },
   { value: 'matte', label: 'Матовое', title: 'Сильно размытое, почти непрозрачное стекло: спокойнее и читается на любых обоях' },
   { value: 'acrylic', label: 'Акрил', title: 'Как в Windows 11: размытие с цветом обоев и мелким зерном' },
@@ -24,7 +23,6 @@ export const MATERIAL_BLUR: Record<Material, { blur: number; saturate: number }>
   glass: { blur: 26, saturate: 1.6 },
   matte: { blur: 48, saturate: 1.15 },
   acrylic: { blur: 34, saturate: 1.35 },
-  dota: { blur: 0, saturate: 1 },
 };
 
 const CANVAS_W = 320;
@@ -44,7 +42,7 @@ export function coverRect(iw: number, ih: number, cw: number, ch: number, px: nu
  */
 export function blurPicture(src: CanvasImageSource, iw: number, ih: number, view: { w: number; h: number }, pos: { x: number; y: number }, m: Material): string | null {
   if (!iw || !ih || !view.w || !view.h) return null;
-  const { blur, saturate } = MATERIAL_BLUR[m];
+  const { blur, saturate } = MATERIAL_BLUR[m] ?? MATERIAL_BLUR.glass;
   const cw = CANVAS_W;
   const ch = Math.max(8, Math.round((CANVAS_W * view.h) / view.w));
   const k = cw / view.w;

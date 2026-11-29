@@ -1,15 +1,17 @@
 /** Profile → «Статистика»: the user's ranked history with visual glass cards, winrate bars,
  * rating area chart, searchable heroes table, 4-way matchups and clickable teammates. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Clock, Flame, Gamepad2, HeartHandshake, Search, Shield, Swords, Trophy, Users, type LucideIcon } from './glyphs';
+import { Activity, Clock, Flame, Gamepad2, HeartHandshake, Search, Shield, Sparkles, Swords, TrendingUp, Trophy, Users, type LucideIcon } from './glyphs';
 import { useMemo, useState } from 'react';
 
 import { api } from '../api/client';
 import { useHeroes } from '../api/hooks';
+import { RoleIcon } from './DotaIcons';
+import { useMyPos } from '../state/myPos';
 import { useNav } from '../state/nav';
 import { useUi } from '../state/ui';
 import { Ti } from './Icons';
-import { Empty, ErrorBox, fmtPct, HeroIcon, HowTo, Loading, Segmented } from './ui';
+import { Empty, ErrorBox, fmtPct, HeroIcon, HowTo, Loading, plural, Segmented } from './ui';
 
 interface Row {
   games: number;
@@ -28,12 +30,43 @@ interface HeroRow extends Row {
   trend: number | null;
   minutes: number;
 }
+interface PeriodRow {
+  games: number;
+  wins: number;
+  losses: number;
+  wr: number | null;
+  mmr_est: number;
+  kda: number | null;
+  avg_k?: number;
+  avg_d?: number;
+  avg_a?: number;
+  streak: number;
+  streak_win: boolean | null;
+  form: { hero: number; win: boolean }[];
+  top_hero: { hero: number; games: number; wins: number; wr: number | null } | null;
+}
+interface ClimbHero {
+  hero: number;
+  tier: string;
+  meta_wr: number;
+  pick_rate?: number;
+  my_games: number;
+  my_wins?: number;
+  my_wr: number | null;
+}
+interface ClimbData {
+  pos: number;
+  source: string;
+  best: ClimbHero[];
+  learn: ClimbHero[];
+}
 interface Stats {
   games: number;
   wins?: number;
   wr?: number | null;
   first?: number;
   last?: number;
+  periods?: Record<'today' | 'week' | 'month' | 'all', PeriodRow>;
   heroes?: HeroRow[];
   when?: {
     hours: (Row & { hour: number })[];
@@ -88,13 +121,9 @@ export function MyStats({ onAnalyze }: { onAnalyze?: (matchId: number) => void }
   const base = s.wr ?? 0.5;
   return (
     <div className="mys">
+      {s.periods && <PeriodsCard periods={s.periods} />}
+      <ClimbCard />
       <Overview s={s} onAnalyze={onAnalyze} />
-      {s.tilt?.advice && (
-        <div className="mys__advice">
-          <Ti icon={Flame} />
-          <span>{s.tilt.advice}</span>
-        </div>
-      )}
       <Ratings onAnalyze={onAnalyze} />
       <HeroesTable rows={s.heroes ?? []} base={base} />
       <div className="mys__grid">
@@ -111,6 +140,203 @@ export function MyStats({ onAnalyze }: { onAnalyze?: (matchId: number) => void }
         </p>
       </HowTo>
     </div>
+  );
+}
+
+function PeriodsCard({ periods }: { periods: Record<'today' | 'week' | 'month' | 'all', PeriodRow> }) {
+  const [span, setSpan] = useState<'today' | 'week' | 'month' | 'all'>(() =>
+    periods.today.games > 0 ? 'today' : periods.week.games > 0 ? 'week' : 'month',
+  );
+  const heroes = useHeroes().data;
+  const openHero = useUi((u) => u.openHero);
+  const p = periods[span];
+  const mmrCls = p.mmr_est > 0 ? 'c-good' : p.mmr_est < 0 ? 'c-bad' : '';
+  const mmrText = p.mmr_est > 0 ? `+${p.mmr_est}` : p.mmr_est < 0 ? `−${Math.abs(p.mmr_est)}` : '0';
+
+  return (
+    <section className="mys__card glass glass--inset">
+      <div className="mys__card-head">
+        <h3 className="section-title">
+          <Ti icon={Clock} />
+          Итоги за период
+        </h3>
+        <Segmented
+          small
+          value={span}
+          onChange={setSpan}
+          options={[
+            { value: 'today', label: `Сегодня · ${periods.today.games}` },
+            { value: 'week', label: `7 дней · ${periods.week.games}` },
+            { value: 'month', label: `30 дней · ${periods.month.games}` },
+            { value: 'all', label: 'Всё время' },
+          ]}
+        />
+      </div>
+      {!p.games ? (
+        <p className="muted small">За этот период рейтинговых матчей пока не было — переключи на 7 или 30 дней.</p>
+      ) : (
+        <>
+          <div className="mys__period-kpis">
+            <div className="mys__pkpi">
+              <span className="small muted">Матчи и винрейт</span>
+              <b className={`display ${wrCls(p.wr)}`}>
+                {p.wins}W – {p.losses}L · {fmtPct(p.wr)}
+              </b>
+              <span className="mys__wrbar">
+                <i style={{ width: `${Math.round((p.wr ?? 0.5) * 100)}%` }} />
+              </span>
+            </div>
+            <div className="mys__pkpi">
+              <span className="small muted">Примерно MMR</span>
+              <b className={`display ${mmrCls}`}>{mmrText}</b>
+              <small className="muted">по ±25 за игру</small>
+            </div>
+            <div className="mys__pkpi">
+              <span className="small muted">Средний KDA</span>
+              <b className="display">{p.kda?.toFixed(2) ?? '—'}</b>
+              {p.avg_k != null && (
+                <small className="muted mono">
+                  {p.avg_k} / {p.avg_d} / {p.avg_a}
+                </small>
+              )}
+            </div>
+            {p.top_hero && (
+              <button className="mys__pkpi mys__pkpi--hero" onClick={() => openHero(p.top_hero!.hero)}>
+                <span className="small muted">Главный герой</span>
+                <span className="mys__pkpi-hrow">
+                  <HeroIcon id={p.top_hero.hero} size="sm" />
+                  <span>
+                    <b>{heroes?.byId.get(p.top_hero.hero)?.name ?? `#${p.top_hero.hero}`}</b>
+                    <small className={wrCls(p.top_hero.wr)}>
+                      {p.top_hero.games} {plural(p.top_hero.games, 'игра', 'игры', 'игр')} · {fmtPct(p.top_hero.wr, 0)}
+                    </small>
+                  </span>
+                </span>
+              </button>
+            )}
+          </div>
+          {p.form.length > 0 && (
+            <div className="mys__pform">
+              <span className="small muted">
+                Последние:
+                {p.streak >= 2 && (
+                  <b className={`mys__streak ${p.streak_win ? 'c-good' : 'c-bad'}`}>
+                    {' '}
+                    · серия {p.streak} {p.streak_win ? plural(p.streak, 'победа', 'победы', 'побед') : plural(p.streak, 'поражение', 'поражения', 'поражений')}
+                  </b>
+                )}
+              </span>
+              <div className="mys__pform-icons">
+                {p.form.map((f, idx) => (
+                  <span key={idx} className={`mys__pdot ${f.win ? 'is-win' : 'is-loss'}`} onClick={() => openHero(f.hero)} title={heroes?.byId.get(f.hero)?.name}>
+                    <HeroIcon id={f.hero} size="xs" />
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ClimbCard() {
+  const [myPos] = useMyPos();
+  const [pos, setPos] = useState<number>(myPos || 1);
+  const heroes = useHeroes().data;
+  const openHero = useUi((u) => u.openHero);
+  const q = useQuery({
+    queryKey: ['me', 'climb', pos],
+    queryFn: () => api<ClimbData>(`/me/climb?pos=${pos}`),
+    staleTime: 120_000,
+    retry: false,
+  });
+  const d = q.data;
+  return (
+    <section className="mys__card glass glass--inset">
+      <div className="mys__card-head">
+        <h3 className="section-title">
+          <Ti icon={TrendingUp} />
+          Кем апать MMR
+        </h3>
+        <Segmented
+          small
+          value={pos}
+          onChange={setPos}
+          options={[1, 2, 3, 4, 5].map((n) => ({
+            value: n,
+            label: (
+              <>
+                <RoleIcon pos={n} size={13} className="seg-role" />
+                {n}
+              </>
+            ),
+          }))}
+        />
+      </div>
+      {q.isPending ? (
+        <Loading inline>Сверяю твой пул с метой…</Loading>
+      ) : !d || (!d.best.length && !d.learn.length) ? (
+        <p className="muted small">Для этой позиции пока мало совпадений твоего пула с текущей метой.</p>
+      ) : (
+        <div className="climb__cols">
+          <div className="climb__col">
+            <span className="label">
+              <Ti icon={Sparkles} />
+              Бери и побеждай (твои сильные в текущей мете)
+            </span>
+            {d.best.length ? (
+              <div className="climb__list">
+                {d.best.map((h) => (
+                  <button key={h.hero} className="climb__item" onClick={() => openHero(h.hero)}>
+                    <span className={`tier-badge tier--${h.tier}`}>{h.tier}</span>
+                    <HeroIcon id={h.hero} size="sm" />
+                    <span className="climb__who">
+                      <b>{heroes?.byId.get(h.hero)?.name ?? `#${h.hero}`}</b>
+                      <small className="muted">
+                        мета <b className="c-good">{fmtPct(h.meta_wr)}</b>
+                      </small>
+                    </span>
+                    <span className="climb__mine">
+                      <b className="c-good">{fmtPct(h.my_wr, 0)}</b>
+                      <small className="muted">{h.my_games} игр</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small">Пока нет героев с 5+ играми и винрейтом от 50% на этой позиции в мете.</p>
+            )}
+          </div>
+          {d.learn.length > 0 && (
+            <div className="climb__col">
+              <span className="label">
+                <Ti icon={Trophy} />
+                Стоит потренить (топ меты, мало игр)
+              </span>
+              <div className="climb__list">
+                {d.learn.map((h) => (
+                  <button key={h.hero} className="climb__item" onClick={() => openHero(h.hero)}>
+                    <span className={`tier-badge tier--${h.tier}`}>{h.tier}</span>
+                    <HeroIcon id={h.hero} size="sm" />
+                    <span className="climb__who">
+                      <b>{heroes?.byId.get(h.hero)?.name ?? `#${h.hero}`}</b>
+                      <small className="muted">
+                        мета <b className="c-good">{fmtPct(h.meta_wr)}</b>
+                      </small>
+                    </span>
+                    <span className="climb__mine">
+                      <small className="muted">{h.my_games ? `${h.my_games} игр` : 'новый'}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

@@ -137,3 +137,29 @@ def test_import_loose_files_and_delete(env):
     st = dota_configs.status()
     assert all(p["id"] != prof["id"] for p in st["profiles"])
     assert all(a["bound_profile"] != prof["id"] for a in st["accounts"])
+
+
+def test_launch_options_read_write_and_steam_guard(env, monkeypatch):
+    vdf = env["steam"] / "userdata" / "1001" / "config" / "localconfig.vdf"
+    vdf.parent.mkdir(parents=True, exist_ok=True)
+    vdf.write_text(
+        '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"570"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LastPlayed"\t\t"1700000000"\n\t\t\t\t\t\t"LaunchOptions"\t\t"-novid"\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n',
+        encoding="utf-8",
+    )
+    steam_on = {"on": False}
+    monkeypatch.setattr(dota_configs, "steam_running", lambda: steam_on["on"])
+
+    assert dota_configs.read_launch_options(1001) == "-novid"
+
+    # Blocks while Steam is running
+    steam_on["on"] = True
+    with pytest.raises(dota_configs.ConfigError, match="Steam"):
+        dota_configs.write_launch_options(1001, "-novid -high")
+
+    # Writes & creates backup once Steam is closed
+    steam_on["on"] = False
+    res = dota_configs.write_launch_options(1001, "-novid -high -map dota")
+    assert res["ok"] is True
+    assert dota_configs.read_launch_options(1001) == "-novid -high -map dota"
+    assert '"LastPlayed"' in vdf.read_text(encoding="utf-8")
+    assert Path(res["backup"]).is_file()

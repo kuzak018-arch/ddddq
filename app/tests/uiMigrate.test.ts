@@ -23,12 +23,12 @@ test('the four offered wallpapers, hero art and own files are kept', () => {
   assert.deepEqual((migrateUi({ background: file }, 3) as { background: unknown }).background, file);
 });
 
-test('the profile banner preset follows, and nothing is changed once at version 5', () => {
+test('the profile banner preset follows, and nothing is changed once at version 6', () => {
   const out = migrateUi({ banner: { kind: 'preset', key: 'dire', x: 1 } }, 3) as { banner: { key: string; x: number } };
   assert.equal(out.banner.key, 'night');
   assert.equal(out.banner.x, 1);
   const same = { background: { kind: 'preset', id: 'dire' } };
-  assert.deepEqual(migrateUi(same, 5), same);
+  assert.deepEqual(migrateUi(same, 6), same);
 });
 
 test('older settings still get the refraction switched off', () => {
@@ -36,10 +36,12 @@ test('older settings still get the refraction switched off', () => {
   assert.equal((migrateUi({ refraction: true }, 3) as { refraction: boolean }).refraction, true);
 });
 
-test('version 5: the old default look (glass on «Ночь») becomes «Чёткий» on «Сланец», other choices stay', () => {
-  const old = migrateUi({ material: 'glass', background: { kind: 'preset', id: 'night' } }, 4) as { material: string; background: { id: string } };
-  assert.equal(old.material, 'dota');
-  assert.equal(old.background.id, 'slate');
+test('version 6: removed «Чёткий» (dota) material migrates to liquid glass, other choices stay', () => {
+  const fromDota = migrateUi({ material: 'dota', background: { kind: 'preset', id: 'slate' } }, 5) as { material: string; background: { id: string } };
+  assert.equal(fromDota.material, 'glass');
+  assert.equal(fromDota.background.id, 'slate');
+  const fromV4 = migrateUi({ material: 'glass', background: { kind: 'preset', id: 'night' } }, 4) as { material: string; background: { id: string } };
+  assert.equal(fromV4.material, 'glass');
   const chosen = migrateUi({ material: 'matte', background: { kind: 'preset', id: 'graphite' } }, 4) as { material: string; background: { id: string } };
   assert.equal(chosen.material, 'matte');
   assert.equal(chosen.background.id, 'graphite');

@@ -4,17 +4,25 @@ import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { listen } from '@tauri-apps/api/event';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 
-export type WidgetKind = 'timers' | 'now' | 'gold' | 'creeps' | 'networth';
-export const WIDGET_KINDS: WidgetKind[] = ['timers', 'now', 'gold', 'creeps', 'networth'];
+export type WidgetKind = 'timers' | 'now' | 'gold' | 'creeps' | 'networth' | 'alerts';
+export const WIDGET_KINDS: WidgetKind[] = ['timers', 'now', 'gold', 'creeps', 'networth', 'alerts'];
 export const WIDGET_NAMES: Record<WidgetKind, string> = {
   timers: 'Таймеры (над миникартой): руны, лотосы, ночь, тир нейтралок, Рошан и Терзатель',
   now: 'Сейчас (над таймерами): какой скилл качать, ночь для героев, шанс драфта',
   gold: 'Золото (справа снизу): следующий предмет, тайминг, выкуп',
   creeps: 'Крипы: добивания к этой минуте против обычного на твоём герое',
   networth: 'Нетворс: насколько ты впереди или позади топов на твоём герое к этой минуте',
+  alerts: 'Напоминания (над панелью скиллов): всплывают за 15–20 с до рун, лотосов, терзателя и стаков',
 };
 /** Short names for the overlay's «Виджеты» menu. */
-export const WIDGET_SHORT: Record<WidgetKind, string> = { timers: 'Таймеры', now: 'Сейчас', gold: 'Золото', creeps: 'Крипы', networth: 'Нетворс' };
+export const WIDGET_SHORT: Record<WidgetKind, string> = {
+  timers: 'Таймеры',
+  now: 'Сейчас',
+  gold: 'Золото',
+  creeps: 'Крипы',
+  networth: 'Нетворс',
+  alerts: 'Над скиллами',
+};
 /** On unless turned off: the widgets added later are on for those who never touched them. */
 export const widgetOn = (on: Partial<Record<WidgetKind, boolean>> | undefined, k: WidgetKind) => on?.[k] ?? true;
 // window sizes in overlay.rs build_widget (the content sits at the bottom of the window)
@@ -24,6 +32,7 @@ const SIZE: Record<WidgetKind, { w: number; h: number }> = {
   gold: { w: 290, h: 150 },
   creeps: { w: 230, h: 80 },
   networth: { w: 230, h: 80 },
+  alerts: { w: 360, h: 74 },
 };
 // Dota's HUD at its default scale: the minimap is about 27% of the screen height square in the
 // bottom-left corner; the gold and the shop button are in the bottom-right, the same height
@@ -31,12 +40,15 @@ const HUD_BOTTOM = 0.27;
 const GAP = 6;
 
 export const widgetKind = (): WidgetKind | null => {
-  const m = location.hash.match(/widget-(timers|now|gold|creeps|networth)/);
+  const m = location.hash.match(/widget-(timers|now|gold|creeps|networth|alerts)/);
   return m ? (m[1] as WidgetKind) : null;
 };
 
 export const showWidget = (kind: WidgetKind, show: boolean) =>
   isTauri() ? invoke('widget_show', { label: `w-${kind}`, show }).catch(() => {}) : Promise.resolve();
+
+export const snapWidget = (kind: WidgetKind) =>
+  isTauri() ? invoke<boolean>('widget_snap', { label: `w-${kind}` }).catch(() => false) : Promise.resolve(false);
 
 export async function widgetsInteractiveNow(): Promise<boolean> {
   return isTauri() ? invoke<boolean>('widgets_interactive_now') : true;
@@ -52,6 +64,9 @@ export function onWidgetsInteractive(cb: (on: boolean) => void): () => void {
 export function defaultPlace(kind: WidgetKind, screen: { x: number; y: number; w: number; h: number }) {
   const hud = Math.round(screen.h * HUD_BOTTOM);
   const timersY = screen.y + screen.h - hud - SIZE.timers.h - GAP;
+  if (kind === 'alerts') {
+    return { x: screen.x + Math.round((screen.w - SIZE.alerts.w) / 2), y: screen.y + Math.round(screen.h * 0.72) - SIZE.alerts.h };
+  }
   if (kind === 'timers') return { x: screen.x + 8, y: timersY };
   if (kind === 'now') return { x: screen.x + 8, y: timersY - SIZE.now.h - GAP };
   // over the gold panel, above the «Золото» widget: net worth, then creeps above it

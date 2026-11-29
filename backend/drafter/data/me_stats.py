@@ -170,9 +170,55 @@ def stats(data: dict, now: float | None = None) -> dict:
 
     kills = max(matches, key=lambda m: m.get("kills") or 0)
     longest = max(matches, key=lambda m: m.get("duration") or 0)
+
+    # ---- periods (today, 7 days, 30 days, all time) ----
+    lt = time.localtime(now)
+    day_start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, lt.tm_wday, lt.tm_yday, lt.tm_isdst))
+    def _period(since_ts: float) -> dict:
+        sub = [(m, w) for m, w in zip(matches, results) if m["start_time"] >= since_ts]
+        g = len(sub)
+        if not g:
+            return {"games": 0, "wins": 0, "losses": 0, "wr": None, "mmr_est": 0, "kda": None,
+                    "streak": 0, "streak_win": None, "form": [], "top_hero": None}
+        ws = sum(1 for _, w in sub if w)
+        ls = g - ws
+        ks = sum(m.get("kills") or 0 for m, _ in sub)
+        ds = sum(m.get("deaths") or 0 for m, _ in sub)
+        ass = sum(m.get("assists") or 0 for m, _ in sub)
+        # current streak at the end of the period
+        last_w = sub[-1][1]
+        st = 0
+        for _, w in reversed(sub):
+            if w == last_w:
+                st += 1
+            else:
+                break
+        by_h: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+        for m, w in sub:
+            by_h[m["hero_id"]][0] += 1
+            by_h[m["hero_id"]][1] += int(w)
+        th_id, (th_g, th_w) = max(by_h.items(), key=lambda kv: (kv[1][0], kv[1][1]))
+        return {
+            "games": g, "wins": ws, "losses": ls, "wr": _wr(ws, g),
+            "mmr_est": (ws - ls) * 25,
+            "kda": round((ks + ass) / max(ds, 1), 2),
+            "avg_k": round(ks / g, 1), "avg_d": round(ds / g, 1), "avg_a": round(ass / g, 1),
+            "streak": st, "streak_win": bool(last_w),
+            "form": [{"hero": m["hero_id"], "win": bool(w)} for m, w in sub[-12:]],
+            "top_hero": {"hero": th_id, "games": th_g, "wins": th_w, "wr": _wr(th_w, th_g)},
+        }
+
+    periods = {
+        "today": _period(day_start),
+        "week": _period(now - 7 * 86400),
+        "month": _period(now - 30 * 86400),
+        "all": _period(0),
+    }
+
     return {
         "games": len(matches), "wins": sum(results), "wr": overall,
         "first": matches[0]["start_time"], "last": matches[-1]["start_time"],
+        "periods": periods,
         "heroes": heroes,
         "when": {"hours": hours, "blocks": blocks, "days": days, "lengths": lengths,
                  "best_block": max((b for b in blocks if b["games"] >= MIN_HOUR_GAMES), key=lambda b: b["wr"], default=None),

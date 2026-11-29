@@ -12,7 +12,7 @@ import { api, apiUpload, subscribe } from '../../api/client';
 import { Ti } from '../Icons';
 import {
   Check, Clock, Download, FolderOpen, KeyRound, Layers, RefreshCw, RotateCcw,
-  Settings, Sparkles, Trash2, TriangleAlert, Upload, User, Users,
+  Settings, Sparkles, Trash2, TriangleAlert, Upload, User, Users, Zap,
 } from '../glyphs';
 import { Sheet } from '../Sheet';
 import { Empty, ErrorBox, Loading, plural, Toggle } from '../ui';
@@ -41,6 +41,7 @@ interface SteamAccountCfg {
   files: ConfigFileItem[];
   updated: number | null;
   bound_profile: string | null;
+  launch_options?: string;
   last_applied: {
     profile_id: string;
     profile_name?: string;
@@ -89,6 +90,7 @@ interface ConfigsStatus {
   dota_found: boolean;
   steam_found: boolean;
   dota_running: boolean;
+  steam_running?: boolean;
   active_account: number | null;
   autoexec: { path: string; size: number; mtime: number } | null;
   categories: ConfigCategory[];
@@ -145,6 +147,7 @@ export function ConfigsManager() {
   const [editing, setEditing] = useState<ConfigProfile | null>(null);
   const [applyModal, setApplyModal] = useState<{ profile: ConfigProfile; targetAccountId?: number } | null>(null);
   const [showBackups, setShowBackups] = useState(false);
+  const [showLaunch, setShowLaunch] = useState(false);
 
   const flash = (kind: 'ok' | 'err', text: string) => {
     setNotice({ kind, text });
@@ -265,6 +268,18 @@ export function ConfigsManager() {
               }
             />
           </div>
+          <div className="cfg__auto-row">
+            <Toggle
+              on={showLaunch}
+              onChange={setShowLaunch}
+              label={
+                <span className="cfg__auto-label">
+                  <b>Параметры запуска Steam</b>
+                  <small className="muted">Флаги запуска Доты (-novid, -high, +fps_max, -language russian…)</small>
+                </span>
+              }
+            />
+          </div>
           <div className="cfg__auto-controls">
             <label className="cfg__select-wrap">
               <span className="small muted">По умолчанию (если не привязан свой):</span>
@@ -323,6 +338,32 @@ export function ConfigsManager() {
             <button className="cfg__banner-x" onClick={() => setNotice(null)} aria-label="Скрыть">
               ×
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Optional Steam Launch Options Manager (toggled in manager settings above) */}
+      <AnimatePresence initial={false}>
+        {showLaunch && dotaAccounts.length > 0 && (
+          <motion.div
+            key="launch-opts"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            style={{ overflow: 'hidden' }}
+          >
+            <LaunchOptionsPanel
+              accounts={dotaAccounts}
+              defaultAccountId={activeAcc?.account_id ?? dotaAccounts[0]!.account_id}
+              steamRunning={!!data.steam_running}
+              dotaRunning={data.dota_running}
+              onSaved={(msg) => {
+                invalidate();
+                flash('ok', msg);
+              }}
+              onError={(msg) => flash('err', msg)}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -1027,5 +1068,163 @@ function EditProfileSheet({
         </div>
       </div>
     </Sheet>
+  );
+}
+
+const LAUNCH_FLAGS: { flag: string; label: string; hint: string; exclusive?: string[] }[] = [
+  { flag: '-novid', label: '-novid', hint: 'Убирает заставку при запуске Доты' },
+  { flag: '-high', label: '-high', hint: 'Высокий приоритет процесса в Windows' },
+  { flag: '-map dota', label: '-map dota', hint: 'Загружает карту заранее при старте игры' },
+  { flag: '-console', label: '-console', hint: 'Включает консоль разработчика' },
+  { flag: '-language russian', label: '-language russian', hint: 'Русский язык интерфейса в Доте' },
+  { flag: '-dx11', label: '-dx11', hint: 'Рендер DirectX 11', exclusive: ['-vulkan'] },
+  { flag: '-vulkan', label: '-vulkan', hint: 'Рендер Vulkan (иногда плавнее на AMD/Linux)', exclusive: ['-dx11'] },
+  { flag: '+fps_max 240', label: '+fps_max 240', hint: 'Ограничение FPS до 240 (меньше нагрев в меню)' },
+];
+
+function escapeRe(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasFlag(opts: string, flag: string): boolean {
+  const re = new RegExp(`(^|\\s)${escapeRe(flag)}(\\s|$)`, 'i');
+  return re.test(opts);
+}
+
+function removeFlag(opts: string, flag: string): string {
+  const re = new RegExp(`(^|\\s)${escapeRe(flag)}(?=\\s|$)`, 'ig');
+  return opts.replace(re, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function toggleLaunchFlag(opts: string, flag: string, exclusive?: string[]): string {
+  if (hasFlag(opts, flag)) return removeFlag(opts, flag);
+  let next = opts;
+  for (const ex of exclusive ?? []) next = removeFlag(next, ex);
+  return `${next} ${flag}`.replace(/\s+/g, ' ').trim();
+}
+
+function LaunchOptionsPanel({
+  accounts,
+  defaultAccountId,
+  steamRunning,
+  dotaRunning,
+  onSaved,
+  onError,
+}: {
+  accounts: SteamAccountCfg[];
+  defaultAccountId: number;
+  steamRunning: boolean;
+  dotaRunning: boolean;
+  onSaved: (msg: string) => void;
+  onError: (msg: string) => void;
+}) {
+  const [accId, setAccId] = useState<number>(defaultAccountId);
+  const acc = accounts.find((a) => a.account_id === accId) ?? accounts[0]!;
+  const [value, setValue] = useState<string>(acc?.launch_options ?? '');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const found = accounts.find((a) => a.account_id === accId) ?? accounts[0];
+    if (found) setValue(found.launch_options ?? '');
+  }, [accId, accounts]);
+
+  const saveMut = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; launch_options: string; backup?: string }>('/dota-configs/launch-options', {
+        method: 'PUT',
+        body: { account_id: acc.account_id, options: value.trim() },
+      }),
+    onSuccess: () => onSaved(`Параметры запуска для ${acc.name} записаны в Steam (бэкап localconfig.vdf сохранён).`),
+    onError: (e) => onError(e instanceof Error ? e.message : String(e)),
+  });
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value.trim());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      onError('Не получилось скопировать в буфер обмена.');
+    }
+  };
+
+  const blocked = steamRunning || dotaRunning;
+  const dirty = value.trim() !== (acc?.launch_options ?? '').trim();
+
+  return (
+    <section className="cfg-launch glass glass--inset">
+      <div className="cfg-launch__head">
+        <div>
+          <h3 className="section-title">
+            <Ti icon={Zap} />
+            Параметры запуска Dota 2 в Steam
+          </h3>
+          <p className="small muted">
+            Быстро собери нужные флаги запуска для аккаунта — можно скопировать в свойства Доты в Steam или записать прямо в <code>localconfig.vdf</code> (когда Steam закрыт).
+          </p>
+        </div>
+        <label className="cfg__select-wrap">
+          <span className="small muted">Аккаунт:</span>
+          <select className="input cfg__select" value={acc.account_id} onChange={(e) => setAccId(Number(e.target.value))}>
+            {accounts.map((a) => (
+              <option key={a.account_id} value={a.account_id}>
+                {a.name}{a.active ? ' (активен)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="cfg-flags">
+        {LAUNCH_FLAGS.map((f) => {
+          const on = hasFlag(value, f.flag);
+          return (
+            <button
+              key={f.flag}
+              type="button"
+              className={`cfg-flag ${on ? 'is-on' : ''}`}
+              title={f.hint}
+              onClick={() => setValue((cur) => toggleLaunchFlag(cur, f.flag, f.exclusive))}
+            >
+              <span className="mono">{f.label}</span>
+              <small>{f.hint}</small>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="cfg-launch__bar">
+        <input
+          className="input mono cfg-launch__input"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="-novid -high -map dota -console"
+          spellCheck={false}
+        />
+        <button type="button" className="btn btn--sm" onClick={() => void copy()} disabled={!value.trim()}>
+          <Ti icon={copied ? Check : Sparkles} />
+          {copied ? 'Скопировано' : 'Скопировать'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--sm btn--accent"
+          onClick={() => saveMut.mutate()}
+          disabled={blocked || !dirty || saveMut.isPending}
+          title={blocked ? 'Закрой Steam и Dota 2 перед записью (Steam перезаписывает localconfig.vdf при выходе)' : 'Записать в Steam localconfig.vdf'}
+        >
+          <Ti icon={Upload} />
+          {saveMut.isPending ? 'Записываю…' : 'Записать в Steam'}
+        </button>
+      </div>
+
+      {blocked && (
+        <p className="cfg-launch__warn small">
+          <Ti icon={TriangleAlert} />
+          <span>
+            {dotaRunning ? 'Dota 2 и Steam запущены' : 'Steam сейчас запущен'} — для прямой записи в <code>localconfig.vdf</code> нужно закрыть Steam (иначе он перезапишет файл при выходе), либо нажми «Скопировать» и вставь в Steam → ПКМ по Dota 2 → Свойства → Параметры запуска.
+          </span>
+        </p>
+      )}
+    </section>
   );
 }

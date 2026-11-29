@@ -897,6 +897,50 @@ html.is-widget #root {
 .wg--gold {
   align-items: flex-end;
 }
+.wg--alerts {
+  align-items: center;
+}
+.wg-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.wg-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ac, #7aa8ff) 18%, rgba(14, 18, 28, 0.55));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 0 0 1px color-mix(in srgb, var(--ac, #7aa8ff) 55%, transparent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.wg-alert i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ac, #7aa8ff);
+  box-shadow: 0 0 8px var(--ac, #7aa8ff);
+}
+.wg-alert b {
+  font-weight: 650;
+}
+.wg-alert span {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ac, #fff);
+  font-variant-numeric: tabular-nums;
+}
+.wg-alert.is-urgent {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1.5px var(--ac, #ffd166),
+    0 0 14px color-mix(in srgb, var(--ac, #ffd166) 45%, transparent);
+}
 .wg__box {
   flex-shrink: 0; /* its own height: the window is fitted to it (Widgets.tsx useFitToContent) */
   box-sizing: border-box;

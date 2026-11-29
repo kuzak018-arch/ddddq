@@ -122,6 +122,7 @@ pub fn run() {
             overlay::overlay_set_hotkeys,
             overlay::widget_show,
             overlay::widgets_interactive_now,
+            overlay::widget_snap,
             tray::set_close_to_tray,
             appicon::app_icon_state,
             appicon::set_app_icon,

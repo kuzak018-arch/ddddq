@@ -13,7 +13,7 @@ pub const LABEL: &str = "overlay";
 /// Small widget windows over the game (tauri.conf): timers and «now» above the minimap, gold above
 /// the gold panel. Clicks go through them into the game unless the overlay is open and managed
 /// (visible and not click-through): then they can be dragged and their buttons pressed.
-pub const WIDGETS: [&str; 5] = ["w-timers", "w-now", "w-gold", "w-creeps", "w-networth"];
+pub const WIDGETS: [&str; 6] = ["w-timers", "w-now", "w-gold", "w-creeps", "w-networth", "w-alerts"];
 
 #[derive(Default)]
 pub struct OverlayState {
@@ -113,6 +113,7 @@ fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         "w-now" => (270.0, 86.0, 10.0, 470.0),
         "w-creeps" => (230.0, 80.0, 1600.0, 520.0),
         "w-networth" => (230.0, 80.0, 1600.0, 430.0),
+        "w-alerts" => (360.0, 74.0, 780.0, 740.0),
         _ => (290.0, 150.0, 1600.0, 620.0),
     };
     let url = tauri::WebviewUrl::App(format!("index.html#widget-{}", &label[2..]).into());
@@ -163,6 +164,96 @@ pub async fn widget_show(app: AppHandle, label: String, show: bool) -> Result<()
 #[tauri::command]
 pub fn widgets_interactive_now(app: AppHandle) -> bool {
     widgets_interactive(&app)
+}
+
+/// Magnetic snap for a widget after dragging: aligns its edges cleanly to the monitor borders,
+/// horizontal screen center, and any other visible widget (edge-aligned or flush with a 6px gap).
+#[tauri::command]
+pub fn widget_snap(app: AppHandle, label: String) -> Result<bool, String> {
+    if !WIDGETS.contains(&label.as_str()) {
+        return Ok(false);
+    }
+    let Some(w) = app.get_webview_window(&label) else {
+        return Ok(false);
+    };
+    let (Ok(pos), Ok(size), Ok(scale)) = (w.outer_position(), w.outer_size(), w.scale_factor()) else {
+        return Ok(false);
+    };
+    let x = pos.x as f64 / scale;
+    let y = pos.y as f64 / scale;
+    let ww = size.width as f64 / scale;
+    let wh = size.height as f64 / scale;
+
+    const THRESH: f64 = 16.0;
+    const MARGIN: f64 = 8.0;
+    const GAP: f64 = 6.0;
+
+    let mut snap_x = x;
+    let mut best_dx = THRESH + 1.0;
+    let mut snap_y = y;
+    let mut best_dy = THRESH + 1.0;
+
+    let mut try_x = |cand: f64| {
+        let d = (cand - x).abs();
+        if d <= THRESH && d < best_dx {
+            best_dx = d;
+            snap_x = cand;
+        }
+    };
+    let mut try_y = |cand: f64| {
+        let d = (cand - y).abs();
+        if d <= THRESH && d < best_dy {
+            best_dy = d;
+            snap_y = cand;
+        }
+    };
+
+    if let Ok(Some(m)) = w.current_monitor() {
+        let mf = m.scale_factor();
+        let mx = m.position().x as f64 / mf;
+        let my = m.position().y as f64 / mf;
+        let mw = m.size().width as f64 / mf;
+        let mh = m.size().height as f64 / mf;
+        try_x(mx + MARGIN);
+        try_x(mx + mw - ww - MARGIN);
+        try_x(mx + (mw - ww) / 2.0);
+        try_y(my + MARGIN);
+        try_y(my + mh - wh - MARGIN);
+    }
+
+    for other_lbl in WIDGETS {
+        if other_lbl == label {
+            continue;
+        }
+        let Some(o) = app.get_webview_window(other_lbl) else {
+            continue;
+        };
+        if !o.is_visible().unwrap_or(false) {
+            continue;
+        }
+        let (Ok(op), Ok(os), Ok(of)) = (o.outer_position(), o.outer_size(), o.scale_factor()) else {
+            continue;
+        };
+        let ox = op.x as f64 / of;
+        let oy = op.y as f64 / of;
+        let ow = os.width as f64 / of;
+        let oh = os.height as f64 / of;
+        // Align same edges or snap flush with GAP
+        try_x(ox);
+        try_x(ox + ow - ww);
+        try_x(ox + ow + GAP);
+        try_x(ox - ww - GAP);
+        try_y(oy);
+        try_y(oy + oh - wh);
+        try_y(oy + oh + GAP);
+        try_y(oy - wh - GAP);
+    }
+
+    if (snap_x - x).abs() >= 1.0 || (snap_y - y).abs() >= 1.0 {
+        let _ = w.set_position(tauri::LogicalPosition::new(snap_x.round(), snap_y.round()));
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 #[tauri::command]

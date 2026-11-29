@@ -9267,3 +9267,344 @@ tr.is-clickable {
 :root[data-theme='light'] .layout-wire__body b {
   background: rgba(0, 0, 0, 0.06);
 }
+
+/* ==========================================================================
+   1-click style presets (Settings -> Внешний вид)
+   ========================================================================== */
+.style-presets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 1050px) {
+  .style-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .style-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.style-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 7px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-spring), background-color 0.18s ease, box-shadow 0.2s ease;
+}
+.style-preset:hover {
+  background: var(--control-bg-hover);
+  transform: translateY(-2px);
+}
+.style-preset:active {
+  transform: scale(0.97);
+}
+.style-preset.is-on {
+  background: color-mix(in srgb, var(--accent) 16%, var(--control-bg));
+  box-shadow: inset 0 0 0 2px var(--accent), 0 8px 20px -10px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.style-preset__swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.style-preset.is-light .style-preset__swatch {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.style-preset__card {
+  width: 64%;
+  height: 54%;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+.style-preset.is-light .style-preset__card {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+.style-preset__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.style-preset__meta b {
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.style-preset__meta small {
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Profile -> Stats: Period Summary & Climb Picker («Кем апать MMR»)
+   ========================================================================== */
+.mys__period-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+.mys__pkpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  border: 0;
+}
+.mys__pkpi > b.display {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.mys__pkpi--hero {
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-spring), background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.mys__pkpi--hero:hover {
+  background: var(--control-bg-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--hairline));
+  transform: translateY(-2px);
+}
+.mys__pkpi-hrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 2px;
+}
+.mys__pkpi-hrow > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.mys__pkpi-hrow b {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mys__pkpi-hrow small {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mys__pform {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+.mys__streak {
+  font-weight: 650;
+}
+.mys__pform-icons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mys__pdot {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-spring);
+}
+.mys__pdot:hover {
+  transform: translateY(-2px) scale(1.06);
+}
+.mys__pdot.is-win {
+  background: color-mix(in srgb, var(--good) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--good) 65%, transparent);
+}
+.mys__pdot.is-loss {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 58%, transparent);
+}
+
+.climb__cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+.climb__col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.climb__col > .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.climb__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.climb__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-spring), background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.climb__item:hover {
+  background: var(--control-bg-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--hairline));
+  transform: translateX(2px);
+}
+.climb__who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.climb__who > b {
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.climb__who > small {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.climb__mine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.climb__mine > b {
+  font-size: 13.5px;
+}
+.climb__mine > small {
+  font-size: 11px;
+}
+
+/* ==========================================================================
+   Configs Manager -> Steam Launch Options panel
+   ========================================================================== */
+.cfg-launch {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: var(--radius-lg);
+}
+.cfg-launch__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cfg-launch__head p {
+  margin: 4px 0 0;
+  max-width: 68ch;
+}
+.cfg-flags {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 7px;
+}
+.cfg-flag {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s var(--ease-spring), background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cfg-flag:hover {
+  background: var(--control-bg-hover);
+  transform: translateY(-1px);
+}
+.cfg-flag.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, var(--control-bg));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent);
+}
+.cfg-flag > span {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.cfg-flag > small {
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.25;
+}
+.cfg-launch__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cfg-launch__input {
+  flex: 1;
+  min-width: 240px;
+  font-size: 12.5px;
+}
+.cfg-launch__warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 32%, transparent);
+  color: var(--text-2);
+}
+.cfg-launch__warn .ti {
+  color: var(--warn);
+  flex: none;
+  margin-top: 1px;
+}

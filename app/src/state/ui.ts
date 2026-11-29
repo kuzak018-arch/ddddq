@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-import { DEMO } from '../demo/api';
 import { migrateUi } from './uiMigrate';
 import type { Material } from '../lib/glassBackdrop';
 import type { PageAnim } from '../lib/pageAnim';
@@ -103,14 +102,13 @@ export const useUi = create<UiState>()(
       heroPageId: null,
       buildHero: null,
       theme: 'dark',
-      // the demo opens on liquid glass over a coloured wallpaper (a page host may block hero art from Steam's CDN)
-      background: DEMO ? { kind: 'preset', id: 'night' } : { kind: 'preset', id: 'slate' },
+      background: { kind: 'preset', id: 'night' },
       bgBlur: 0,
       bgDim: 0.15,
       bgPos: { x: 50, y: 30 },
       autoUpdate: true,
       refraction: false,
-      material: DEMO ? 'glass' : 'dota',
+      material: 'glass',
       layout: 'top',
       performance: false,
       pageAnim: 'rise',
@@ -137,7 +135,8 @@ export const useUi = create<UiState>()(
       name: 'drafter-ui',
       // 3: the live refraction is off by default (it re-blurs the wallpaper every frame and
       // flickered in WebView2); the blurred wallpaper is made once instead (lib/glassBackdrop.ts)
-      version: 5,
+      // 6: «Чёткий» (dota) material removed -> defaults to liquid glass
+      version: 6,
       // v1 had no overlay settings: keep everything else, take the defaults for the new block
       migrate: (old, version) => migrateUi(old, version) as UiState,
       merge: (persisted, current) => keepUnchanged({

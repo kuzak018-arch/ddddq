@@ -35,5 +35,9 @@ export function migrateUi(old: unknown, version: number): unknown {
     const bg = s.background;
     if (bg && bg.kind === 'preset' && bg.id === DEFAULT_PRESET_ID) s.background = { kind: 'preset', id: NEW_DEFAULT_PRESET_ID };
   }
+  // 6: «Чёткий» (dota) material is removed — fall back to liquid glass
+  if (version < 6 && s.material === 'dota') {
+    s.material = 'glass';
+  }
   return s;
 }
