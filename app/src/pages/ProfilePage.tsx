@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   CalendarDays,
@@ -164,34 +165,44 @@ export function ProfilePage() {
             />
           )}
         </div>
-        {tab === 'matches' && (
-          <MatchHistory
-            onAnalyze={(id) => {
-              setRuinId(id);
-              setTab('ruin');
-            }}
-          />
-        )}
-        {tab === 'ruin' && <MatchRuin initial={ruinId} />}
-        {tab === 'history' && (
-          <MyHistory
-            onAnalyze={(id) => {
-              setRuinId(id);
-              setTab('ruin');
-            }}
-          />
-        )}
-        {tab === 'stats' && (
-          <MyStats
-            onAnalyze={(id) => {
-              setRuinId(id);
-              setTab('ruin');
-            }}
-          />
-        )}
-        {tab === 'search' && <PlayerSearch />}
-        {tab === 'pool' && !p && !prof.error && <Empty>Загрузка…</Empty>}
-        {tab === 'pool' && p && <PoolTable p={p} />}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={tab}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {tab === 'matches' && (
+              <MatchHistory
+                onAnalyze={(id) => {
+                  setRuinId(id);
+                  setTab('ruin');
+                }}
+              />
+            )}
+            {tab === 'ruin' && <MatchRuin initial={ruinId} />}
+            {tab === 'history' && (
+              <MyHistory
+                onAnalyze={(id) => {
+                  setRuinId(id);
+                  setTab('ruin');
+                }}
+              />
+            )}
+            {tab === 'stats' && (
+              <MyStats
+                onAnalyze={(id) => {
+                  setRuinId(id);
+                  setTab('ruin');
+                }}
+              />
+            )}
+            {tab === 'search' && <PlayerSearch />}
+            {tab === 'pool' && !p && !prof.error && <Empty>Загрузка пула…</Empty>}
+            {tab === 'pool' && p && <PoolTable p={p} />}
+          </motion.div>
+        </AnimatePresence>
       </Panel>
       <ProfileLook open={look} onClose={() => setLook(false)} profile={p} />
     </div>

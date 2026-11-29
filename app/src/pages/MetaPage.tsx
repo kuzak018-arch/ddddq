@@ -80,15 +80,15 @@ export function MetaPage() {
           value={pos}
           onChange={setPos}
           options={[{ value: null, label: 'Все' }, ...[1, 2, 3, 4, 5].map((p) => ({
-              value: p,
-              title: `Позиция ${p} · ${ROLE_NAMES[p]}`,
-              label: (
-                <>
-                  <RoleIcon pos={p} size={14} className="seg-role" />
-                  {p}
-                </>
-              ),
-            }))]}
+            value: p,
+            title: `Позиция ${p} · ${ROLE_NAMES[p]}`,
+            label: (
+              <>
+                <RoleIcon pos={p} size={14} className="seg-role" />
+                {p}
+              </>
+            ),
+          }))]}
         />
         {showRanks && (
           <Segmented

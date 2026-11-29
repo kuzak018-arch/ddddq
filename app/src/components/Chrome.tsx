@@ -84,7 +84,7 @@ export function TitleBar() {
         {!DEMO && <button
           className={`round-btn glass ${page === 'grids' ? 'is-active' : ''}`}
           onClick={() => go('grids')}
-          title="Оформление: сетки героев, фон и шрифт игры, свои VPK (Ctrl+5)"
+          title="Оформление: сетки героев, конфиги аккаунтов, фон и шрифт игры, VPK (Ctrl+5)"
           aria-label="Оформление"
         >
           <Ti icon={Palette} />

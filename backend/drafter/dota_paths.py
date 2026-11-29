@@ -19,6 +19,19 @@ def steam_path() -> Path | None:
         return None
 
 
+def active_steam_user() -> int | None:
+    """Account ID (32-bit Friend ID) currently signed into Steam, read from Steam's ActiveProcess
+    registry key (0 when nobody is logged in)."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam\ActiveProcess") as k:
+            val = int(winreg.QueryValueEx(k, "ActiveUser")[0])
+            if val > 0:
+                return val
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
 def library_paths(steam: Path) -> list[Path]:
     vdf = steam / "steamapps" / "libraryfolders.vdf"
     if not vdf.exists():

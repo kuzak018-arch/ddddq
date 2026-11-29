@@ -15,7 +15,7 @@ import { HeroModeSwitch } from '../components/HeroModeSwitch';
 import { Ti } from '../components/Icons';
 import { HeroSearch } from '../components/HeroSearch';
 import { SteamGuides } from '../components/SteamGuides';
-import { Empty, ErrorBox, fmtPct, fmtSigned, HeroIcon, Loading, Segmented } from '../components/ui';
+import { ErrorBox, fmtPct, fmtSigned, HeroIcon, Loading, Segmented } from '../components/ui';
 import { useMyPos } from '../state/myPos';
 import { useUi } from '../state/ui';
 
@@ -80,7 +80,7 @@ export function HeroPage() {
                 }))}
               />
             </div>
-            {build.isPending && <Empty>Загрузка…</Empty>}
+            {build.isPending && <Loading>Собираю билд…</Loading>}
             {build.error && <ErrorBox error={build.error} />}
             {build.data && <BuildView r={build.data.build} vs={[]} />}
             <section className="build__group">

@@ -28,6 +28,7 @@ interface Place {
   icon: LucideIcon;
   page: Page;
   tab?: ProfileTab;
+  lookTab?: 'grids' | 'configs' | 'background' | 'font' | 'packs' | 'd2pfx' | 'workshop';
   words?: string;
 }
 
@@ -44,6 +45,7 @@ const PLACES: Place[] = [
   { label: 'Пул героев', where: 'Профиль', icon: LayoutGrid, page: 'profile', tab: 'pool', words: 'мои герои' },
   { label: 'Найти игрока', where: 'Профиль', icon: UserSearch, page: 'profile', tab: 'search', words: 'friend id steam dotabuff' },
   { label: 'Оформление', where: 'кнопка справа', icon: Palette, page: 'grids', words: 'сетки героев фон шрифт vpk' },
+  { label: 'Конфиги аккаунтов', where: 'Оформление', icon: Settings, page: 'grids', lookTab: 'configs', words: 'конфиг cfg autoexec бинды аккаунт перенос' },
   { label: 'Настройки', where: 'кнопка справа', icon: Settings, page: 'settings', words: 'аккаунт оверлей виджеты обновления' },
   { label: 'Распознавание экрана', where: 'Настройки', icon: ScanEye, page: 'vision', words: 'захват драфт по экрану' },
 ];
@@ -101,6 +103,7 @@ function SearchBox({ onClose }: { onClose: () => void }) {
     const openPlace = (p: Place) =>
       done(() => {
         if (p.tab) useNav.getState().set({ profileTab: p.tab });
+        if (p.lookTab) ui.set({ lookTab: p.lookTab });
         ui.go(p.page);
       });
     const lookUp = (v: string) =>

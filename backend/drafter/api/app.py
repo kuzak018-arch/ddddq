@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from .. import after_match as after_match_mod
-from .. import config, dota_paths, gsi, hero_grid, ingame, keybinds, pace, ruin, search, updates
+from .. import config, dota_configs, dota_paths, gsi, hero_grid, ingame, keybinds, pace, ruin, search, updates
 from .. import settings as user_settings
 from ..builds import counter, standard
 from ..builds import service as build_service
@@ -95,6 +95,7 @@ vision_runner.on_frame = vision_collector.offer
 
 
 after_match = after_match_mod.AfterMatch(publish=bus.publish)
+config_switcher = dota_configs.ConfigAutoSwitcher(publish=bus.publish)
 
 
 def _on_gsi(payload: dict) -> None:
@@ -127,6 +128,7 @@ async def lifespan(app: FastAPI):
         vision_runner.set_enabled(True)
     if os.environ.get("DRAFTER_NO_GSI") != "1":   # without GSI there is never a draft phase to collect
         vision_collector.start()
+        config_switcher.start()
     build_service.publish = lambda **data: bus.publish("builds", **data)
     if os.environ.get("DRAFTER_NO_PREFETCH") != "1":
         def _hero_art():
@@ -162,6 +164,7 @@ async def lifespan(app: FastAPI):
     lane_bulk.shutdown()
     vision_runner.set_enabled(False)
     vision_collector.stop()
+    config_switcher.stop()
     if server:
         server.shutdown()
 
@@ -1705,6 +1708,134 @@ def game_mods_remove(body: dict):
     if fn is None:
         raise HTTPException(422, "непонятно, что убрать")
     return {"removed": _mods_call(fn)}
+
+
+# ---------- Dota 2 per-account configs (dota_configs.py) ---------------------------------------
+
+def _cfg_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except dota_configs.ConfigError as e:
+        raise HTTPException(422, str(e))
+
+
+class ConfigCaptureIn(BaseModel):
+    account_id: int = Field(..., ge=1)
+    name: str = Field(..., min_length=1, max_length=80)
+    note: str = Field("", max_length=240)
+    categories: list[str] | None = None
+    profile_id: str | None = None
+
+
+class ConfigUpdateIn(BaseModel):
+    name: str | None = None
+    note: str | None = None
+    autoexec_text: str | None = None
+    remove_files: list[str] | None = None
+
+
+class ConfigApplyIn(BaseModel):
+    profile_id: str
+    account_id: int = Field(..., ge=1)
+    categories: list[str] | None = None
+
+
+class ConfigApplyAllIn(BaseModel):
+    profile_id: str
+    categories: list[str] | None = None
+
+
+class ConfigRestoreIn(BaseModel):
+    account_id: int = Field(..., ge=1)
+    backup_id: str
+
+
+class ConfigBindingIn(BaseModel):
+    account_id: int = Field(..., ge=1)
+    profile_id: str | None = None
+
+
+class ConfigAutoIn(BaseModel):
+    auto_switch: bool | None = None
+    default_profile: str | None = None
+
+
+@app.get("/dota-configs/status")
+def dota_configs_status():
+    return dota_configs.status(config_switcher)
+
+
+@app.post("/dota-configs/capture")
+def dota_configs_capture(body: ConfigCaptureIn):
+    return _cfg_call(
+        dota_configs.capture_from_account,
+        body.account_id, body.name, body.note, body.categories, body.profile_id,
+    )
+
+
+@app.post("/dota-configs/import")
+async def dota_configs_import(request: Request):
+    meta, blobs = _unbundle(await request.body())
+    names = meta.get("filenames") or []
+    if not isinstance(names, list) or len(names) != len(blobs):
+        raise HTTPException(400, "не совпадает список файлов")
+    pairs = [(str(n), b) for n, b in zip(names, blobs)]
+    return _cfg_call(
+        dota_configs.create_from_upload,
+        str(meta.get("name") or ""), str(meta.get("note") or ""), pairs,
+        meta.get("profile_id"),
+    )
+
+
+@app.patch("/dota-configs/profiles/{profile_id}")
+def dota_configs_update(profile_id: str, body: ConfigUpdateIn):
+    return _cfg_call(
+        dota_configs.update_profile,
+        profile_id, body.name, body.note, body.autoexec_text, body.remove_files,
+    )
+
+
+@app.delete("/dota-configs/profiles/{profile_id}")
+def dota_configs_delete(profile_id: str):
+    return _cfg_call(dota_configs.delete_profile, profile_id)
+
+
+@app.post("/dota-configs/apply")
+def dota_configs_apply(body: ConfigApplyIn):
+    return _cfg_call(dota_configs.apply_profile, body.profile_id, body.account_id, body.categories, False)
+
+
+@app.post("/dota-configs/apply-all")
+def dota_configs_apply_all(body: ConfigApplyAllIn):
+    return _cfg_call(dota_configs.apply_to_all, body.profile_id, body.categories)
+
+
+@app.post("/dota-configs/restore")
+def dota_configs_restore(body: ConfigRestoreIn):
+    return _cfg_call(dota_configs.restore_backup, body.account_id, body.backup_id)
+
+
+@app.put("/dota-configs/binding")
+def dota_configs_binding(body: ConfigBindingIn):
+    return _cfg_call(dota_configs.set_binding, body.account_id, body.profile_id)
+
+
+@app.put("/dota-configs/auto")
+def dota_configs_auto(body: ConfigAutoIn):
+    kwargs = {}
+    if "auto_switch" in body.model_fields_set:
+        kwargs["auto_switch"] = body.auto_switch
+    if "default_profile" in body.model_fields_set:
+        kwargs["default_profile"] = body.default_profile
+    res = _cfg_call(dota_configs.set_auto_settings, **kwargs)
+    if res.get("auto_switch"):
+        config_switcher.sync_now()
+    return res
+
+
+@app.post("/dota-configs/sync-now")
+def dota_configs_sync_now():
+    return {"applied": _cfg_call(config_switcher.sync_now)}
 
 
 @app.post("/debug/log")

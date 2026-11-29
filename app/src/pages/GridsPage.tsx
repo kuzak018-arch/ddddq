@@ -6,7 +6,8 @@
  * of the file in Steam, export to a file and the safe write into Dota.
  */
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileArchive, Image, LayoutGrid, Store, Type } from '../components/glyphs';
+import { AnimatePresence, motion } from 'motion/react';
+import { Download, FileArchive, Image, LayoutGrid, Settings, Store, Type } from '../components/glyphs';
 import { useState } from 'react';
 
 import { api } from '../api/client';
@@ -20,6 +21,7 @@ import { Sheet } from '../components/Sheet';
 import { ErrorBox, Loading, plural, Segmented, Toggle } from '../components/ui';
 import { Workshop, WorkshopNote } from '../components/workshop/Workshop';
 import { BackgroundBuilder } from '../components/mods/BackgroundBuilder';
+import { ConfigsManager } from '../components/mods/ConfigsManager';
 import { D2PfxCatalog } from '../components/mods/D2PfxCatalog';
 import { FontBuilder } from '../components/mods/FontBuilder';
 import { ModsGate } from '../components/mods/ModsGate';
@@ -170,36 +172,52 @@ export function GridsPage() {
           value={tab}
           onChange={(lookTab) => set({ lookTab })}
           options={[
-            { value: 'grids', label: <><Ti icon={LayoutGrid} />Сетки героев</> },
+            { value: 'grids', label: <><Ti icon={LayoutGrid} />Сетки</> },
+            { value: 'configs', label: <><Ti icon={Settings} />Конфиги</> },
             { value: 'background', label: <><Ti icon={Image} />Фон меню</> },
             { value: 'font', label: <><Ti icon={Type} />Шрифт</> },
             { value: 'packs', label: <><Ti icon={FileArchive} />Свои VPK</> },
             { value: 'd2pfx', label: <><Ti icon={Download} />Каталог VPK</> },
-            { value: 'workshop', label: <><Ti icon={Store} />Мастерская GridStudio</> },
+            { value: 'workshop', label: <><Ti icon={Store} />GridStudio</> },
           ]}
         />
       </div>
       <WorkshopNote />
-      {tab === 'grids' ? (
-        <GridEditor />
-      ) : tab === 'workshop' ? (
-        <Panel className="looks">
-          <Workshop />
-        </Panel>
-      ) : (
-        <Panel className="looks">
-          <ModsGate />
-          {tab === 'background' ? (
-            <BackgroundBuilder />
-          ) : tab === 'packs' ? (
-            <PackManager />
-          ) : tab === 'd2pfx' ? (
-            <D2PfxCatalog />
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={tab}
+          className="look-stage"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {tab === 'grids' ? (
+            <GridEditor />
+          ) : tab === 'configs' ? (
+            <Panel className="looks">
+              <ConfigsManager />
+            </Panel>
+          ) : tab === 'workshop' ? (
+            <Panel className="looks">
+              <Workshop />
+            </Panel>
           ) : (
-            <FontBuilder />
+            <Panel className="looks">
+              <ModsGate />
+              {tab === 'background' ? (
+                <BackgroundBuilder />
+              ) : tab === 'packs' ? (
+                <PackManager />
+              ) : tab === 'd2pfx' ? (
+                <D2PfxCatalog />
+              ) : (
+                <FontBuilder />
+              )}
+            </Panel>
           )}
-        </Panel>
-      )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }
