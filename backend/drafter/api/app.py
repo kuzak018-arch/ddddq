@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from .. import after_match as after_match_mod
-from .. import config, dota_configs, dota_paths, gsi, hero_grid, ingame, keybinds, pace, ruin, search, updates
+from .. import config, dota_configs, dota_paths, gsi, hero_grid, ingame, keybinds, look_downloads, pace, ruin, search, updates
 from .. import settings as user_settings
 from ..builds import counter, standard
 from ..builds import service as build_service
@@ -49,7 +49,7 @@ from .events import bus, jobs
 
 ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",
            "http://localhost:1420", "http://127.0.0.1:1420"]
-OPEN_PATHS = ("/health", "/icons/", "/mod-fonts/", "/workshop-media/", "/d2pfx-media/", "/docs", "/openapi.json")
+OPEN_PATHS = ("/health", "/icons/", "/ability-video/", "/mod-fonts/", "/workshop-media/", "/d2pfx-media/", "/docs", "/openapi.json")
 
 
 def token() -> str | None:
@@ -566,6 +566,19 @@ def hero_abilities_full(hero_id: int):
     return ab.details(hero_id)
 
 
+@app.get("/ability-video/{hero_key}/{ability_key}")
+def hero_ability_video(hero_key: str, ability_key: str):
+    """Official dota2.com ability preview (.webm), cached locally on disk."""
+    from fastapi.responses import FileResponse
+    from ..data import abilities as ab
+    if os.environ.get("DRAFTER_NO_BUILD_LOAD") == "1":
+        raise HTTPException(404, "видео выключено в тестах")
+    path = ab.ability_video(hero_key, ability_key)
+    if path is None:
+        raise HTTPException(404, "для этой способности нет видео")
+    return FileResponse(path, media_type="video/webm", headers=_FOREVER)
+
+
 @app.get("/me/stats")
 def my_stats():
     """The profile's «Статистика»: heroes, time of day, tilt, party, matchups, records (me_stats.py)."""
@@ -788,6 +801,17 @@ def d2pfx_install(mod_id: str, accept: bool = False):
             res = gm_install.install_zip(config.settings().account_id, path, label)
         else:
             res = gm_install.install_pack(config.settings().account_id, path, label)
+        pack_ids = [x["id"] for x in (res.get("installed") or []) if x.get("id")] or ([res["id"]] if res.get("id") else [])
+        look_downloads.record(
+            "d2pfx",
+            mod["name"],
+            ref_id=mod_id,
+            subtitle=mod.get("category_label", ""),
+            author=mod.get("author", ""),
+            size=int(mod.get("size") or 0),
+            preview=f"/d2pfx-media/{mod_id}" if mod.get("has_preview") else "",
+            pack_ids=pack_ids,
+        )
         return {**res, "mod_id": mod_id, "mod_name": mod["name"]}
     except gm_install.ModError as e:
         raise HTTPException(400, str(e))
@@ -1681,7 +1705,9 @@ async def game_mods_background(request: Request):
     pack = _mods_call(lambda: mod_menu.build_pack(video, clean=bool(meta.get("clean")), hero=hero, hero_video=hero_video,
                                                   grid=grid, grid_dim=float(meta.get("grid_dim", 0.5)), grid_video=grid_video))
     info = {"clean": bool(meta.get("clean")), "hero": hero, "grid": grid, "menu": video is not None, "label": str(meta.get("label", ""))[:120]}
-    return await run_in_threadpool(_mods_call, mod_install.install_background, config.settings().account_id, pack, info)
+    res = await run_in_threadpool(_mods_call, mod_install.install_background, config.settings().account_id, pack, info)
+    look_downloads.record("background", info["label"] or "Фон меню Dota 2", ref_id="menu-bg", subtitle="Установлен в игру")
+    return res
 
 
 @app.post("/game-mods/fonts")
@@ -1704,7 +1730,9 @@ async def game_mods_install_fonts(request: Request):
         label = "свой шрифт"
     keep = [mod_fonts.GRID_FONT_FILE] if meta.get("keep_grid") else []
     files = _mods_call(mod_fonts.font_pack, faces, families, keep)
-    return await run_in_threadpool(_mods_call, mod_install.install_fonts, files, {"font": label, "families": families, "keep_grid": bool(keep)})
+    res = await run_in_threadpool(_mods_call, mod_install.install_fonts, files, {"font": label, "families": families, "keep_grid": bool(keep)})
+    look_downloads.record("font", label, ref_id=label, subtitle=", ".join(families))
+    return res
 
 
 @app.post("/game-mods/packs")
@@ -1731,9 +1759,59 @@ async def game_mods_install_pack(request: Request, name: str = Query("", max_len
         with part.open("rb") as f:
             is_zip = f.read(4) == mod_install.ZIP_MAGIC
         fn = mod_install.install_zip if is_zip else mod_install.install_pack
-        return await run_in_threadpool(_mods_call, fn, config.settings().account_id, part, name)
+        res = await run_in_threadpool(_mods_call, fn, config.settings().account_id, part, name)
+        pack_ids = [x["id"] for x in (res.get("installed") or []) if x.get("id")] or ([res["id"]] if res.get("id") else [])
+        look_downloads.record("pack", name or "Свой VPK", ref_id=pack_ids[0] if pack_ids else "", size=written, pack_ids=pack_ids)
+        return res
     finally:
         part.unlink(missing_ok=True)
+
+
+class LookDownloadIn(BaseModel):
+    kind: Literal["d2pfx", "pack", "background", "font", "grid", "workshop_bg", "art"]
+    name: str = Field(..., min_length=1, max_length=160)
+    ref_id: str = Field("", max_length=120)
+    subtitle: str = Field("", max_length=160)
+    author: str = Field("", max_length=100)
+    size: int = Field(0, ge=0)
+    preview: str = Field("", max_length=300)
+    url: str = Field("", max_length=300)
+
+
+@app.get("/look-downloads")
+def look_downloads_list():
+    from ..game_mods import install as mod_install
+    try:
+        st = mod_install.status(config.settings().account_id)
+    except Exception:
+        st = None
+    return {"items": look_downloads.list_entries(st)}
+
+
+@app.post("/look-downloads")
+def look_downloads_add(body: LookDownloadIn):
+    return look_downloads.record(
+        body.kind,
+        body.name,
+        ref_id=body.ref_id,
+        subtitle=body.subtitle,
+        author=body.author,
+        size=body.size,
+        preview=body.preview,
+        url=body.url,
+    )
+
+
+@app.delete("/look-downloads/{entry_id}")
+def look_downloads_delete(entry_id: str):
+    if not look_downloads.remove_entry(entry_id):
+        raise HTTPException(404, "запись не найдена")
+    return {"ok": True}
+
+
+@app.delete("/look-downloads")
+def look_downloads_clear():
+    return {"cleared": look_downloads.clear_entries()}
 
 
 @app.post("/game-mods/remove")

@@ -1,23 +1,24 @@
 /**
- * Hero page → Dota 2-style Hero Info HUD:
- * - Authentic Dota 2 skill bar (Talent Tree medallion · Innate hexagon · Q/W/E/D/F/R tiles with
- *   keycaps & Aghanim pips · Aghanim's Scepter / Shard button)
- * - In-game style beveled Dota ability tooltip (behavior, damage type, BKB pierce, dispel,
- *   Scepter/Shard blue callouts, mana & cooldown footer squares, gameplay notes)
- * - Golden Dota 2 Talent Tree (25 / 20 / 15 / 10)
- * - Dota 2 HP/Mana bars, STR/AGI/INT attributes (primary highlighted), Attack/Defense/Mobility
- *   combat stats, 3-pip role bars, complexity diamonds, and hero facets
+ * Hero page → Official dota2.com-inspired Hero Panels styled in Liquid Glass:
+ * 1) <HeroDotaBar />: Full-width 3-column Liquid Glass bar right under the animated hero header
+ *    (Attributes + Portrait + HP/Mana bars | 3×3 Roles grid + Complexity | Attack/Defense/Mobility).
+ * 2) <HeroAbilities />: Official dota2.com «Подробности способностей» panel in Liquid Glass:
+ *    - Live official dota2.com ability preview video (.webm, auto-hidden when Valve has none)
+ *    - Glass ability selector strip (Talent Tree · Innate hex · Q/W/E/D/F/R + Scepter/Shard · Aghanim)
+ *    - Translucent Liquid Glass ability details card (behavior, damage type, BKB, dispel, mana/CD,
+ *      values, Aghanim's Scepter & Shard crystal glass blocks, notes)
+ *    - Liquid Glass Talent Tree (25 / 20 / 15 / 10)
  */
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
-import { api } from '../api/client';
+import { api, asset } from '../api/client';
 import type { AbilityInfo } from '../api/types';
 import { AbilityIcon, TalentIcon } from './Ability';
 import { AttrIcon } from './DotaIcons';
 import { Clock, Footprints, Shield, Sparkles, Swords } from './glyphs';
 import { Ti } from './Icons';
-import { ItemIcon, Loading } from './ui';
+import { HeroIcon, ItemIcon, Loading } from './ui';
 
 interface AbilityFull {
   key: string;
@@ -75,6 +76,14 @@ interface Details {
 
 type Selection = { kind: 'ability'; key: string } | { kind: 'talents' } | { kind: 'aghanim' };
 
+function useHeroDetails(hero: number) {
+  return useQuery({
+    queryKey: ['hero-abilities', hero],
+    queryFn: () => api<Details>(`/heroes/${hero}/abilities`),
+    staleTime: Infinity,
+  });
+}
+
 /** Assigns familiar Dota Q / W / E / D / F / R hotkeys to regular + ultimate abilities. */
 function assignHotkeys(abilities: AbilityFull[]): Map<string, string> {
   const out = new Map<string, string>();
@@ -90,17 +99,120 @@ function assignHotkeys(abilities: AbilityFull[]): Map<string, string> {
   return out;
 }
 
-export function HeroAbilities({ hero }: { hero: number }) {
-  const q = useQuery({
-    queryKey: ['hero-abilities', hero],
-    queryFn: () => api<Details>(`/heroes/${hero}/abilities`),
-    staleTime: Infinity,
-  });
+/**
+ * Full-width dota2.com-inspired 3-column Hero Bar (Liquid Glass):
+ * [АТРИБУТЫ: portrait + HP/Mana + STR/AGI/INT] | [РОЛИ: 3×3 progress bars + Complexity] | [ПОКАЗАТЕЛИ: Attack/Defense/Mobility]
+ */
+export function HeroDotaBar({ hero }: { hero: number }) {
+  const { data: d } = useHeroDetails(hero);
+  if (!d?.stats) return null;
+  const s = d.stats;
+  const attrs: { id: 'str' | 'agi' | 'int'; label: string; base: number; gain: number }[] = [
+    { id: 'str', label: 'Сила', base: s.str, gain: s.str_gain },
+    { id: 'agi', label: 'Ловкость', base: s.agi, gain: s.agi_gain },
+    { id: 'int', label: 'Интеллект', base: s.int, gain: s.int_gain },
+  ];
+  return (
+    <div className="d2bar glass glass--inset">
+      {/* Column 1: Attributes + Portrait + HP/Mana */}
+      <div className="d2bar__col d2bar__attrs-col">
+        <div className="d2bar__col-title">Атрибуты</div>
+        <div className="d2bar__attr-split">
+          <div className="d2bar__vitals">
+            <HeroIcon id={hero} size="lg" />
+            <div className="dstats__bar dstats__bar--hp" title="Здоровье на 1-м уровне">
+              <b>{s.hp}</b>
+              <span>+{s.hp_regen}</span>
+            </div>
+            <div className="dstats__bar dstats__bar--mp" title="Мана на 1-м уровне">
+              <b>{s.mana}</b>
+              <span>+{s.mana_regen}</span>
+            </div>
+          </div>
+          <div className="d2bar__attr-list">
+            {attrs.map((at) => {
+              const prim = s.primary_attr === at.id || s.primary_attr === 'all';
+              return (
+                <div key={at.id} className={`dstats__attr dstats__attr--${at.id} ${prim ? 'is-primary' : ''}`} title={`${at.label}: ${at.base} (+${at.gain} за уровень)`}>
+                  <AttrIcon attr={at.id} size={22} />
+                  <b>{at.base}</b>
+                  <small>+{at.gain}</small>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Column 2: Roles 3x3 Grid + Complexity Diamonds */}
+      <div className="d2bar__col d2bar__roles-col">
+        <div className="d2bar__col-head">
+          <span className="d2bar__col-title">Роли</span>
+          {d.complexity != null && (
+            <span className="d2bar__complex" title={`Сложность героя в Dota 2: ${d.complexity} из 3`}>
+              <small>Сложность</small>
+              <span className="dhud__diamonds" aria-hidden>
+                {[1, 2, 3].map((n) => (
+                  <i key={n} className={n <= d.complexity! ? 'is-on' : ''} />
+                ))}
+              </span>
+            </span>
+          )}
+        </div>
+        <div className="d2bar__roles">
+          {(d.role_levels ?? []).map((r) => (
+            <div key={r.key} className={`d2bar__role ${r.level > 0 ? 'is-lit' : ''}`}>
+              <span>{r.label}</span>
+              <span className="d2bar__rtrack" aria-label={`${r.level} из 3`}>
+                <i style={{ width: `${Math.round((r.level / 3) * 100)}%` }} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Column 3: Stats (Attack / Defense / Mobility) */}
+      <div className="d2bar__col d2bar__stats-col">
+        <div className="d2bar__col-title">Показатели</div>
+        <div className="dstats__grid">
+          <div className="dstats__col">
+            <span className="dstats__col-h">
+              <Ti icon={Swords} />
+              Атака
+            </span>
+            <div><span>Урон</span><b>{s.dmg_min}–{s.dmg_max}</b></div>
+            <div><span>Интервал</span><b>{s.attack_rate} с</b></div>
+            <div><span>Дальность</span><b>{s.attack_range}</b></div>
+          </div>
+          <div className="dstats__col">
+            <span className="dstats__col-h">
+              <Ti icon={Shield} />
+              Защита
+            </span>
+            <div><span>Броня</span><b>{s.armor}</b></div>
+            <div><span>Сопр. магии</span><b>{s.mr}%</b></div>
+          </div>
+          <div className="dstats__col">
+            <span className="dstats__col-h">
+              <Ti icon={Footprints} />
+              Мобильность
+            </span>
+            <div><span>Скорость</span><b>{s.ms}</b></div>
+            <div><span>Обзор</span><b>{s.vision_day}/{s.vision_night}</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: string }) {
+  const q = useHeroDetails(hero);
   const [sel, setSel] = useState<Selection | null>(null);
   useEffect(() => setSel(null), [hero]);
 
   const d = q.data;
-  if (q.isLoading) return <Loading>Загружаю способности и характеристики…</Loading>;
+  if (q.isLoading) return <Loading>Загружаю способности…</Loading>;
   if (!d) return null;
 
   const innate = d.abilities.find((a) => a.innate);
@@ -117,28 +229,13 @@ export function HeroAbilities({ hero }: { hero: number }) {
 
   return (
     <div className="dhud">
-      {/* Dota 2 Hero Hype & Complexity */}
-      {(d.hype || d.complexity) && (
-        <div className="dhud__intro">
-          {d.hype && <p className="dhud__hype">{d.hype}</p>}
-          {d.complexity != null && (
-            <div className="dhud__complex" title={`Сложность героя в Dota 2: ${d.complexity} из 3`}>
-              <span>Сложность</span>
-              <span className="dhud__diamonds" aria-hidden>
-                {[1, 2, 3].map((n) => (
-                  <i key={n} className={n <= d.complexity! ? 'is-on' : ''} />
-                ))}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+      {d.hype && <p className="dhud__hype glass glass--inset">{d.hype}</p>}
 
-      {/* Facets (Аспекты) if present */}
+      {/* Facets (Аспекты) in Liquid Glass */}
       {d.facets && d.facets.length > 0 && (
         <div className="dhud__facets">
           {d.facets.map((f) => (
-            <div key={f.name || f.title} className={`dhud-facet dhud-facet--c${f.color % 6}`}>
+            <div key={f.name || f.title} className={`dhud-facet glass glass--inset dhud-facet--c${f.color % 6}`}>
               <b>
                 <Ti icon={Sparkles} />
                 {f.title}
@@ -149,8 +246,13 @@ export function HeroAbilities({ hero }: { hero: number }) {
         </div>
       )}
 
-      {/* Dota 2 In-Game / Loadout Skill Bar */}
-      <div className="dhud__bar" role="tablist" aria-label="Панель способностей героя">
+      {/* Official dota2.com Ability Video Preview (auto-hides if ability has no clip) */}
+      {activeSel.kind === 'ability' && activeAbility && heroKey && (
+        <AbilityVideoPreview key={`${heroKey}-${activeAbility.key}`} heroKey={heroKey} ability={activeAbility} />
+      )}
+
+      {/* Glass Ability Selector Strip (dota2.com style in Liquid Glass) */}
+      <div className="dhud__bar glass glass--inset" role="tablist" aria-label="Панель способностей героя">
         {d.talents.length > 0 && (
           <button
             type="button"
@@ -160,7 +262,7 @@ export function HeroAbilities({ hero }: { hero: number }) {
             onClick={() => setSel({ kind: 'talents' })}
             title="Древо талантов (10 / 15 / 20 / 25)"
           >
-            <TalentIcon size={34} />
+            <TalentIcon size={32} />
             <small>Таланты</small>
           </button>
         )}
@@ -175,7 +277,7 @@ export function HeroAbilities({ hero }: { hero: number }) {
             title={`Врождённая: ${innate.name}`}
           >
             <span className="dhud__hex">
-              <AbilityIcon info={innate as unknown as AbilityInfo} name={innate.name} size={42} />
+              <AbilityIcon info={innate as unknown as AbilityInfo} name={innate.name} size={40} />
             </span>
             <small>Врожд.</small>
           </button>
@@ -223,25 +325,46 @@ export function HeroAbilities({ hero }: { hero: number }) {
         )}
       </div>
 
-      {/* Selected Dota 2 Tooltip Panel */}
+      {/* Selected Ability Details / Talent Tree / Aghanim Card (Liquid Glass) */}
       {activeSel.kind === 'ability' && activeAbility && (
         <DotaAbilityTooltip a={activeAbility} hotkey={hotkeys.get(activeAbility.key)} />
       )}
       {activeSel.kind === 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} />}
       {activeSel.kind === 'aghanim' && <DotaAghanimCard abilities={aghsAbilities} />}
 
-      {/* Always-visible Dota 2 Talent Tree below ability card (unless already expanded above) */}
+      {/* Always-visible Liquid Glass Talent Tree below ability card */}
       {activeSel.kind !== 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} compact />}
+    </div>
+  );
+}
 
-      {/* Dota 2 Base Stats, HP/Mana Bars, Attributes & Role Bars */}
-      {d.stats && <DotaStatsBlock stats={d.stats} roles={d.role_levels ?? []} />}
+/** Auto-playing official dota2.com ability preview clip framed in Liquid Glass; collapses cleanly if missing. */
+function AbilityVideoPreview({ heroKey, ability }: { heroKey: string; ability: AbilityFull }) {
+  const [status, setStatus] = useState<'loading' | 'ok' | 'none'>('loading');
+  const src = asset(`/ability-video/${heroKey}/${ability.key}`);
+  if (status === 'none') return null;
+  return (
+    <div className={`dhud__video glass glass--inset ${status === 'ok' ? 'is-ready' : ''}`}>
+      <video
+        src={src}
+        autoPlay
+        loop
+        muted
+        playsInline
+        onLoadedData={() => setStatus('ok')}
+        onError={() => setStatus('none')}
+      />
+      <span className="dhud__video-cap">
+        <AbilityIcon info={ability as unknown as AbilityInfo} name={ability.name} size={22} />
+        <b>{ability.name}</b>
+      </span>
     </div>
   );
 }
 
 function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) {
   return (
-    <article className={`dtip ${a.ultimate ? 'is-ult' : ''} ${a.innate ? 'is-innate' : ''}`}>
+    <article className={`dtip glass glass--inset ${a.ultimate ? 'is-ult' : ''} ${a.innate ? 'is-innate' : ''}`}>
       <header className="dtip__head">
         <AbilityIcon info={a as unknown as AbilityInfo} name={a.name} size={52} />
         <div className="dtip__title">
@@ -271,7 +394,6 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
         )}
       </header>
 
-      {/* Authentic Dota 2 Ability Metadata Strip */}
       {(a.behavior || a.damage_type || a.pierces_bkb != null || a.dispel) && (
         <div className="dtip__meta">
           {a.behavior && (
@@ -352,7 +474,7 @@ function DotaAghanimCard({ abilities }: { abilities: AbilityFull[] }) {
   const scepters = abilities.filter((a) => a.scepter);
   const shards = abilities.filter((a) => a.shard);
   return (
-    <article className="dtip dtip--aghs">
+    <article className="dtip dtip--aghs glass glass--inset">
       <header className="dtip__head">
         <ItemIcon k="ultimate_scepter" title="Aghanim's Scepter" size={44} />
         <div className="dtip__title">
@@ -392,7 +514,7 @@ function DotaTalentTree({
   compact?: boolean;
 }) {
   return (
-    <div className={`dtree ${compact ? 'is-compact' : ''}`}>
+    <div className={`dtree glass glass--inset ${compact ? 'is-compact' : ''}`}>
       <div className="dtree__head">
         <TalentIcon size={20} />
         <span>Древо талантов</span>
@@ -406,95 +528,6 @@ function DotaTalentTree({
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function DotaStatsBlock({
-  stats,
-  roles,
-}: {
-  stats: HeroBaseStats;
-  roles: { key: string; label: string; level: number }[];
-}) {
-  const attrs: { id: 'str' | 'agi' | 'int'; label: string; base: number; gain: number }[] = [
-    { id: 'str', label: 'Сила', base: stats.str, gain: stats.str_gain },
-    { id: 'agi', label: 'Ловкость', base: stats.agi, gain: stats.agi_gain },
-    { id: 'int', label: 'Интеллект', base: stats.int, gain: stats.int_gain },
-  ];
-  return (
-    <div className="dstats">
-      {/* Iconic Dota 2 Green HP & Blue Mana Bars */}
-      <div className="dstats__bars">
-        <div className="dstats__bar dstats__bar--hp" title="Здоровье на 1-м уровне">
-          <b>{stats.hp}</b>
-          <span>+{stats.hp_regen}</span>
-        </div>
-        <div className="dstats__bar dstats__bar--mp" title="Мана на 1-м уровне">
-          <b>{stats.mana}</b>
-          <span>+{stats.mana_regen}</span>
-        </div>
-      </div>
-
-      {/* Attributes (STR / AGI / INT) + Combat Stats */}
-      <div className="dstats__body">
-        <div className="dstats__attrs">
-          {attrs.map((at) => {
-            const prim = stats.primary_attr === at.id || stats.primary_attr === 'all';
-            return (
-              <div key={at.id} className={`dstats__attr dstats__attr--${at.id} ${prim ? 'is-primary' : ''}`} title={`${at.label}: ${at.base} (+${at.gain} за уровень)`}>
-                <AttrIcon attr={at.id} size={22} />
-                <b>{at.base}</b>
-                <small>+{at.gain}</small>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="dstats__grid">
-          <div className="dstats__col">
-            <span className="dstats__col-h">
-              <Ti icon={Swords} />
-              Атака
-            </span>
-            <div><span>Урон</span><b>{stats.dmg_min}–{stats.dmg_max}</b></div>
-            <div><span>Интервал</span><b>{stats.attack_rate} с</b></div>
-            <div><span>Дальность</span><b>{stats.attack_range}</b></div>
-          </div>
-          <div className="dstats__col">
-            <span className="dstats__col-h">
-              <Ti icon={Shield} />
-              Защита
-            </span>
-            <div><span>Броня</span><b>{stats.armor}</b></div>
-            <div><span>Сопр. магии</span><b>{stats.mr}%</b></div>
-          </div>
-          <div className="dstats__col">
-            <span className="dstats__col-h">
-              <Ti icon={Footprints} />
-              Мобильность
-            </span>
-            <div><span>Скорость</span><b>{stats.ms}</b></div>
-            <div><span>Обзор</span><b>{stats.vision_day}/{stats.vision_night}</b></div>
-          </div>
-        </div>
-      </div>
-
-      {/* Dota 2 3-Segment Role Bars */}
-      {roles.length > 0 && (
-        <div className="dstats__roles">
-          {roles.map((r) => (
-            <div key={r.key} className="dstats__role">
-              <span>{r.label}</span>
-              <span className="dstats__pips" aria-label={`${r.level} из 3`}>
-                {[1, 2, 3].map((n) => (
-                  <i key={n} className={n <= r.level ? 'is-on' : ''} />
-                ))}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

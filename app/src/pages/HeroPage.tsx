@@ -10,7 +10,7 @@ import { BuildView } from '../components/BuildView';
 import { HeroModel, useHeroModel } from '../components/HeroModel';
 import { Panel } from '../components/Glass';
 import { AttrIcon, RoleIcon } from '../components/DotaIcons';
-import { HeroAbilities } from '../components/HeroAbilities';
+import { HeroAbilities, HeroDotaBar } from '../components/HeroAbilities';
 import { HeroModeSwitch } from '../components/HeroModeSwitch';
 import { Ti } from '../components/Icons';
 import { HeroSearch } from '../components/HeroSearch';
@@ -43,7 +43,12 @@ export function HeroPage() {
         {!id && <HeroPicks onPick={openHero} />}
         {id && page.isPending && <Loading>Загружаю героя…</Loading>}
         {page.error && <ErrorBox error={page.error} />}
-        {p && <HeroHeader p={p} />}
+        {p && (
+          <>
+            <HeroHeader p={p} />
+            <HeroDotaBar hero={p.hero.id} />
+          </>
+        )}
       </Panel>
 
       {p && (
@@ -52,9 +57,9 @@ export function HeroPage() {
             <section className="hero-page__dota">
               <h3 className="section-title">
                 <Ti icon={Swords} />
-                Способности, таланты и характеристики
+                Подробности способностей
               </h3>
-              {id && <HeroAbilities hero={id} />}
+              {id && <HeroAbilities hero={id} heroKey={p.hero.key} />}
             </section>
             <MatchupList icon={Swords} title="Хорош против" rows={p.matchups.counters} />
             <MatchupList icon={Shield} title="Его контрят" rows={p.matchups.countered_by} />

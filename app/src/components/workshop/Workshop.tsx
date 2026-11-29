@@ -114,6 +114,17 @@ function Grids({ meta, onNote }: { meta?: Meta; onNote: (s: string) => void }) {
       const file = await api<{ configs: DotaConfig[] }>(`/workshop/grids/${g.id}`);
       const grids = file.configs.map((c) => ({ ...fromDota(c, PREFIX), name: g.title }));
       addGrids(grids);
+      void api('/look-downloads', {
+        method: 'POST',
+        body: {
+          kind: 'grid',
+          ref_id: g.id,
+          name: g.title,
+          author: g.author,
+          preview: `/workshop-media/grid/${g.id}.jpg?rev=${g.revision ?? ''}`,
+          url: g.url,
+        },
+      }).catch(() => {});
       onNote(`«${g.title}» (автор: ${g.author}) добавлена в редактор сеток.`);
       set({ lookTab: 'grids' });
     } catch (e) {
@@ -210,6 +221,18 @@ function Backgrounds({ meta, onNote }: { meta?: Meta; onNote: (s: string) => voi
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? 'видео фона не скачалось');
       const blob = await res.blob();
       await takeBackgroundFile(new File([blob], `${b.title}.webm`, { type: 'video/webm' }));
+      void api('/look-downloads', {
+        method: 'POST',
+        body: {
+          kind: 'workshop_bg',
+          ref_id: String(b.id),
+          name: b.title,
+          author: b.author,
+          subtitle: b.aspect,
+          preview: `/workshop-media/bg/${b.id}/poster.jpg`,
+          url: b.url,
+        },
+      }).catch(() => {});
       onNote(`Фон «${b.title}» (автор: ${b.author}) открыт в конструкторе: выбери кадр и эффекты, потом «Собрать и установить».`);
       set({ lookTab: 'background' });
     } catch (e) {
@@ -299,6 +322,16 @@ function Arts({ onNote }: { onNote: (s: string) => void }) {
     if (!items.length) return onNote(`В арте «${a.name}» нет символов, которые нарисует Дота.`);
     const s = useGrids.getState();
     s.editItems((l) => [...l, ...items]);
+    void api('/look-downloads', {
+      method: 'POST',
+      body: {
+        kind: 'art',
+        ref_id: String(a.id),
+        name: a.name,
+        author: a.author || 'GridStudio',
+        subtitle: a.category,
+      },
+    }).catch(() => {});
     onNote(`Арт «${a.name}» (${a.author || 'GridStudio'}) вставлен в открытую сетку: ${items.length} строк — перетащи его куда нужно.`);
     set({ lookTab: 'grids' });
   };

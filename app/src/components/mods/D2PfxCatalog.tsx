@@ -191,6 +191,7 @@ export function D2PfxCatalog() {
     onSuccess: (res) => {
       setNotice(res);
       qc.invalidateQueries({ queryKey: ['game-mods'] });
+      qc.invalidateQueries({ queryKey: ['look-downloads'] });
     },
     onSettled: () => setInstallingId(null),
   });

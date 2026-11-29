@@ -39,11 +39,17 @@ export function PackManager() {
   const block = blocker(s, enabled) ?? (s && !s.usable ? 'Дота не читает папку английской озвучки — поставь другой язык озвучки (подробно выше).' : null);
   const add = useMutation({
     mutationFn: (f: File) => apiBytes<Installed>(`/game-mods/packs?accept=true&name=${encodeURIComponent(f.name)}`, f),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['game-mods'] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['game-mods'] });
+      void qc.invalidateQueries({ queryKey: ['look-downloads'] });
+    },
   });
   const remove = useMutation({
     mutationFn: (id: string) => api('/game-mods/remove', { body: { what: 'pack', id } }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['game-mods'] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['game-mods'] });
+      void qc.invalidateQueries({ queryKey: ['look-downloads'] });
+    },
   });
   const packs = s?.packs ?? [];
   return (

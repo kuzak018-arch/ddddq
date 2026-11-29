@@ -7,7 +7,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, FileArchive, Image, LayoutGrid, Settings, Store, Type } from '../components/glyphs';
+import { Clock, Download, FileArchive, Image, LayoutGrid, Settings, Store, Type } from '../components/glyphs';
 import { useState } from 'react';
 
 import { api } from '../api/client';
@@ -23,6 +23,7 @@ import { Workshop, WorkshopNote } from '../components/workshop/Workshop';
 import { BackgroundBuilder } from '../components/mods/BackgroundBuilder';
 import { ConfigsManager } from '../components/mods/ConfigsManager';
 import { D2PfxCatalog } from '../components/mods/D2PfxCatalog';
+import { DownloadsTab } from '../components/mods/DownloadsTab';
 import { FontBuilder } from '../components/mods/FontBuilder';
 import { ModsGate } from '../components/mods/ModsGate';
 import { PackManager } from '../components/mods/PackManager';
@@ -179,6 +180,7 @@ export function GridsPage() {
             { value: 'packs', label: <><Ti icon={FileArchive} />Свои VPK</> },
             { value: 'd2pfx', label: <><Ti icon={Download} />Каталог VPK</> },
             { value: 'workshop', label: <><Ti icon={Store} />GridStudio</> },
+            { value: 'downloads', label: <><Ti icon={Clock} />Скачанное</> },
           ]}
         />
       </div>
@@ -201,6 +203,10 @@ export function GridsPage() {
           ) : tab === 'workshop' ? (
             <Panel className="looks">
               <Workshop />
+            </Panel>
+          ) : tab === 'downloads' ? (
+            <Panel className="looks">
+              <DownloadsTab />
             </Panel>
           ) : (
             <Panel className="looks">

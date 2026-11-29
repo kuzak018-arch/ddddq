@@ -14,12 +14,46 @@ from .. import config
 from . import constants
 
 ICONS = constants.ICONS / "abilities"
+VIDEOS = constants.ICONS / "ability_videos"
 CDN_PATH = "/apps/dota2/images/dota_react/abilities/{}.png"
+VIDEO_CDN_PATH = "/apps/dota2/videos/dota_react/abilities/{hero}/{ability}.webm"
 ICON_PX = 64
 SHORT_DESC = 220  # characters: the tooltip shows the gist, not the whole tooltip text from the game
 
 _lock = threading.Lock()
 _failed: set[str] = set()  # icons the CDN does not have: not asked again until restart
+_failed_videos: set[str] = set()
+
+
+def ability_video(hero_key: str, ability_key: str):
+    """Cached official dota2.com ability preview (.webm) from Steam CDN; None if Valve has none."""
+    if not re.fullmatch(r"[a-z0-9_]{1,40}", hero_key) or not re.fullmatch(r"[a-z0-9_]{1,80}", ability_key):
+        return None
+    dest = VIDEOS / f"{ability_key}.webm"
+    if dest.is_file() and dest.stat().st_size > 1000:
+        return dest
+    cache_key = f"{hero_key}/{ability_key}"
+    if cache_key in _failed_videos:
+        return None
+    with _lock:
+        if dest.is_file() and dest.stat().st_size > 1000:
+            return dest
+        if cache_key in _failed_videos:
+            return None
+        url = constants.CDN + VIDEO_CDN_PATH.format(hero=hero_key, ability=ability_key)
+        try:
+            with httpx.Client(timeout=8, headers={"User-Agent": config.USER_AGENT}, follow_redirects=True) as http:
+                r = http.get(url)
+            if r.is_success and r.headers.get("content-type", "").startswith("video/") and len(r.content) > 1000:
+                VIDEOS.mkdir(parents=True, exist_ok=True)
+                tmp = dest.with_suffix(".webm.tmp")
+                tmp.write_bytes(r.content)
+                tmp.replace(dest)
+                return dest
+        except httpx.HTTPError:
+            pass
+        _failed_videos.add(cache_key)
+        return None
 
 
 def _num(v: float) -> str:
@@ -340,11 +374,9 @@ def details(hero_id: int, download: bool = True) -> dict:
             for i, lvl in enumerate((10, 15, 20, 25))]
     rlevels = vh.get("role_levels") or []
     role_bars = [
-        {"key": k, "label": lbl, "level": int(rlevels[i])}
+        {"key": k, "label": lbl, "level": int(rlevels[i]) if i < len(rlevels) else 0}
         for i, (k, lbl) in enumerate(ROLE_NAMES_ORDER)
-        if i < len(rlevels) and int(rlevels[i]) > 0
     ]
-    role_bars.sort(key=lambda r: -r["level"])
     hype_raw = vh.get("npe_desc_loc") or vh.get("hype_loc") or ""
     hype = re.sub(r"<[^>]+>", "", hype_raw).strip() or None
     facets = [

@@ -9630,42 +9630,137 @@ tr.is-clickable {
 }
 
 /* ==========================================================================
-   Hero Page -> Dota 2 Client-Style HUD (Abilities, Tooltip, Talents, Stats)
+   Hero Page -> Official dota2.com Panels in Liquid Glass Style
    ========================================================================== */
+.d2bar {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.05fr) minmax(240px, 1.1fr) minmax(250px, 1.15fr);
+  gap: 14px;
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-lg);
+}
+@media (max-width: 1120px) {
+  .d2bar {
+    grid-template-columns: 1fr;
+  }
+}
+.d2bar__col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.d2bar__col + .d2bar__col {
+  padding-left: 14px;
+  border-left: 1px solid var(--hairline);
+}
+@media (max-width: 1120px) {
+  .d2bar__col + .d2bar__col {
+    padding-left: 0;
+    padding-top: 12px;
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+  }
+}
+.d2bar__col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.d2bar__col-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-3);
+}
+.d2bar__attr-split {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+.d2bar__vitals {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.d2bar__vitals .hero-icon {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--glass-rim-2), 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.d2bar__attr-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+}
+.d2bar__complex {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.d2bar__complex small {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.d2bar__roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 11px;
+}
+.d2bar__role {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0.5;
+}
+.d2bar__role.is-lit {
+  opacity: 1;
+}
+.d2bar__role > span:first-child {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.d2bar__rtrack {
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--control-bg);
+  overflow: hidden;
+}
+.d2bar__rtrack i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 85%, #fff), #fff);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
 .dhud {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-.dhud__intro {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 13px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(22, 28, 38, 0.72), rgba(14, 18, 26, 0.8));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  gap: 11px;
 }
 .dhud__hype {
   margin: 0;
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
   font-size: 12.5px;
-  line-height: 1.45;
+  line-height: 1.48;
   color: var(--text-2);
-}
-.dhud__complex {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  flex: none;
-}
-.dhud__complex > span:first-child {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
 }
 .dhud__diamonds {
   display: inline-flex;
@@ -9673,16 +9768,51 @@ tr.is-clickable {
 }
 .dhud__diamonds i {
   display: block;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   transform: rotate(45deg);
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border: 1.5px solid var(--text-3);
   background: transparent;
 }
 .dhud__diamonds i.is-on {
-  border-color: #f3d280;
-  background: #f3d280;
-  box-shadow: 0 0 8px rgba(243, 210, 128, 0.6);
+  border-color: var(--gold, #f3d280);
+  background: var(--gold, #f3d280);
+  box-shadow: 0 0 8px rgba(243, 210, 128, 0.55);
+}
+
+/* Official dota2.com Ability Video Preview in Liquid Glass */
+.dhud__video {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  max-height: 235px;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.dhud__video.is-ready {
+  opacity: 1;
+}
+.dhud__video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dhud__video-cap {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 99px;
+  background: rgba(12, 16, 24, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
+  color: #f4f7fb;
 }
 
 /* Facets (Аспекты) */
@@ -9693,9 +9823,10 @@ tr.is-clickable {
 }
 .dhud-facet {
   padding: 9px 11px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--fc, #4fa3ff) 20%, rgba(16, 20, 28, 0.88)), rgba(13, 17, 24, 0.9));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fc, #4fa3ff) 42%, transparent);
+  border-radius: var(--radius-md);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px color-mix(in srgb, var(--fc, #4fa3ff) 42%, var(--hairline));
 }
 .dhud-facet--c0 { --fc: #e65c4f; }
 .dhud-facet--c1 { --fc: #f0a442; }
@@ -9718,21 +9849,14 @@ tr.is-clickable {
   color: var(--text-2);
 }
 
-/* Dota 2 Skill Bar */
+/* Liquid Glass Ability Selector Strip (dota2.com style) */
 .dhud__bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background:
-    linear-gradient(180deg, rgba(32, 39, 52, 0.92) 0%, rgba(15, 19, 27, 0.95) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 8px 22px -12px rgba(0, 0, 0, 0.75);
+  padding: 9px 11px;
+  border-radius: var(--radius-lg);
 }
 .dhud__slot {
   display: flex;
@@ -9741,12 +9865,12 @@ tr.is-clickable {
   justify-content: center;
   gap: 3px;
   min-width: 52px;
-  height: 58px;
+  height: 56px;
   padding: 4px 6px;
   border: 0;
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.25));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: var(--control-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px var(--hairline);
   color: var(--text-2);
   font: inherit;
   cursor: pointer;
@@ -9761,34 +9885,34 @@ tr.is-clickable {
 }
 .dhud__slot:hover {
   transform: translateY(-2px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  background: var(--control-bg-hover);
 }
 .dhud__slot--talent.is-on {
-  color: #f6d57f;
-  background: linear-gradient(180deg, rgba(242, 193, 78, 0.22), rgba(70, 48, 12, 0.45));
-  box-shadow: inset 0 0 0 1.5px #f0c96e, 0 0 14px -2px rgba(240, 201, 110, 0.45);
+  color: var(--gold, #f6d57f);
+  background: color-mix(in srgb, #f0c96e 18%, var(--control-bg));
+  box-shadow: inset 0 0 0 1.5px #f0c96e, 0 0 14px -4px rgba(240, 201, 110, 0.45);
 }
 .dhud__slot--innate .dhud__hex {
   display: inline-flex;
   clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
   overflow: hidden;
-  width: 36px;
-  height: 32px;
+  width: 34px;
+  height: 30px;
   align-items: center;
   justify-content: center;
-  background: #232a36;
+  background: var(--control-bg);
 }
 .dhud__slot--innate.is-on {
-  color: #f6d57f;
-  box-shadow: inset 0 0 0 1.5px #f0c96e, 0 0 12px -2px rgba(240, 201, 110, 0.4);
+  color: var(--gold, #f6d57f);
+  box-shadow: inset 0 0 0 1.5px #f0c96e, 0 0 12px -4px rgba(240, 201, 110, 0.4);
 }
 .dhud__slot--aghs {
   margin-left: auto;
 }
 .dhud__slot--aghs.is-on {
   color: #79c4ff;
-  background: linear-gradient(180deg, rgba(66, 165, 255, 0.24), rgba(14, 42, 82, 0.55));
-  box-shadow: inset 0 0 0 1.5px #57b4ff, 0 0 14px -2px rgba(66, 165, 255, 0.5);
+  background: color-mix(in srgb, #42a5ff 20%, var(--control-bg));
+  box-shadow: inset 0 0 0 1.5px #57b4ff, 0 0 14px -4px rgba(66, 165, 255, 0.45);
 }
 .dhud__skills {
   display: flex;
@@ -9800,39 +9924,44 @@ tr.is-clickable {
   position: relative;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 54px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  background: #10141c;
+  border-radius: 10px;
+  background: var(--control-bg);
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.16),
-    0 4px 12px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px var(--glass-rim-2),
+    0 4px 12px rgba(0, 0, 0, 0.28);
   cursor: pointer;
   overflow: hidden;
   transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, filter 0.18s ease;
 }
 .dhud__skill .ability-icon {
-  width: 52px !important;
-  height: 52px !important;
-  border-radius: 4px;
+  width: 50px !important;
+  height: 50px !important;
+  border-radius: 8px;
 }
 .dhud__skill:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.1);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), 0 8px 18px rgba(0, 0, 0, 0.6);
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
 }
 .dhud__skill.is-ult {
   box-shadow:
     inset 0 0 0 1.5px rgba(240, 201, 110, 0.55),
-    0 4px 14px rgba(0, 0, 0, 0.6);
+    0 4px 14px rgba(0, 0, 0, 0.35);
 }
 .dhud__skill.is-on {
   transform: translateY(-2px);
   box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 18px -4px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.dhud__skill.is-ult.is-on {
+  box-shadow:
     0 0 0 2px #f2c864,
-    0 0 18px -2px rgba(242, 200, 100, 0.65);
+    0 0 18px -4px rgba(242, 200, 100, 0.65);
 }
 .dhud__key {
   position: absolute;
@@ -9842,8 +9971,8 @@ tr.is-clickable {
   min-width: 16px;
   height: 16px;
   padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(8, 10, 15, 0.86);
+  border-radius: 5px;
+  background: rgba(10, 14, 22, 0.8);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
   font: 700 10px/16px var(--font-mono);
   color: #eef2f7;
@@ -9861,49 +9990,41 @@ tr.is-clickable {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65);
 }
 .dhud__aghs-dots i.is-scepter {
   background: #4db8ff;
-  box-shadow: 0 0 6px #4db8ff, 0 0 0 1px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 0 6px #4db8ff, 0 0 0 1px rgba(0, 0, 0, 0.65);
 }
 .dhud__aghs-dots i.is-shard {
   background: #a580ff;
-  box-shadow: 0 0 6px #a580ff, 0 0 0 1px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 0 6px #a580ff, 0 0 0 1px rgba(0, 0, 0, 0.65);
 }
 
-/* Authentic Dota 2 Ability Tooltip Card */
+/* Liquid Glass Ability Details Card */
 .dtip {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 13px 14px;
-  border-radius: 10px;
-  background:
-    linear-gradient(180deg, rgba(24, 30, 41, 0.94) 0%, rgba(14, 18, 26, 0.96) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
-    0 12px 28px -14px rgba(0, 0, 0, 0.75);
+  padding: 13px 15px;
+  border-radius: var(--radius-lg);
 }
 .dtip.is-ult {
   box-shadow:
-    inset 0 2px 0 rgba(242, 200, 100, 0.7),
-    inset 0 0 0 1px rgba(242, 200, 100, 0.28),
-    0 12px 28px -14px rgba(0, 0, 0, 0.75);
+    inset 0 1.5px 0 rgba(242, 200, 100, 0.6),
+    inset 0 0 0 1px rgba(242, 200, 100, 0.28);
 }
 .dtip.dtip--aghs {
   box-shadow:
-    inset 0 2px 0 rgba(77, 184, 255, 0.75),
-    inset 0 0 0 1px rgba(77, 184, 255, 0.28),
-    0 12px 28px -14px rgba(0, 0, 0, 0.75);
+    inset 0 1.5px 0 rgba(77, 184, 255, 0.65),
+    inset 0 0 0 1px rgba(77, 184, 255, 0.28);
 }
 .dtip__head {
   display: flex;
   align-items: center;
   gap: 11px;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1px solid var(--hairline);
 }
 .dtip__title {
   display: flex;
@@ -9921,27 +10042,27 @@ tr.is-clickable {
 .dtip__title > b {
   font-family: var(--font-display);
   font-size: 14.5px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   text-transform: uppercase;
-  color: #f4f7fb;
+  color: var(--text);
 }
 .dtip__key {
   padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  border-radius: 5px;
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   font: 700 11px var(--font-mono);
-  color: #f3d280;
+  color: var(--accent);
 }
 .dtip__type {
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #96a4ba;
+  color: var(--text-3);
 }
 .dtip.is-ult .dtip__type {
-  color: #f3d280;
+  color: var(--gold, #e5b84b);
 }
 .dtip__res-top {
   display: flex;
@@ -9957,31 +10078,33 @@ tr.is-clickable {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--control-bg);
 }
 .dtip__mana {
-  color: #7cc6ff;
+  color: #5cb8ff;
 }
 .dtip__mana-sq {
-  width: 11px;
-  height: 11px;
+  width: 9px;
+  height: 9px;
   border-radius: 2px;
   background: linear-gradient(135deg, #52b7ff, #1b65cc);
-  box-shadow: 0 0 6px rgba(66, 165, 255, 0.55);
 }
 .dtip__cd {
-  color: #d6deea;
+  color: var(--text);
 }
 .dtip__meta {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
   padding: 7px 10px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.24);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
   font-size: 11.5px;
 }
 .dtip__meta small {
-  color: #8b99af;
+  color: var(--text-3);
   text-transform: uppercase;
   font-size: 10px;
   letter-spacing: 0.04em;
@@ -9989,14 +10112,14 @@ tr.is-clickable {
 .dtip__meta b {
   font-weight: 650;
 }
-.dtip__dmg--physical { color: #f06a5c; }
-.dtip__dmg--magical { color: #67bfff; }
-.dtip__dmg--pure { color: #f5cd6a; }
+.dtip__dmg--physical { color: #e85a4a; }
+.dtip__dmg--magical { color: #4db3ff; }
+.dtip__dmg--pure { color: #e5b84b; }
 .dtip__desc {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: #d5dde9;
+  color: var(--text-2);
   white-space: pre-line;
 }
 .dtip__vals {
@@ -10005,8 +10128,8 @@ tr.is-clickable {
   gap: 3px;
   margin: 0;
   padding: 8px 10px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.035);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
 }
 .dtip__vals > div {
   display: flex;
@@ -10016,7 +10139,7 @@ tr.is-clickable {
   font-size: 12px;
 }
 .dtip__vals dt {
-  color: #93a1b7;
+  color: var(--text-3);
   text-transform: uppercase;
   font-size: 10.5px;
   letter-spacing: 0.04em;
@@ -10025,7 +10148,7 @@ tr.is-clickable {
   margin: 0;
   font-family: var(--font-mono);
   font-weight: 700;
-  color: #f3f6fb;
+  color: var(--text);
   text-align: right;
 }
 .dtip__aghs-list {
@@ -10038,56 +10161,53 @@ tr.is-clickable {
   align-items: flex-start;
   gap: 10px;
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border-left: 3px solid #48adff;
-  background: linear-gradient(90deg, rgba(46, 134, 222, 0.2), rgba(20, 36, 60, 0.35));
+  background: color-mix(in srgb, #3898f0 14%, var(--control-bg));
 }
 .dtip__aghs--shard {
   border-left-color: #9f7aea;
-  background: linear-gradient(90deg, rgba(138, 92, 246, 0.2), rgba(32, 22, 54, 0.35));
+  background: color-mix(in srgb, #8a5cf6 14%, var(--control-bg));
 }
 .dtip__aghs b {
   display: block;
   font-size: 12px;
-  color: #89ceff;
+  color: #5cb8ff;
   margin-bottom: 2px;
 }
 .dtip__aghs--shard b {
-  color: #c8b2ff;
+  color: #a98bff;
 }
 .dtip__aghs p {
   margin: 0;
   font-size: 12px;
   line-height: 1.42;
-  color: #d6e0ef;
+  color: var(--text-2);
 }
 .dtip__notes {
   margin: 0;
   padding: 8px 10px 8px 24px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.22);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
   font-size: 11.5px;
   line-height: 1.42;
-  color: #94a2b8;
+  color: var(--text-3);
   font-style: italic;
 }
 .dtip__notes li + li {
   margin-top: 3px;
 }
 
-/* Authentic Dota 2 Golden Talent Tree */
+/* Liquid Glass Talent Tree */
 .dtree {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px 13px;
-  border-radius: 10px;
-  background:
-    radial-gradient(80% 55% at 50% 0%, rgba(240, 198, 102, 0.12), transparent 70%),
-    linear-gradient(180deg, rgba(22, 24, 32, 0.92), rgba(13, 15, 22, 0.95));
+  border-radius: var(--radius-lg);
   box-shadow:
-    inset 0 1px 0 rgba(242, 200, 100, 0.35),
-    inset 0 0 0 1px rgba(242, 200, 100, 0.18);
+    inset 0 1px 0 rgba(242, 200, 100, 0.34),
+    inset 0 0 0 1px rgba(242, 200, 100, 0.2);
 }
 .dtree__head {
   display: flex;
@@ -10095,11 +10215,11 @@ tr.is-clickable {
   justify-content: center;
   gap: 7px;
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #f3d280;
+  color: var(--gold, #e5b84b);
 }
 .dtree__rows {
   display: flex;
@@ -10114,17 +10234,17 @@ tr.is-clickable {
 }
 .dtree__opt {
   padding: 7px 10px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(0, 0, 0, 0.26));
-  box-shadow: inset 0 0 0 1px rgba(242, 200, 100, 0.14);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   font-size: 12px;
   line-height: 1.3;
-  color: #e4eaf3;
+  color: var(--text);
   transition: background 0.16s ease, box-shadow 0.16s ease;
 }
 .dtree__opt:hover {
-  background: linear-gradient(180deg, rgba(242, 200, 100, 0.16), rgba(40, 30, 14, 0.45));
-  box-shadow: inset 0 0 0 1px rgba(242, 200, 100, 0.48);
+  background: color-mix(in srgb, #f2c864 14%, var(--control-bg));
+  box-shadow: inset 0 0 0 1px rgba(242, 200, 100, 0.45);
 }
 .dtree__opt--l {
   text-align: right;
@@ -10139,51 +10259,37 @@ tr.is-clickable {
   height: 34px;
   margin: 0 auto;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #3a3019, #15120c);
+  background: color-mix(in srgb, #e3b95c 18%, var(--control-bg));
   box-shadow:
     inset 0 0 0 1.5px #e3b95c,
-    0 0 12px -2px rgba(227, 185, 92, 0.5);
+    0 0 12px -4px rgba(227, 185, 92, 0.45);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 800;
-  color: #f7db92;
+  color: var(--gold, #e5b84b);
 }
 
-/* Authentic Dota 2 Base Stats: HP/Mana Bars + STR/AGI/INT + Combat + Roles */
-.dstats {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 13px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(20, 25, 34, 0.9), rgba(13, 17, 24, 0.94));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-.dstats__bars {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
+/* Shared HP / Mana Bars & Attributes inside Liquid Glass d2bar */
 .dstats__bar {
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  height: 24px;
+  height: 21px;
   border-radius: 5px;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .dstats__bar span {
   position: absolute;
-  right: 8px;
-  font-size: 11px;
+  right: 6px;
+  font-size: 10px;
   font-weight: 700;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 .dstats__bar--hp {
   background: linear-gradient(90deg, #246828 0%, #3ca638 55%, #55c445 100%);
@@ -10191,120 +10297,204 @@ tr.is-clickable {
 .dstats__bar--mp {
   background: linear-gradient(90deg, #16498c 0%, #2b79dc 55%, #499df5 100%);
 }
-.dstats__body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.dstats__attrs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-}
 .dstats__attr {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 8px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   font-family: var(--font-mono);
 }
 .dstats__attr b {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
-  color: #f2f5fa;
+  color: var(--text);
 }
 .dstats__attr small {
-  font-size: 11.5px;
-  color: #8f9eb4;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-left: auto;
 }
 .dstats__attr.is-primary {
-  background: linear-gradient(180deg, rgba(242, 200, 100, 0.16), rgba(40, 30, 12, 0.45));
-  box-shadow: inset 0 0 0 1.5px rgba(242, 200, 100, 0.65), 0 0 12px -4px rgba(242, 200, 100, 0.45);
+  background: color-mix(in srgb, #f2c864 15%, var(--control-bg));
+  box-shadow: inset 0 0 0 1.5px rgba(242, 200, 100, 0.65);
 }
 .dstats__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
 }
 .dstats__col {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 9px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .dstats__col-h {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 10px;
+  gap: 4px;
+  font-size: 9.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: #8e9db4;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
   margin-bottom: 2px;
 }
 .dstats__col > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 11px;
 }
 .dstats__col > div span {
-  color: #9ba8bd;
+  color: var(--text-2);
 }
 .dstats__col > div b {
   font-family: var(--font-mono);
   font-weight: 700;
-  color: #edf2f8;
-}
-.dstats__roles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 7px 12px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.dstats__role {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.dstats__role > span:first-child {
-  font-size: 11px;
-  font-weight: 600;
-  color: #b4c0d3;
-}
-.dstats__pips {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-}
-.dstats__pips i {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.1);
-}
-.dstats__pips i.is-on {
-  background: linear-gradient(90deg, #9ec5ff, #e8f1ff);
-  box-shadow: 0 0 6px rgba(158, 197, 255, 0.55);
+  color: var(--text);
 }
 
-/* Light theme polish for Dota Hero HUD */
-:root[data-theme='light'] .dhud__intro,
-:root[data-theme='light'] .dtip,
-:root[data-theme='light'] .dtree,
-:root[data-theme='light'] .dstats {
-  color: #f0f4fa;
+/* ==========================================================================
+   Оформление -> «Скачанное» (DownloadsTab)
+   ========================================================================== */
+.dl {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-:root[data-theme='light'] .dhud__hype {
-  color: #cbd5e4;
+.dl__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dl__search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  height: 34px;
+  min-width: 220px;
+  border-radius: var(--radius-pill);
+}
+.dl__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.dl__search-x {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.dl__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+}
+.dl-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+}
+.dl-card:hover {
+  transform: translateY(-2px);
+}
+.dl-card.is-installed {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--good) 52%, transparent);
+}
+.dl-card__thumb {
+  position: relative;
+  height: 118px;
+  background: var(--control-bg);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.dl-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dl-card__ico {
+  font-size: 28px;
+  color: var(--text-3);
+}
+.dl-card__badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(12, 16, 24, 0.76);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #eef2f7;
+}
+.dl-card__live {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(24, 92, 46, 0.88);
+  box-shadow: inset 0 0 0 1px rgba(110, 231, 140, 0.5);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #b7f7c9;
+}
+.dl-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px 12px;
+  flex: 1;
+}
+.dl-card__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dl-card__meta {
+  line-height: 1.35;
+}
+.dl-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.dl-card__del {
+  margin-left: auto;
 }
