@@ -89,3 +89,21 @@ def test_safe_mode_detects_stray_third_party_vpk(mod_env):
     assert res["safe_mode"] is True
     assert res["dota_clean"] is False
     assert any(p["folder"] == "dota_english" and p["name"] == "pak05_dir.vpk" for p in res["other_packs"])
+
+
+def test_safe_mode_http_endpoint(mod_env):
+    from fastapi.testclient import TestClient
+    from drafter.api import app as api
+
+    client = TestClient(api.app)
+    r1 = client.post("/game-mods/safe-mode", json={"enabled": True})
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["safe_mode"] is True
+
+    r_st = client.get("/game-mods/status")
+    assert r_st.status_code == 200
+    assert r_st.json()["safe_mode"] is True
+
+    r2 = client.post("/game-mods/safe-mode", json={"enabled": False, "restore": False})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["safe_mode"] is False

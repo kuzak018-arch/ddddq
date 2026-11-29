@@ -1835,7 +1835,7 @@ class SafeModeIn(BaseModel):
 @app.post("/game-mods/safe-mode")
 def game_mods_safe_mode(body: SafeModeIn):
     from ..game_mods import install as mod_install
-    acc = config.account_id()
+    acc = config.settings().account_id
     if body.enabled:
         return _mods_call(mod_install.enable_safe_mode, acc)
     return _mods_call(mod_install.disable_safe_mode, acc, body.restore)

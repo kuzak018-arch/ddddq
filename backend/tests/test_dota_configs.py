@@ -199,3 +199,25 @@ def test_daily_auto_snapshots_prune_and_restore_without_touching_manual_profiles
     res = dota_configs.restore_daily_snapshot(1001, d_mid)
     assert res["day"] == d_mid and res["backup_id"] is not None
     assert '"W"' in (env["acc1_remote"] / "dotakeys_personal.lst").read_text(encoding="utf-8")
+
+
+def test_daily_auto_snapshots_http_endpoints(env):
+    from fastapi.testclient import TestClient
+    from drafter.api import app as api
+
+    client = TestClient(api.app)
+    r_set = client.put("/dota-configs/daily-settings", json={"enabled": True, "keep_days": 7})
+    assert r_set.status_code == 200, r_set.text
+    assert r_set.json()["auto_backup_days"] == 7
+
+    r_cap = client.post("/dota-configs/daily-capture", json={"account_id": 1001})
+    assert r_cap.status_code == 200, r_cap.text
+    created = r_cap.json()["created"]
+    assert len(created) == 1
+    day = created[0]["day"]
+
+    r_res = client.post("/dota-configs/daily-restore", json={"account_id": 1001, "day": day})
+    assert r_res.status_code == 200, r_res.text
+
+    r_del = client.delete(f"/dota-configs/daily/1001/{day}")
+    assert r_del.status_code == 200, r_del.text
