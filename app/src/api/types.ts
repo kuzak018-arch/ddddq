@@ -81,6 +81,8 @@ export interface BuildEntry {
 /** One whole build: from real purchase sequences, or the aggregated fallback (approximate). */
 export interface Build {
   title: string;
+  universal?: boolean;
+  rank_label?: string | null;
   approximate?: boolean;
   games: number;
   wins: number | null;

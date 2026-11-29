@@ -35,12 +35,13 @@ _last_call = [0.0]
 
 
 class Stratz:
-    def __init__(self, min_interval: float = 0.6):
+    def __init__(self, min_interval: float = 0.6, timeout: float = 90.0, max_wait: float = 60.0):
         token = config.settings().stratz_token
         if not token:
             raise RuntimeError("нет STRATZ_TOKEN в .env")
-        self.http = httpx.Client(timeout=90, headers={"Authorization": f"Bearer {token}", "User-Agent": "STRATZ_API"})
+        self.http = httpx.Client(timeout=timeout, headers={"Authorization": f"Bearer {token}", "User-Agent": "STRATZ_API"})
         self.min_interval = min_interval
+        self.max_wait = max_wait
 
     def close(self):
         self.http.close()
@@ -63,14 +64,16 @@ class Stratz:
             try:
                 r = self.http.post(config.STRATZ, json={"query": query})
             except httpx.TransportError:
-                time.sleep(2 ** attempt)
+                if attempt + 1 < retries:
+                    time.sleep(min(self.max_wait, 2 ** attempt))
                 continue
             for key in ("minute", "hour", "day"):
                 v = r.headers.get(f"x-ratelimit-remaining-{key}")
                 if v is not None and v.lstrip("-").isdigit():
                     limits[key] = int(v)
             if r.status_code == 429 or r.status_code >= 500:
-                time.sleep(min(60, 5 * (attempt + 1) ** 2))
+                if attempt + 1 < retries:
+                    time.sleep(min(self.max_wait, 5 * (attempt + 1) ** 2))
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Stratz HTTP {r.status_code}: {r.text[:500]}")
@@ -157,3 +160,47 @@ def positions(bracket: str) -> dict[int, list[float]] | None:
 def hero(bracket: str, hero_id: int) -> dict | None:
     p = DIR / bracket / "heroes" / f"{hero_id}.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+def fetch_hero(bracket: str, hero_id: int, pos_list: list[str] | None = None, *, sz: Stratz | None = None) -> dict | None:
+    """Fetch aggregated Stratz item/skill/talent stats for a single hero on `bracket` in 1 request
+    and cache under data/stratz/<bracket>/heroes/<hero_id>.json."""
+    existing = hero(bracket, hero_id)
+    want = pos_list or list(POSITIONS)
+    missing = [p for p in want if not existing or p not in (existing.get("positions") or {})]
+    if existing and not missing:
+        return existing
+    own = sz is None
+    client = sz or Stratz(min_interval=0.45, timeout=30.0, max_wait=6.0)
+    try:
+        parts = []
+        for p in missing:
+            a = f"heroId: {hero_id}, bracketBasicIds: [{bracket}], positionIds: [{p}]"
+            parts.append(f"""
+                {p}_start: itemStartingPurchase({a}) {{ itemId instance matchCount winCount wasGiven }}
+                {p}_full: itemFullPurchase({a}, matchLimit: 10) {{ itemId instance time matchCount winCount }}
+                {p}_boots: itemBootPurchase({a}) {{ itemId time matchCount winCount }}
+                {p}_neutral: itemNeutral({a}) {{ itemId matchCount winCount equippedMatchCount equippedMatchWinCount }}
+                {p}_talent: talent({a}) {{ abilityId matchCount winCount }}
+                {p}_amax: abilityMaxLevel({a}) {{ abilityId level matchCount winCount }}
+                {p}_amin: abilityMinLevel({a}) {{ abilityId level matchCount winCount }}""")
+        if not parts:
+            return existing
+        data = client.q("{ heroStats {" + "".join(parts) + "} }", retries=2)["heroStats"]
+        by_pos: dict[str, dict] = dict((existing or {}).get("positions") or {})
+        for key, rows in data.items():
+            p, kind = key.rsplit("_", 1)
+            by_pos.setdefault(p, {})[kind] = rows
+        for p in missing:
+            if p in by_pos:
+                by_pos[p].setdefault(
+                    "matches",
+                    max([*(r["matchCount"] for r in by_pos[p].get("start", []) if r.get("instance") == 0),
+                         *(r["matchCount"] for r in by_pos[p].get("boots", [])), 0]),
+                )
+        out = {"week": (existing or {}).get("week") or int(time.time() // 604800), "fetched": int(time.time()), "positions": by_pos}
+        _save(DIR / bracket / "heroes" / f"{hero_id}.json", out)
+        return out
+    finally:
+        if own:
+            client.close()

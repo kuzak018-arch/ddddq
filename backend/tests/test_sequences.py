@@ -75,3 +75,51 @@ def test_skill_levels_keep_talent_gaps():
     assert lv[11] == "talent" and lv[12] == "bloodseeker_bloodrage"
     assert lv[16] == "bloodseeker_bloodrage" and 17 not in lv and 19 not in lv  # no skill point there
     assert lv[18] == "talent" and lv[20] == "bloodseeker_rupture"
+
+
+def test_raw_components_excluded_and_blink_preserved():
+    # Unfinished Sange / Crystalys / Reaver must never appear as core items; Blink stays even after Swift Blink
+    items = START + [
+        [350, "power_treads"], [900, "blink"], [1200, "sange"], [1350, "lesser_crit"],
+        [1500, "reaver"], [1700, "black_king_bar"], [2400, "swift_blink"],
+    ]
+    g = sq.parse(rec(True, items))
+    keys = [k for k, _ in g.core]
+    assert "blink" in keys and "black_king_bar" in keys and "swift_blink" in keys
+    assert not ({"sange", "lesser_crit", "reaver"} & set(keys))
+
+
+def test_universal_build_and_starting_consensus():
+    # Even when starting sets have minor variations and games mix cores/supports, universal build is clean
+    records = []
+    for i in range(24):
+        start = [[-89, "quelling_blade"], [-89, "tango"], [-89, "magic_stick"], [-89, "branches"]]
+        if i % 3 == 0:
+            start.append([-89, "faerie_fire"])
+        if i % 4 == 0:
+            start.append([-89, "circlet"])
+        third = "basher" if i < 16 else "butterfly"
+        r = rec(i % 2 == 0, start + [
+            [200, "magic_wand"], [360, "phase_boots"], [950, "mjollnir"],
+            [1400, "black_king_bar"], [1850, third], [1200, "aghanims_shard"] if i < 12 else [1200, "tpscroll"],
+        ])
+        r["rank"] = 80
+        records.append(r)
+    games = [sq.parse(r) for r in records]
+    uni = sq.universal_build(games, BS, "bloodseeker")
+    assert uni is not None and uni["universal"] is True
+    assert uni["rank_label"] == "Immortal"
+    assert uni["games"] == 24 and uni["wr"] == 0.5
+    start_keys = {s["key"] for s in uni["starting"]}
+    assert {"quelling_blade", "tango", "magic_stick", "branches"} <= start_keys
+    core_keys = [e["key"] for e in uni["core"]]
+    assert "mjollnir" in core_keys and "black_king_bar" in core_keys and "aghanims_shard" in core_keys
+    assert [e["minute"] for e in uni["core"]] == sorted(e["minute"] for e in uni["core"])
+
+
+def test_distinct_variants_filters_duplicate_opening():
+    records = [game_a(True) for _ in range(25)]
+    games = [sq.parse(r) for r in records]
+    uni = sq.universal_build(games, BS, "bloodseeker")
+    res = sq.builds(records, BS, 1)
+    assert sq.distinct_variants(uni, res["builds"]) == []

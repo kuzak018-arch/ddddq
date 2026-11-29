@@ -399,11 +399,11 @@ def draft_bans(d: DraftIn):
 
 # ---------- builds ----------------------------------------------------------------------
 
-def _builds(hero_id: int, pos: int, mode: str, rank_tier: int | None, fallback: bool) -> dict:
+def _builds(hero_id: int, pos: int, mode: str, rank_tier: int | None, fallback: bool, force: bool = False) -> dict:
     _hero_or_404(hero_id)
     if mode not in ("all", "specialists"):
         raise HTTPException(422, "mode: all или specialists")
-    return build_service.get(hero_id, pos, mode, stratz.bracket_for(_rank(rank_tier)), _pred().pos_mat, fallback)
+    return build_service.get(hero_id, pos, mode, stratz.bracket_for(_rank(rank_tier)), _pred().pos_mat, fallback, force=force)
 
 
 @app.get("/heroes/{hero_id}/guides")
@@ -424,10 +424,10 @@ def hero_neutrals(hero_id: int, pos: int | None = Query(None, ge=1, le=5), rank_
 
 @app.get("/builds/{hero_id}")
 def build(hero_id: int, pos: int = Query(..., ge=1, le=5), mode: str = "all", rank_tier: int | None = None,
-          fallback: bool = False):
-    """Whole builds from real purchase sequences (loads matches in the background if needed:
+          fallback: bool = False, force: bool = False):
+    """Whole builds from real purchase sequences (loads high-MMR matches in the background if needed:
     poll while status == "loading"); below the minimum, the aggregated build marked approximate."""
-    return _builds(hero_id, pos, mode, rank_tier, fallback)
+    return _builds(hero_id, pos, mode, rank_tier, fallback, force=force)
 
 
 class VsIn(BaseModel):
@@ -436,6 +436,7 @@ class VsIn(BaseModel):
     mode: str = "all"
     rank_tier: int | None = None
     fallback: bool = False
+    force: bool = False
 
 
 @app.post("/builds/{hero_id}/vs")
@@ -443,7 +444,7 @@ def build_vs(hero_id: int, body: VsIn):
     known = constants.hero_by_id()
     if bad := [e for e in body.enemies if e not in known]:
         raise HTTPException(422, f"неизвестные id героев: {bad}")
-    b = _builds(hero_id, body.pos, body.mode, body.rank_tier, body.fallback)
+    b = _builds(hero_id, body.pos, body.mode, body.rank_tier, body.fallback, force=body.force)
     recs = counter.against(body.enemies, b["pos"], _pred().pos_mat, hero_items=b["item_share"])
     base = b["builds"][0] if b["builds"] else b["approximate"]
     have = set()

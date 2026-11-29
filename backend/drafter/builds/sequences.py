@@ -29,22 +29,37 @@ from . import standard
 CONSUMABLES = {"tango", "clarity", "flask", "tpscroll", "ward_observer", "ward_sentry", "ward_dispenser",
                "smoke_of_deceit", "dust", "faerie_fire", "enchanted_mango", "famango", "great_famango",
                "greater_famango", "blood_grenade", "cheese", "aghanims_shard_roshan", "refresher_shard",
-               "tome_of_knowledge", "royal_jelly", "river_painter"}
+               "tome_of_knowledge", "royal_jelly", "river_painter", "gem"}
 BOOTS = {"phase_boots", "power_treads", "arcane_boots", "tranquil_boots"}
 BOOTS_BASE = "boots"
 BOOTS_UPGRADES = {"travel_boots", "travel_boots_2", "guardian_greaves", "boots_of_bearing"}
 SHARD = "aghanims_shard"
+# Intermediate items that are components of finished core items and should never appear as standalone core/situational
+PURE_INTERMEDIATES = {"sange", "yasha", "kaya", "lesser_crit", "pers", "oblivion_staff", "soul_booster",
+                      "cornucopia", "tiara_of_selemene", "diadem", "helm_of_iron_will", "ring_of_health",
+                      "void_stone", "point_booster", "vitality_booster", "energy_booster", "morbid_mask",
+                      "voodoo_mask", "shadow_amulet", "mithril_hammer", "javelin", "claymore", "broadsword",
+                      "blitz_knuckles", "talisman_of_evasion", "ogre_axe", "blade_of_alacrity",
+                      "staff_of_wizardry", "ultimate_orb", "hyperstone", "reaver", "eagle", "mystic_staff",
+                      "relic", "demon_edge", "platemail", "lifesteal", "cloak", "ring_of_basilius"}
+# Items with no recipe components that are genuine standalone core/situational purchases
+STANDALONE_CORE = {"blink", "aghanims_shard", "ghost"}
+# Mid-game core items that stay in core if held for >= 10 min before being upgraded late-game
+MID_CORE_UPGRADES = {"witch_blade", "echo_sabre", "dragon_lance", "force_staff", "shadow_blade",
+                     "aether_lens", "urn_of_shadows", "mekansm"}
+MID_CORE_HOLD_S = 10 * 60
 EARLY_MAX_COST = 1200
 EARLY_BEFORE_S = 15 * 60
 START_BEFORE_S = 10
 MIN_BUILD_GAMES = 15
 MIN_BUILD_SHARE = 0.08
-RELIABLE_GAMES = 100
+RELIABLE_GAMES = 60
 ALT_MIN_SHARE = 0.15
 CORE_SLOT_MIN_SHARE = 0.12   # later core slot: its most common item in >= 12% of the build's games...
 CORE_SLOT_COVER = 0.35       # ...and the options shown ("X or Y or Z") together in >= 35%
 LATE_ALT_MIN_SHARE = 0.08
 SITUATIONAL_MIN_SHARE = 0.08
+SHARD_CORE_SHARE = 0.35      # include Aghanim's Shard in universal core when bought in >= 35% of games
 MAX_CORE = 6
 # hero levels that give a skill point (none at 17, 19, 21-24): the n-th learn happens at POINT_LEVELS[n]
 POINT_LEVELS = [*range(1, 17), 18, 20, *range(25, 31)]
@@ -97,6 +112,16 @@ def _is_finished_item(key: str) -> bool:
     return "consumable" not in (it.get("qual") or "")
 
 
+def _is_core_candidate(key: str) -> bool:
+    """True for genuine finished items (never raw components like Sange, Crystalys, Reaver, Relic)."""
+    if not _is_finished_item(key) or key in PURE_INTERMEDIATES:
+        return False
+    it = _items().get(key) or {}
+    if not it.get("components") and key not in STANDALONE_CORE:
+        return False
+    return True
+
+
 @dataclass
 class Game:
     win: bool
@@ -108,6 +133,8 @@ class Game:
     later: dict[str, int] = field(default_factory=dict)   # every finished non-boot item -> second
     skills: list[str | None] = field(default_factory=list)  # ability per skill point, None = talent there
     talents: list[str] = field(default_factory=list)
+    rank: int | None = None
+    t: int | None = None
 
 
 def parse(rec: dict) -> Game | None:
@@ -123,7 +150,14 @@ def parse(rec: dict) -> Game | None:
         later_keys[k].append(t)
 
     def consumed(k: str, t: int) -> bool:
-        return any(p in later_keys and max(later_keys[p]) >= t for p in parents.get(k, ()))
+        if k == "blink":
+            return False  # Blink Dagger at 16m stays core even if upgraded to Swift/Overwhelming Blink at 38m
+        parent_times = [pt for p in parents.get(k, ()) for pt in later_keys.get(p, ()) if pt >= t]
+        if not parent_times:
+            return False
+        if k in MID_CORE_UPGRADES and min(parent_times) - t >= MID_CORE_HOLD_S:
+            return False  # held for >= 10 min before late-game upgrade (e.g. Witch Blade -> Parasma)
+        return True
 
     boots = upgrade = None
     early: dict[str, int] = {}
@@ -142,12 +176,13 @@ def parse(rec: dict) -> Game | None:
             continue
         if t <= START_BEFORE_S or not _is_finished_item(k) or consumed(k, t):
             continue
-        later.setdefault(k, t)
+        if _is_core_candidate(k):
+            later.setdefault(k, t)
         if _cost(k) < EARLY_MAX_COST:
-            if t < EARLY_BEFORE_S:
+            if t < EARLY_BEFORE_S and k not in PURE_INTERMEDIATES:
                 early.setdefault(k, t)
             continue
-        if k != SHARD and k not in dict(core):
+        if k != SHARD and _is_core_candidate(k) and k not in dict(core):
             core.append((k, t))
     if boots is None:
         boots = plain_boots
@@ -161,7 +196,10 @@ def parse(rec: dict) -> Game | None:
             talents.append(a)
         is_ability = not a.startswith("special_bonus") and bool(abilities.get(a, {}).get("dname"))
         skills.append(a if is_ability else None)
-    return Game(bool(rec.get("w")), starting, early, boots, upgrade, core[:MAX_CORE], later, skills, talents)
+    return Game(
+        bool(rec.get("w")), starting, early, boots, upgrade, core[:MAX_CORE], later, skills, talents,
+        rank=rec.get("rank"), t=rec.get("t"),
+    )
 
 
 # ---------- aggregation ----------------------------------------------------------------------
@@ -217,19 +255,215 @@ def _skills(games: list[Game], hero_key: str) -> list[dict]:
 def _talents(games: list[Game], hero_id: int, hero_key: str) -> list[dict]:
     rows = []
     for tier, pair in enumerate(standard._talent_pairs(hero_id, hero_key), 1):
-        counts = [sum(1 for g in games if k in g.talents) for k in pair]
+        with_opt = [[g for g in games if k in g.talents] for k in pair]
+        counts = [len(gs) for gs in with_opt]
         tot = sum(counts)
         rows.append({"level": 5 + 5 * tier, "picks": tot, "enough": tot >= max(10, len(games) * 0.15),
                      "options": [{"key": k, "name": standard.talent_text(k, hero_id),
-                                  "share": round(c / tot, 3) if tot else 0.0} for k, c in zip(pair, counts)]})
+                                  "share": round(c / tot, 3) if tot else 0.0,
+                                  "wr": round(sum(g.win for g in gs) / c, 3) if c else None}
+                                 for k, c, gs in zip(pair, counts, with_opt)]})
     return rows
+
+
+def _starting_consensus(games: list[Game], weights: list[float] | None = None) -> tuple[list[dict], float | None]:
+    """Consensus starting loadout: avoids exact-multiset fragmentation (where 20 minor tango/branch
+    permutations could make a weird 2-item set the 'mode'). If one exact set is bought in >= 35% of
+    games, returns it with its exact share; otherwise builds the consensus set by item buy-share
+    within a ~650g starting budget."""
+    n = len(games)
+    if not n:
+        return [], None
+    exact, exact_n = Counter(g.starting for g in games if g.starting).most_common(1)[0] if any(g.starting for g in games) else ((), 0)
+    if exact and exact_n / n >= 0.35:
+        cnt = Counter(exact)
+        return [{"key": k, "name": _name(k), "count": c} for k, c in cnt.items()], round(exact_n / n, 3)
+    ws = weights or [1.0] * n
+    w_tot = sum(ws) or 1.0
+    per_item_w: dict[str, float] = defaultdict(float)
+    per_item_counts: dict[str, list[int]] = defaultdict(list)
+    for g, w in zip(games, ws):
+        c = Counter(g.starting)
+        for k, qty in c.items():
+            if _cost(k) > 550 or k in ("tpscroll",):
+                continue
+            per_item_w[k] += w
+            per_item_counts[k].append(qty)
+    ranked = sorted(per_item_w.items(), key=lambda kv: -kv[1])
+    chosen: list[dict] = []
+    spent = 0
+    for k, w in ranked:
+        share = w / w_tot
+        if share < 0.25:
+            break
+        qty = max(1, int(round(statistics.median(per_item_counts[k]))))
+        unit = _cost(k)
+        while qty > 1 and spent + unit * qty > 650:
+            qty -= 1
+        if spent + unit * qty > 650 and len(chosen) >= 3:
+            continue
+        chosen.append({"key": k, "name": _name(k), "count": qty})
+        spent += unit * qty
+    if not chosen and exact:
+        cnt = Counter(exact)
+        return [{"key": k, "name": _name(k), "count": c} for k, c in cnt.items()], round(exact_n / n, 3)
+    return chosen, None
+
+
+def _game_weight(g: Game) -> float:
+    """Quality weight for choosing the most stable universal build items: winning high-MMR games
+    count more so grief/losing pub builds don't distort the universal build."""
+    w = 1.35 if g.win else 0.85
+    if (g.rank or 0) >= 70:
+        w *= 1.5
+    return w
+
+
+def _choice_weighted(values: list[tuple[str, int, float]], total_w: float, total_n: int,
+                     alt_min: float = ALT_MIN_SHARE) -> dict | None:
+    if not values:
+        return None
+    by_t: dict[str, list[int]] = defaultdict(list)
+    by_w: dict[str, float] = defaultdict(float)
+    for k, t, w in values:
+        by_t[k].append(t)
+        by_w[k] += w
+    ranked = sorted(by_w.items(), key=lambda kv: -kv[1])
+    main_k, _ = ranked[0]
+    main = _entry(main_k, by_t[main_k], len(by_t[main_k]) / total_n)
+    main["alternatives"] = [
+        _entry(k, by_t[k], len(by_t[k]) / total_n)
+        for k, _ in ranked[1:]
+        if len(by_t[k]) / total_n >= alt_min
+    ][:2]
+    return main
+
+
+def _rank_label(games: list[Game]) -> str | None:
+    ranks = [g.rank for g in games if g.rank]
+    if not ranks:
+        return None
+    med = statistics.median(ranks)
+    if med >= 80:
+        return "Immortal"
+    if med >= 70:
+        return "Divine+"
+    if med >= 50:
+        return "Legend+"
+    return None
+
+
+def universal_build(games: list[Game], hero_id: int, hero_key: str) -> dict | None:
+    """One stable, universal meta build synthesized across all parsed games for (hero, pos).
+    Uses winning/high-MMR weights to select items cleanly while reporting honest unweighted games & WR.
+    Works for both cores and supports (does not drop games with only 1 finished core item)."""
+    n = len(games)
+    if n < 5:
+        return None
+    wins = sum(g.win for g in games)
+    ws = [_game_weight(g) for g in games]
+    w_tot = sum(ws) or 1.0
+
+    starting, start_share = _starting_consensus(games, ws)
+
+    early = []
+    for k in {k for g in games for k in g.early}:
+        ts = [g.early[k] for g in games if k in g.early]
+        if len(ts) / n >= 0.24:
+            early.append(_entry(k, ts, len(ts) / n))
+    early.sort(key=lambda e: e["minute"])
+
+    boots = _choice_weighted([(g.boots[0], g.boots[1], w) for g, w in zip(games, ws) if g.boots], w_tot, n)
+    upgrade = _choice_weighted([(g.upgrade[0], g.upgrade[1], w) for g, w in zip(games, ws) if g.upgrade], w_tot, n)
+    if upgrade and upgrade["share"] < ALT_MIN_SHARE:
+        upgrade = None
+
+    # Universal core progression: walk slot-by-slot across all games using per-game pointers
+    core: list[dict] = []
+    ptr = [0] * n
+    shown: set[str] = set()
+    for slot in range(MAX_CORE):
+        nexts: list[tuple[int, str, int, float]] = []
+        for i, g in enumerate(games):
+            while ptr[i] < len(g.core) and g.core[ptr[i]][0] in shown:
+                ptr[i] += 1
+            if ptr[i] < len(g.core):
+                k, t = g.core[ptr[i]]
+                nexts.append((i, k, t, ws[i]))
+        if not nexts:
+            break
+        by_t: dict[str, list[int]] = defaultdict(list)
+        by_w: dict[str, float] = defaultdict(float)
+        for _, k, t, w in nexts:
+            by_t[k].append(t)
+            by_w[k] += w
+        ranked = sorted(by_w.items(), key=lambda kv: -kv[1])
+        main_k, _ = ranked[0]
+        main_t = by_t[main_k]
+        alt_min = ALT_MIN_SHARE if slot < 2 else LATE_ALT_MIN_SHARE
+        alts = [(k, by_t[k]) for k, _ in ranked[1:] if len(by_t[k]) / n >= alt_min][:2]
+        covered = len(main_t) + sum(len(ts) for _, ts in alts)
+        min_main = max(3, (0.10 if slot < 2 else CORE_SLOT_MIN_SHARE) * n)
+        min_cov = (0.25 if slot < 2 else CORE_SLOT_COVER) * n
+        if len(main_t) < min_main or covered < min_cov:
+            break
+        entry = _entry(main_k, main_t, len(main_t) / n)
+        entry["alternatives"] = [_entry(k, ts, len(ts) / n) for k, ts in alts]
+        core.append(entry)
+        shown |= {main_k} | {k for k, _ in alts}
+        for i, _, _, _ in nexts:
+            ptr[i] += 1
+
+    # Include Aghanim's Shard directly in universal core when bought in >= SHARD_CORE_SHARE of games
+    shard_ts = [g.later[SHARD] for g in games if SHARD in g.later]
+    if len(shard_ts) / n >= SHARD_CORE_SHARE and SHARD not in shown:
+        core.append(_entry(SHARD, shard_ts, len(shard_ts) / n) | {"alternatives": []})
+        shown.add(SHARD)
+
+    core.sort(key=lambda e: e["minute"])
+    early = [e for e in early if e["key"] not in shown]
+
+    situational = []
+    for k in {k for g in games for k in g.later} - shown:
+        if _cost(k) < 1000 and k != SHARD:
+            continue
+        with_k = [g for g in games if k in g.later]
+        if len(with_k) / n >= SITUATIONAL_MIN_SHARE:
+            situational.append(_entry(k, [g.later[k] for g in with_k], len(with_k) / n,
+                                      len(with_k), sum(g.win for g in with_k)))
+    situational.sort(key=lambda e: -e["share"])
+
+    return {
+        "title": "Универсальный · " + (" → ".join(e["name"] for e in core[:3]) or "основной билд"),
+        "universal": True,
+        "rank_label": _rank_label(games),
+        "games": n, "wins": wins, "wr": round(wins / n, 3), "reliable": n >= RELIABLE_GAMES,
+        "share": 1.0,
+        "starting": starting,
+        "starting_share": start_share,
+        "early": early, "boots": boots, "boots_upgrade": upgrade, "core": core,
+        "situational": situational[:10],
+        "skills": _skills(games, hero_key), "talents": _talents(games, hero_id, hero_key),
+    }
+
+
+def distinct_variants(universal: dict, variants: list[dict], max_variants: int = 2) -> list[dict]:
+    """Keep only variant builds whose first-2-item core opening genuinely differs from the universal build."""
+    uni_open = {e["key"] for e in universal["core"][:2]}
+    out = []
+    for v in variants:
+        v_open = {e["key"] for e in v["core"][:2]}
+        if v["games"] >= MIN_BUILD_GAMES and v["share"] >= 0.18 and v_open and v_open != uni_open:
+            out.append(v)
+        if len(out) >= max_variants:
+            break
+    return out
 
 
 def build_one(games: list[Game], hero_id: int, hero_key: str, total_games: int, sig: int = 2) -> dict:
     n = len(games)
     wins = sum(g.win for g in games)
-    starting_set, start_n = Counter(g.starting for g in games).most_common(1)[0]
-    start_counts = Counter(starting_set)
+    starting, start_share = _starting_consensus(games)
     early = []
     for k in {k for g in games for k in g.early}:
         ts = [g.early[k] for g in games if k in g.early]
@@ -291,10 +525,11 @@ def build_one(games: list[Game], hero_id: int, hero_key: str, total_games: int, 
 
     return {
         "title": " → ".join(e["name"] for e in core[:3]) or "без кора",
+        "rank_label": _rank_label(games),
         "games": n, "wins": wins, "wr": round(wins / n, 3), "reliable": n >= RELIABLE_GAMES,
         "share": round(n / total_games, 3),
-        "starting": [{"key": k, "name": _name(k), "count": c} for k, c in start_counts.items()],
-        "starting_share": round(start_n / n, 3),
+        "starting": starting,
+        "starting_share": start_share,
         "early": early, "boots": boots, "boots_upgrade": upgrade, "core": core,
         "situational": situational[:10],
         "skills": _skills(games, hero_key), "talents": _talents(games, hero_id, hero_key),

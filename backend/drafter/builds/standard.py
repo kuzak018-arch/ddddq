@@ -246,21 +246,25 @@ def approximate(b: dict) -> dict:
     ups = _choice([x for x in b["boots"] if x["key"] in BOOTS_UP])
     entry = lambda x: {"key": x["key"], "name": x["name"], "cost": x["cost"], "share": round(x["share"], 3),
                        "minute": x["minute"], "alternatives": []}
-    from .sequences import _parents
+    from .sequences import PURE_INTERMEDIATES, _is_core_candidate, _parents
     core_keys = {x["key"] for x in b["core"]} | {x["key"] for x in b["situational"]}
-    # intermediate components (Maelstrom -> Mjollnir, Yasha -> Sange and Yasha) are steps, not core items
-    part = lambda x: bool(_parents().get(x["key"], set()) & core_keys)
-    core = [x for x in b["core"] if not part(x)]
+    # intermediate components (Maelstrom -> Mjollnir, Yasha -> Sange and Yasha) are steps, not core items;
+    # Blink Dagger and Witch Blade stay because they are real early/mid core items upgraded much later
+    part = lambda x: x["key"] not in ("blink", "witch_blade") and bool(_parents().get(x["key"], set()) & core_keys)
+    core = [x for x in b["core"] if _is_core_candidate(x["key"]) and not part(x)]
+    rank_label = "Divine+" if b.get("bracket") == "DIVINE_IMMORTAL" else None
     return {
-        "title": "Популярные предметы", "approximate": True, "games": b["matches"], "wins": None,
+        "title": "Популярные предметы (Stratz)", "approximate": True, "rank_label": rank_label,
+        "games": b["matches"], "wins": None,
         "wr": b["hero_wr"], "reliable": False, "share": 1.0,
         "starting": [{"key": x["key"], "name": x["name"], "count": x.get("count", 1)} for x in b["starting"]],
         "starting_share": None,
-        "early": [entry(x) for x in b["early"] if not part(x)],  # Perseverance -> Battle Fury
+        "early": [entry(x) for x in b["early"] if x["key"] not in PURE_INTERMEDIATES and not part(x)],
         "boots": _choice(boots),
         "boots_upgrade": ups if ups and ups["share"] >= ALT_MIN_SHARE else None,
         "core": [entry(x) for x in core],
-        "situational": [entry(x) | {"wr": x.get("wr")} for x in b["situational"] if not part(x)],
+        "situational": [entry(x) | {"wr": x.get("wr")} for x in b["situational"]
+                        if _is_core_candidate(x["key"]) and not part(x)],
         "skills": synth_skills(b["hero"], b["skills"]), "skill_order": b["skills"], "talents": b["talents"],
     }
 

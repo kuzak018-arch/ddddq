@@ -3,10 +3,10 @@
  * ("or" alternatives with share), core items in order with median timings and alternatives,
  * situational items, skill order by level and talents from the same games.
  */
-import { ChevronsUp, Crosshair, Flag, Footprints, Gem, GitFork, ListOrdered, Shuffle, Sunrise } from './glyphs';
+import { ChevronsUp, Crosshair, Flag, Footprints, Gem, GitFork, ListOrdered, RefreshCw, Shuffle, Sunrise } from './glyphs';
 import { createContext, useContext, useEffect, useState } from 'react';
 
-import { useTopTimings } from '../api/hooks';
+import { useRetryBuild, useTopTimings } from '../api/hooks';
 import type { AbilityInfo, Build, BuildEntry, BuildsResponse, VsItem } from '../api/types';
 import { AbilityIcon, TalentIcon } from './Ability';
 import { Ti } from './Icons';
@@ -178,14 +178,15 @@ function BuildBody({ b, vs, reliableGames, ab }: { b: Build; vs: VsItem[]; relia
         <b>{b.title}</b>
         {b.approximate ? (
           <span className="pill warn" title="Нет покупок по матчам: популярность предметов в среднем">
-            приблизительно
+            приблизительно{b.rank_label ? ` · ${b.rank_label}` : ''}
           </span>
         ) : (
           <span className="muted">
+            {b.rank_label && <span className="pill">{b.rank_label}</span>}{' '}
             {b.games} игр · винрейт <b className={(b.wr ?? 0) >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(b.wr)}</b>
             {!b.reliable && (
               <span className="pill warn" title={`Меньше ${reliableGames} игр — винрейт может сильно ошибаться`}>
-                ненадёжно
+                мало игр
               </span>
             )}
           </span>
@@ -195,8 +196,8 @@ function BuildBody({ b, vs, reliableGames, ab }: { b: Build; vs: VsItem[]; relia
       {vs.length > 0 && (
         <section className="build__vs">
           <h4>
-          <Ti icon={Crosshair} />
-          Против этого драфта</h4>
+            <Ti icon={Crosshair} />
+            Против этого драфта</h4>
           <ul>
             {vs.map((v) => (
               <li key={v.item} className={v.rare_on_hero ? 'is-rare' : ''}>
@@ -239,8 +240,8 @@ function BuildBody({ b, vs, reliableGames, ab }: { b: Build; vs: VsItem[]; relia
       {b.early.length > 0 && (
         <section className="build__group">
           <h4>
-          <Ti icon={Sunrise} />
-          Ранние</h4>
+            <Ti icon={Sunrise} />
+            Ранние</h4>
           <ul className="bv__steps">
             {b.early.map((e) => (
               <Step key={e.key} e={e} />
@@ -285,8 +286,8 @@ function BuildBody({ b, vs, reliableGames, ab }: { b: Build; vs: VsItem[]; relia
       {b.situational.length > 0 && (
         <section className="build__group">
           <h4>
-          <Ti icon={Shuffle} />
-          Ситуативные</h4>
+            <Ti icon={Shuffle} />
+            Ситуативные</h4>
           <div className="build__items">
             {b.situational.map((it) => (
               <div
@@ -325,48 +326,80 @@ export function BuildView({ r, vs }: { r: BuildsResponse; vs: VsItem[] }) {
   useEffect(() => setTab(0), [r.hero, r.pos, r.mode]);
   const b = all[Math.min(tab, all.length - 1)];
   const tt = useTopTimings(r.hero, r.pos).data;
+  const retry = useRetryBuild();
+  const hasUniversal = all.some((x) => x.universal);
   return (
     <TopTimes.Provider value={tt && tt.games ? tt.items : undefined}>
-    <div className="bv">
-      {r.requested_pos && (
-        <p className="hint">
-          На позиции {r.requested_pos} этого героя почти не играют — билд для позиции {r.pos}.
-        </p>
-      )}
-      {r.status === 'loading' && (
-        <div className="bv__loading">
-          <span>
-            Загружаю матчи из Stratz: {r.progress.have} из {r.target}
-            {r.games < r.min_games ? ' — пока показываю приблизительный билд' : ''}
-          </span>
-          <div className="winbar__track">
-            <div className="winbar__fill" style={{ width: `${Math.min(100, (100 * r.progress.have) / r.target)}%` }} />
+      <div className="bv">
+        {r.requested_pos && (
+          <p className="hint">
+            На позиции {r.requested_pos} этого героя почти не играют — билд для позиции {r.pos}.
+          </p>
+        )}
+        {r.status === 'loading' && (
+          <div className="bv__loading">
+            <span>
+              Загружаю топ-матчи из Stratz (Divine+): {r.progress.have} из {r.target}
+              {r.games < r.min_games ? ' — пока показываю приблизительный билд' : ''}
+            </span>
+            <div className="winbar__track">
+              <div className="winbar__fill" style={{ width: `${Math.min(100, (100 * r.progress.have) / r.target)}%` }} />
+            </div>
           </div>
-        </div>
-      )}
-      {r.error && <p className="warn">{r.error}</p>}
-      {r.status !== 'loading' && r.note && (
-        <p className="muted small">
-          Загружено {r.games} из {r.target} матчей. {r.note}
-        </p>
-      )}
-      {all.length > 1 && (
-        <Segmented
-          small
-          value={tab}
-          onChange={setTab}
-          options={all.map((x, i) => ({ value: i, label: `Билд ${i + 1} · ${fmtPct(x.share, 0)}`, title: x.title }))}
-        />
-      )}
-      {b ? <BuildBody b={b} vs={vs} reliableGames={r.reliable_games} ab={r.abilities ?? {}} /> : <p className="muted">Пока нет данных.</p>}
-      <section className="build__group">
-        <h4>
-          <Ti icon={Gem} />
-          Нейтральные предметы
-        </h4>
-        <NeutralItems hero={r.hero} pos={r.pos} />
-      </section>
-    </div>
+        )}
+        {r.error && (
+          <div className="row">
+            <p className="warn">{r.error}</p>
+            <button
+              className="btn"
+              disabled={retry.isPending}
+              onClick={() => retry.mutate({ hero: r.hero, pos: r.pos, mode: r.mode })}
+            >
+              <Ti icon={RefreshCw} />
+              Повторить
+            </button>
+          </div>
+        )}
+        {r.status !== 'loading' && r.note && (
+          <div className="row">
+            <p className="muted small">
+              Загружено {r.progress.have} из {r.target} матчей. {r.note}
+            </p>
+            <button
+              className="btn"
+              disabled={retry.isPending}
+              onClick={() => retry.mutate({ hero: r.hero, pos: r.pos, mode: r.mode })}
+            >
+              <Ti icon={RefreshCw} />
+              Догрузить
+            </button>
+          </div>
+        )}
+        {all.length > 1 && (
+          <Segmented
+            small
+            value={tab}
+            onChange={setTab}
+            options={all.map((x, i) => ({
+              value: i,
+              label: x.universal
+                ? 'Универсальный'
+                : hasUniversal
+                  ? `Вариант ${i} · ${fmtPct(x.share, 0)}`
+                  : `Билд ${i + 1} · ${fmtPct(x.share, 0)}`,
+              title: x.title,
+            }))}
+          />
+        )}
+        {b ? <BuildBody b={b} vs={vs} reliableGames={r.reliable_games} ab={r.abilities ?? {}} /> : <p className="muted">Пока нет данных.</p>}
+        <section className="build__group">
+          <h4>
+            <Ti icon={Gem} />
+            Нейтральные предметы
+          </h4>
+          <NeutralItems hero={r.hero} pos={r.pos} />
+        </section>
+      </div>
     </TopTimes.Provider>
   );
 }

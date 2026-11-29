@@ -56,8 +56,8 @@ export function BuildsPage() {
           value={mode}
           onChange={setMode}
           options={[
-            { value: 'all', label: 'Legend+ на позиции' },
-            { value: 'specialists', label: 'Специалисты', title: 'Игроки с 30+ играми на герое за сезон (лидерборд Stratz)' },
+            { value: 'all', label: 'Топ MMR (Divine+)', title: 'Свежие матчи Divine+ и Immortal с Stratz — стабильный универсальный билд' },
+            { value: 'specialists', label: 'Специалисты', title: 'Игроки Divine+/Immortal с 30+ играми на герое за сезон (лидерборд Stratz)' },
           ]}
         />
         <span className="label">

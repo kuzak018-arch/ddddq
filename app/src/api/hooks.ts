@@ -132,11 +132,22 @@ export function useBuild(hero: number | null, pos: number, enemies: number[], fa
     queryKey: ['build', hero, pos, enemies, fallback, mode],
     enabled: !!hero,
     retry: false,
-    refetchInterval: (q) => (q.state.data?.build.status === 'loading' ? 3000 : false),
+    refetchInterval: (q) => (q.state.data?.build.status === 'loading' ? 1500 : false),
     queryFn: async () => {
       if (enemies.length)
         return api<{ build: BuildsResponse; vs: VsItem[] }>(`/builds/${hero}/vs`, { body: { enemies, pos, fallback, mode } });
       return { build: await api<BuildsResponse>(`/builds/${hero}?pos=${pos}&fallback=${fallback}&mode=${mode}`), vs: [] as VsItem[] };
+    },
+  });
+}
+
+export function useRetryBuild() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ hero, pos, mode }: { hero: number; pos: number; mode: 'all' | 'specialists' }) =>
+      api<BuildsResponse>(`/builds/${hero}?pos=${pos}&mode=${mode}&force=true`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['build'] });
     },
   });
 }
