@@ -268,7 +268,6 @@ export function EnemiesMode({ enemies }: { enemies: number[] }) {
   if (!q.data) return <p className="muted ov__center">Загружаю способности…</p>;
   return (
     <div className="ov__enemies">
-      <p className="hint">Перезарядки — справочно по уровням: когда враг применил способность, программа не видит.</p>
       {q.data.heroes.map((h) => (
         <section key={h.hero} className="ov__enemy">
           <div className="ov__enemy-head">

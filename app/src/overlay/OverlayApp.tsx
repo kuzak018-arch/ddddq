@@ -18,14 +18,12 @@ import { useBans, useEvaluate, useHeroes, usePlan, useSettingsFromOtherWindow, u
 import type { GamePlan, TopVs } from '../api/types';
 import { Skills } from '../components/BuildView';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
-import { NeutralItems } from '../components/NeutralItems';
 import { EnemiesMode, WinStrip } from './InGame';
 import { LiveHints, useBuildPlan, useDraftRequest, useMe } from './live';
 import { WidgetsController, WidgetsMenu } from './Widgets';
-import { SteamGuideCompact } from '../components/SteamGuides';
 import { IconClose } from '../components/Icons';
-import { LaneCard, LaneView } from '../components/LaneView';
-import { fmtPct, fmtSigned, HeroIcon, HowTo, ItemIcon, plural } from '../components/ui';
+import { LaneView } from '../components/LaneView';
+import { fmtPct, fmtSigned, HeroIcon, ItemIcon, plural } from '../components/ui';
 import { onOverlayStatus, overlayStatus, setClickThrough, setOverlayEffect, showOverlay } from '../lib/overlay';
 import { useResolvedTheme } from '../lib/theme';
 import { useDraft } from '../state/draft';
@@ -64,11 +62,10 @@ export function OverlayApp() {
     overlayStatus().then((s) => setCT(s.click_through));
     return onOverlayStatus((s) => setCT(s.click_through));
   }, []);
-  // Acrylic blurs the game behind the window; in a running match (or by choice) a plain tint is cheaper
-  // (the tint follows the opacity slider once it stops moving: re-applying Acrylic makes it flash)
+  // Acrylic blurs the game behind the window; airy low-alpha tint keeps the Liquid Glass look
   useEffect(() => {
     const want = perf ? 'tint' : ov.effect;
-    const t = setTimeout(() => void setOverlayEffect(want, 40 + ov.opacity * 80).then(setEffectInUse), 300);
+    const t = setTimeout(() => void setOverlayEffect(want, 16 + ov.opacity * 44).then(setEffectInUse), 300);
     return () => clearTimeout(t);
   }, [ov.effect, ov.opacity, perf]);
   useEffect(() => {
@@ -173,7 +170,7 @@ export function OverlayApp() {
         </div>
       )}
       <footer className="ov__foot">
-        <span>{ov.toggle} — скрыть</span>
+        <span className="ov__key" title={`${ov.toggle} — скрыть / показать оверлей`}>{ov.toggle}</span>
         <input
           className="ov__opacity"
           type="range"
@@ -208,15 +205,14 @@ function ReadStatus() {
     queryFn: () => api<{ enabled: boolean; cautious: boolean; running: boolean; last_read: number | null; locked: number }>('/vision/status'),
     refetchInterval: phase === 'draft' ? 4000 : 20000,
   }).data;
-  let text = 'экран выкл.';
+  let text = 'экран выкл';
   let on = false;
   if (st?.enabled) {
     const fresh = st.last_read && Date.now() / 1000 - st.last_read < 15;
     if (phase === 'draft' && fresh) {
-      text = 'драфт с экрана';
+      text = 'экран';
       on = true;
-    } else text = phase === 'draft' ? 'читаю экран…' : 'ждёт драфта';
-    if (st.cautious) text += ' · учится';
+    } else text = phase === 'draft' ? 'читаю…' : 'ждёт';
   }
   return (
     <span className={`ov-status ${on ? 'is-on' : ''}`} title={
@@ -268,8 +264,6 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
   const taken = new Set([...req.allies, ...req.enemies, ...req.bans]);
   const p = ev.data?.p_win ?? 0.5;
   const me = useMe(req);
-  const top = s.data?.main[0]?.hero ?? null;
-  const laneHero = me ?? top;
   const name = (h: number | null) => (h ? (heroes?.byId.get(h)?.name ?? '') : '');
   return (
     <div className="ov__draft">
@@ -300,11 +294,6 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
           <b className="c-bad">{fmtPct(1 - p)}</b>
         </div>
       </div>
-      {req.enemies.length > 0 && laneHero && (
-        <div className="ov-lanebox">
-          <LaneCard hero={laneHero} pos={req.pos!} enemies={req.enemies} when={!me && top ? `если возьмёшь ${name(top)}` : undefined} />
-        </div>
-      )}
       <div className="ov-picks__head">
         <span className="kicker">Лучшие пики · pos {req.pos}</span>
         <span className="ov-pos">
@@ -404,34 +393,35 @@ function Pill({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** «Игра»: the build first (what to buy now), then the plan for this draft, then the lane on demand. */
+/** «Игра»: самое нужное в матче — live-подсказка, единый билд + ситуативка, краткий план и линия по клику. */
 function GameMode() {
   const [lane, setLane] = useState(false);
+  const req = useDraftRequest();
+  const hasDraft = req.allies.length > 0 || req.enemies.length > 0;
   return (
     <div className="ov__game">
       <BuildMode />
-      <section className="ov__game-part">
-        <span className="kicker">План на игру</span>
-        <PlanMode />
-      </section>
-      <section className="ov__game-part">
-        <button className={`ov__more ${lane ? 'is-open' : ''}`} onClick={() => setLane((v) => !v)} aria-expanded={lane}>
-          <i aria-hidden>▸</i> Линия: кто против меня и как она обычно идёт
-        </button>
-        <AnimatePresence initial={false}>
-          {lane && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              style={{ overflow: 'hidden' }}
-            >
-              <LaneMode />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </section>
+      {hasDraft && <PlanMode />}
+      {req.enemies.length > 0 && (
+        <section className="ov-card ov-card--tight">
+          <button className={`ov__more ${lane ? 'is-open' : ''}`} onClick={() => setLane((v) => !v)} aria-expanded={lane}>
+            <i aria-hidden>▸</i> Линия против врагов
+          </button>
+          <AnimatePresence initial={false}>
+            {lane && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                style={{ overflow: 'hidden' }}
+              >
+                <LaneMode />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+      )}
     </div>
   );
 }
@@ -472,9 +462,9 @@ function TopVsBuild({ vs, title }: { vs: TopVs; title: React.ReactNode }) {
 }
 
 function BuildMode() {
-  const { d, req, allies, hero, build, topVs, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
+  const { d, req, allies, hero, build, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
   const hints = useUi((s) => s.overlay.hints);
-  if (!hero) return <p className="muted ov__center">Выбери своего героя в драфте — здесь появится билд против врагов.</p>;
+  if (!hero) return <p className="muted ov__center">Выбери героя в драфте — здесь появятся билд, прокачка и ситуативные предметы.</p>;
   return (
     <div className="ov__build">
       {d.phase === 'game' && hints && (
@@ -503,38 +493,37 @@ function BuildMode() {
         const b = r.builds[0] ?? r.approximate;
         return (
           <>
-            {r.requested_pos && (
-              <p className="hint">
-                На позиции {r.requested_pos} этого героя почти не играют — билд для позиции {r.pos}.
-              </p>
-            )}
-            {r.status === 'loading' && <p className="hint">Загружаю матчи: {r.progress.have} из {r.target}…</p>}
-            {found && <TopVsBuild vs={found} title="Игры топов против такого драфта" />}
-            {laneVs && (
+            {r.status === 'loading' && <p className="hint">Обновляю топ-матчи: {r.progress.have}/{r.target}…</p>}
+            {found ? (
+              <TopVsBuild vs={found} title="Билд топов против этого драфта" />
+            ) : laneVs ? (
               <TopVsBuild
                 vs={laneVs}
                 title={
                   <>
-                    Игры топов против твоей линии{' '}
+                    Билд топов против линии{' '}
                     {laneVs.lane.map((h) => (
                       <HeroIcon key={h} id={h} size="xs" />
                     ))}
                   </>
                 }
               />
-            )}
-            {!shownVs && (topVs?.loading || topVs?.lane?.loading) && <p className="hint">Ищу игры топов против такого драфта…</p>}
+            ) : null}
             {b && (
-              <>
-                <span className="kicker">
-                  {found ? 'Обычный билд героя' : b.approximate ? 'Популярные предметы (приблизительно)' : `${b.title} · ${b.games} игр · ${Math.round((b.wr ?? 0) * 100)}%`}
-                </span>
-                <div className="ov__items">
-                  {b.boots && <ItemIcon k={b.boots.key} title={`${b.boots.name} ~${Math.round(at(b.boots.key, b.boots.minute))} мин`} size={found ? 26 : 34} />}
-                  {b.core.map((it) => (
-                    <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(at(it.key, it.minute))} мин`} size={found ? 26 : 34} />
-                  ))}
-                </div>
+              <section className="ov-card">
+                {!shownVs && (
+                  <>
+                    <span className="kicker">
+                      {b.approximate ? 'Билд героя' : `${b.title} · ${b.games} игр · ${Math.round((b.wr ?? 0) * 100)}%`}
+                    </span>
+                    <div className="ov__items">
+                      {b.boots && <ItemIcon k={b.boots.key} title={`${b.boots.name} ~${Math.round(at(b.boots.key, b.boots.minute))} мин`} size={34} />}
+                      {b.core.map((it) => (
+                        <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(at(it.key, it.minute))} мин`} size={34} />
+                      ))}
+                    </div>
+                  </>
+                )}
                 {(b.skills.length > 0 || (b.skill_order?.length ?? 0) > 0) && (
                   <>
                     <span className="kicker">Прокачка</span>
@@ -543,21 +532,23 @@ function BuildMode() {
                     </div>
                   </>
                 )}
-              </>
+              </section>
             )}
-            {hero && <NeutralItems hero={hero} pos={r.pos} compact />}
-            {hero && <SteamGuideCompact hero={hero} />}
-            {build.data.vs.length > 0 && <span className="kicker">Против этого драфта</span>}
-            <ul className="ov__vs">
-              {build.data.vs.slice(0, 5).map((v) => (
-                <li key={v.item} className={v.rare_on_hero ? 'is-rare' : ''}>
-                  <ItemIcon k={v.item} title={v.name} size={30} />
-                  <span>
-                    <b>{v.name}</b> {v.reasons[0]?.text}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {build.data.vs.length > 0 && (
+              <section className="ov-card">
+                <span className="kicker">Ситуативка против врагов</span>
+                <ul className="ov__vs">
+                  {build.data.vs.slice(0, 4).map((v) => (
+                    <li key={v.item} className={v.rare_on_hero ? 'is-rare' : ''}>
+                      <ItemIcon k={v.item} title={v.name} size={28} />
+                      <span>
+                        <b>{v.name}</b> {v.reasons[0]?.text}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </>
         );
       })()}
@@ -571,27 +562,28 @@ const KILL: Record<'kill' | 'team' | 'avoid', { text: string; cls: string }> = {
   avoid: { text: 'не трогай один', cls: 'c-bad' },
 };
 
-/** «План»: when we are strongest, how to play and how to finish this draft, whom my hero can kill. */
+/** «План»: пики силы по минутам, 2 ключевых тезиса и кого можно ловить. */
 function PlanMode() {
   const d = useDraft();
   const req = useDraftRequest();
   const me = useMe(req);
   const plan = usePlan(req.allies, req.enemies, me, d.phase === 'game');
   const p = plan.data;
-  if (!req.allies.length && !req.enemies.length) return <p className="muted ov__center">Заполни драфт — здесь появится план на игру.</p>;
+  if (!p) return null;
+  if (!p.timing && !p.tips.length && !(me && p.kill.length)) return null;
   return (
-    <div className="ov__plan">
-      {plan.error && <p className="muted">{(plan.error as Error).message}</p>}
-      {p?.timing && <TimingBar t={p.timing} />}
-      {p?.tips.map((t, i) => (
+    <section className="ov-card ov__plan">
+      <span className="kicker">План на игру</span>
+      {p.timing && <TimingBar t={p.timing} />}
+      {p.tips.slice(0, 2).map((t, i) => (
         <p key={i} className={`ov__tip is-${t.kind}`}>
           {t.text}
         </p>
       ))}
-      {me && p && p.kill.length > 0 && (
+      {me && p.kill.length > 0 && (
         <div className="ov__kill">
           <span className="kicker">
-            Кого ловить{p.minute != null ? ` · ${Math.floor(p.minute)} мин` : ''}
+            Цели{p.minute != null ? ` · ${Math.floor(p.minute)} мин` : ''}
           </span>
           {p.kill.map((k) => (
             <div key={k.hero} className="ov__kill-row">
@@ -602,12 +594,7 @@ function PlanMode() {
           ))}
         </div>
       )}
-      {!me && req.allies.length > 0 && <p className="hint">Отметь своего героя (выше, «Мой герой») — появится, кого ловить.</p>}
-      <HowTo>
-        Окна — по винрейту героев в коротких и длинных играх, «кого ловить» — по контрпикам, живучести и побегу героев. Предметов и уровней
-        в настоящей игре программа не видит.
-      </HowTo>
-    </div>
+    </section>
   );
 }
 
