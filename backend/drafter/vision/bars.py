@@ -43,8 +43,10 @@ def bar_runs(frame: np.ndarray) -> tuple[list[tuple[int, int]], int]:
         return [], 0
     top = next(y for y, c in enumerate(counts) if c >= 2)
     peak = max(counts[top: top + 4])
-    bottom = top
-    while bottom < len(counts) and counts[bottom] >= max(2, 0.6 * peak):
+    need = max(2, 0.6 * peak)
+    top = next((y for y in range(top, min(len(counts), top + 4)) if counts[y] >= need), top)
+    bottom = top + 1
+    while bottom < len(counts) and counts[bottom] >= need:
         bottom += 1
     votes = colored[top:bottom].mean(axis=0) >= 0.6
     return [(a, b) for a, b in _runs(votes) if lo <= b - a <= hi], bottom

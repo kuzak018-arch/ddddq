@@ -39,16 +39,20 @@ REPEATED_SLOTS = 3      # one hero «found» in this many pick slots of a frame:
 QUARANTINE = config.DATA / "vision" / "learned-quarantine"
 
 # The finer search: the slot's upper part (above the rank plate that Dota draws over the lower half
-# of a portrait: «Легенда V», «Властелин II») is looked for inside each candidate's art, zoomed in
-# up to 1.7x and shifted anywhere (normalised cross-correlation, cv2.matchTemplate). The game shows
-# the art zoomed and cropped differently by phase and UI scale; a fixed crop-to-crop comparison
-# lost half the slots on such frames. The quick comparison above picks the candidates first.
+# of a portrait: «Легенда V», «Властелин II») is looked for inside each candidate's art in full
+# 3-channel colour (BGR), zoomed in up to ~1.7x and shifted anywhere (normalised cross-correlation,
+# cv2.matchTemplate). Using colour instead of greyscale stops dark slate empty slots and level flags
+# from matching red/fiery heroes, while the pre-normalisation texture/contrast gate rejects empty
+# slots (even with Dota profile level flags) and translucent hovered («shadow») picks.
 SLIDE_W = 40               # the slot is brought to this width for the search
-SLIDE_TOP = 0.55           # share of the slot height searched (the plate covers the rest)
-SLIDE_SCALES = (1.0, 1.12, 1.25, 1.4, 1.55, 1.7)
-SLIDE_CANDIDATES = 40
-SLIDE_MIN_SCORE = 0.80     # measured on the user's frames: right heroes 0.82-0.99, unknown portraits <= 0.83 with no lead
-SLIDE_MIN_MARGIN = 0.06
+SLIDE_TOP = 0.56           # share of the slot height searched (the plate covers the rest)
+SLIDE_SCALES = (1.0, 1.14, 1.30, 1.48, 1.68)
+SLIDE_CANDIDATES = 48
+SLIDE_MIN_SCORE = 0.76     # measured on 534 real frames: locked heroes 0.80-0.99, noise/hovers <= 0.77
+SLIDE_MIN_MARGIN = 0.08
+EMPTY_FLAT_MAX = 0.46      # empty slots with level flags have 54-74% flat pixels (real heroes median 13%)
+EMPTY_GRAD_MIN = 18.0      # median Sobel gradient in top portrait band (empty/hovers 5-16, real median 81)
+EMPTY_DYN_MIN = 48.0       # p95-p5 luminance range (translucent hovers 20-45, real median 161)
 
 
 @dataclass
@@ -153,27 +157,73 @@ def _art(aspect_key: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def _slide_prep(img_bgr: np.ndarray, width: int) -> np.ndarray:
-    grey = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY) if img_bgr.ndim == 3 else img_bgr
-    h = max(4, int(round(width * grey.shape[0] / grey.shape[1])))
-    return cv2.GaussianBlur(cv2.resize(grey, (width, h), interpolation=cv2.INTER_AREA), (3, 3), 0)
+    bgr = cv2.cvtColor(img_bgr, cv2.COLOR_GRAY2BGR) if img_bgr.ndim == 2 else img_bgr[:, :, :3]
+    h = max(4, int(round(width * bgr.shape[0] / bgr.shape[1])))
+    return cv2.GaussianBlur(cv2.resize(bgr, (width, h), interpolation=cv2.INTER_AREA), (3, 3), 0)
+
+
+def _same_art(a: np.ndarray, b: np.ndarray) -> bool:
+    """True when the shipped template and the downloaded CDN icon are essentially the same picture."""
+    sa = cv2.resize(a, (24, 14), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
+    sb = cv2.resize(b, (24, 14), interpolation=cv2.INTER_AREA).astype(np.float32).ravel()
+    sa -= sa.mean()
+    sb -= sb.mean()
+    denom = (np.linalg.norm(sa) * np.linalg.norm(sb)) + 1e-6
+    return float((sa @ sb) / denom) >= 0.97
 
 
 @lru_cache(maxsize=4)
 def _slide_art() -> dict[int, list[np.ndarray]]:
-    """Every hero's art (both copies), greyscale, at each search scale."""
+    """Every hero's art (deduplicated when shipped and CDN copies match), BGR, at each search scale."""
     out: dict[int, list[np.ndarray]] = {}
     for h in constants.hero_index():
+        kept: list[np.ndarray] = []
         for art in template_paths(h["key"]):
             img = _read(art)
             if img is None:
                 continue
+            if any(_same_art(img, prev) for prev in kept):
+                continue
+            kept.append(img)
             out.setdefault(h["id"], []).extend(_slide_prep(img, int(round(SLIDE_W * s))) for s in SLIDE_SCALES)
     return out
 
 
 def _slide_target(crop_bgr: np.ndarray) -> np.ndarray:
     small = _slide_prep(crop_bgr, SLIDE_W)
-    return small[: max(4, int(small.shape[0] * SLIDE_TOP))]
+    top = small[: max(4, int(small.shape[0] * SLIDE_TOP))]
+    # Trim 2px slanted left/right borders when wide enough
+    return top[:, 2:-2] if top.shape[1] >= 12 else top
+
+
+def _is_empty_or_hover(crop_bgr: np.ndarray) -> bool:
+    """Reject empty slots (including those with Dota profile level flags) and translucent hovered
+    («shadow») picks before template normalisation erases their low contrast."""
+    h, w = crop_bgr.shape[:2]
+    y0, y1 = int(h * 0.04), max(4, int(h * 0.58))
+    x0, x1 = int(w * 0.10), max(4, int(w * 0.90))
+    inner = crop_bgr[y0:y1, x0:x1]
+    if inner.size == 0:
+        return True
+    g = cv2.cvtColor(inner, cv2.COLOR_BGR2GRAY).astype(np.float32) if inner.ndim == 3 else inner.astype(np.float32)
+    if float(g.std()) < EMPTY_STD:
+        return True
+    p5, p95 = np.percentile(g, [5, 95])
+    dyn = float(p95 - p5)
+    if dyn < EMPTY_DYN_MIN:
+        return True
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
+    grad = np.hypot(gx, gy)
+    flat = float((grad < 18.0).mean())
+    grad_med = float(np.median(grad))
+    # Empty slots with profile level flags have a large flat dark-slate background and weak median gradient,
+    # whereas high-contrast bright/smooth heroes (e.g. KotL, Witch Doctor) have dyn > 150 or strong gradient.
+    if flat >= EMPTY_FLAT_MAX and grad_med < 24.0 and dyn < 150.0:
+        return True
+    if grad_med < EMPTY_GRAD_MIN and dyn < 120.0:
+        return True
+    return False
 
 
 def _slide_score(target: np.ndarray, templates: list[np.ndarray]) -> float:
@@ -251,6 +301,8 @@ class TemplateBank:
         grey_raw = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY)
         if grey_raw.std() < EMPTY_STD:
             return SlotResult(None, 0.0, 0.0, [], empty=True)
+        if not ban and _is_empty_or_hover(crop_bgr):
+            return SlotResult(None, 0.0, 0.0, [], empty=True)
         ranked = self.quick(crop_bgr, ban)
         if ban:   # greyed-out ban portraits: the quick comparison on brightness alone
             (h1, s1), (_, s2) = ranked[0], ranked[1]
@@ -272,9 +324,9 @@ class TemplateBank:
             fine.append((hid, v))
         fine.sort(key=lambda kv: -kv[1])
         (h1, s1), (_, s2) = fine[0], fine[1]
-        # the calibration's limits are for the quick score: stricter ones (cautious) raise the finer ones as much
-        need_score = SLIDE_MIN_SCORE + max(0.0, threshold - 0.55)
-        need_margin = max(SLIDE_MIN_MARGIN, margin - 0.02)
+        # the calibration's limits are for the quick score: stricter ones (cautious) raise the finer ones gently
+        need_score = SLIDE_MIN_SCORE + max(0.0, threshold - 0.55) * 0.6
+        need_margin = max(SLIDE_MIN_MARGIN, margin)
         ok = s1 >= need_score and s1 - s2 >= need_margin
         res = SlotResult(h1 if ok else None, round(s1, 4), round(s1 - s2, 4), [(h, round(s, 4)) for h, s in fine[:3]])
         if len(self._cache) > 256:

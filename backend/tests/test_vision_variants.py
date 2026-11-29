@@ -133,3 +133,21 @@ def test_zoomed_portraits_of_the_pick_phase_are_read_or_left_empty():
     got = [keys.get(r.hero) for g in ("radiant", "dire") for r in res[g]]
     for i, hero in {0: "kez", 3: "dragon_knight", 6: "nevermore", 8: "ursa", 9: "venomancer"}.items():
         assert got[i] == hero
+
+
+@needs_heroes
+def test_empty_slot_with_level_flag_and_translucent_hover_are_rejected():
+    """Empty slots with Dota profile level flags and faded hovered («shadow») picks must stay empty."""
+    # Empty dark slate slot with a bright white/grey pennant flag in the upper middle
+    empty_flag = np.full((74, 110, 3), (62, 54, 46), np.uint8)
+    pts = np.array([[38, 12], [72, 12], [68, 30], [38, 30]], np.int32)
+    cv2.fillPoly(empty_flag, [pts], (185, 190, 196))
+    cv2.putText(empty_flag, "86", (46, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (70, 75, 85), 1)
+    assert matcher._is_empty_or_hover(empty_flag)
+
+    # Translucent 22%-opacity hover blended over dark slate background
+    art = cv2.resize(matcher._read(matcher.template_path("broodmother")), (110, 74), interpolation=cv2.INTER_AREA)
+    bg = np.full_like(art, (65, 58, 50))
+    hover = cv2.addWeighted(art, 0.22, bg, 0.78, 0)
+    assert matcher._is_empty_or_hover(hover)
+    assert not matcher._is_empty_or_hover(art)
