@@ -420,6 +420,36 @@ def universal_build(games: list[Game], hero_id: int, hero_key: str) -> dict | No
         core.append(_entry(SHARD, shard_ts, len(shard_ts) / n) | {"alternatives": []})
         shown.add(SHARD)
 
+    # Flexible heroes (especially pos 4/5 supports like Undying) split first-item order across 8-10
+    # items so strict slot-by-slot pointers can exit early with 0-2 core items. Backfill up to 4
+    # core items by overall weighted buy-share across all games so every hero gets a complete build.
+    if len(core) < 3:
+        pool_t: dict[str, list[int]] = defaultdict(list)
+        pool_w: dict[str, float] = defaultdict(float)
+        boot_keys = ({boots["key"]} if boots else set()) | ({upgrade["key"]} if upgrade else set())
+        for g, w in zip(games, ws):
+            seen_g: set[str] = set()
+            for k, t in g.core:
+                if k in shown or k in boot_keys or k in seen_g:
+                    continue
+                seen_g.add(k)
+                pool_t[k].append(t)
+                pool_w[k] += w
+            for k, t in g.later.items():
+                if k in shown or k in boot_keys or k in seen_g or (_cost(k) < 1500 and k != SHARD):
+                    continue
+                seen_g.add(k)
+                pool_t[k].append(t)
+                pool_w[k] += w
+        for k, _ in sorted(pool_w.items(), key=lambda kv: -kv[1]):
+            if len(core) >= 4:
+                break
+            ts = pool_t[k]
+            if len(ts) / n < 0.14 or len(ts) < 3:
+                continue
+            core.append(_entry(k, ts, len(ts) / n) | {"alternatives": []})
+            shown.add(k)
+
     core.sort(key=lambda e: e["minute"])
     early = [e for e in early if e["key"] not in shown]
 

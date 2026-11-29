@@ -61,7 +61,15 @@ def networth_pace(live: dict, hero_id: int, pos: int) -> dict | None:
         now = 625 + live["gpm"] * (live["clock"] / 60)   # starting gold + the average earned
     top, n = curve_median(hero_id, pos, minute)
     if top is None or n < MIN_CURVES:
-        return None
+        # Fallback when top-player curves aren't cached for this hero yet: OpenDota GPM benchmark
+        data = benchmark(hero_id)
+        gpm_rows = (data or {}).get("gpm") or []
+        ref_gpm = _value_at(gpm_rows, 0.70 if pos in FARMING else 0.50)
+        if not ref_gpm:
+            return None
+        top = 625 + ref_gpm * minute
+        n = 0
+        estimated = True
     ratio = now / top
     return {"minute": minute, "now": round(now), "top": round(top), "diff": round(now - top), "ratio": round(ratio, 2),
             "games": n, "estimated": estimated,

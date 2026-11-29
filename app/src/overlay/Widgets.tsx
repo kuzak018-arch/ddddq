@@ -25,7 +25,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const box = useRef<HTMLDivElement>(null);
   useSettingsFromOtherWindow();
-  useFitToContent(box);
+  useFitToContent(box, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
     document.documentElement.dataset.theme = theme;
@@ -72,15 +72,27 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
           </span>
         )}
         {ready &&
-          (kind === 'timers' ? <TimersWidget /> : kind === 'now' ? <NowWidget /> : kind === 'creeps' ? <CreepsWidget /> : kind === 'networth' ? <NetworthWidget /> : <GoldWidget />)}
+          (kind === 'timers' ? (
+            <TimersWidget />
+          ) : kind === 'now' ? (
+            <NowWidget />
+          ) : kind === 'creeps' ? (
+            <CreepsWidget edit={edit} />
+          ) : kind === 'networth' ? (
+            <NetworthWidget edit={edit} />
+          ) : (
+            <GoldWidget />
+          ))}
       </div>
     </div>
   );
 }
 
 /** The window takes the content's height and grows upward: its bottom edge stays where it was
- * put (over the HUD's top), so a longer content never covers the minimap or the gold panel. */
-function useFitToContent(box: React.RefObject<HTMLDivElement | null>) {
+ * put (over the HUD's top), so longer content never covers the minimap or the gold panel.
+ * Uses offsetHeight (immune to CSS transforms) + generous DPI margin and clamps y >= 4 so the
+ * top edge never clips off-screen. */
+function useFitToContent(box: React.RefObject<HTMLDivElement | null>, edit: boolean) {
   useEffect(() => {
     const el = box.current;
     if (!el || !isTauri()) return;
@@ -98,20 +110,34 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>) {
           const cur = size.height / f;
           if (Math.abs(cur - h) < 2) continue;
           const bottom = pos.y / f + cur;
-          await w.setSize(new LogicalSize(size.width / f, h));
-          await w.setPosition(new LogicalPosition(pos.x / f, Math.round(bottom - h)));
+          const nextY = Math.max(4, Math.round(bottom - h));
+          await w.setSize(new LogicalSize(Math.ceil(size.width / f), h));
+          await w.setPosition(new LogicalPosition(Math.round(pos.x / f), nextY));
         }
       } finally {
         busy = false;
       }
     };
-    const ro = new ResizeObserver(() => {
-      want = Math.max(40, Math.ceil(el.getBoundingClientRect().height) + 8);
+    const measure = () => {
+      const h = Math.max(el.offsetHeight, el.scrollHeight);
+      want = Math.max(48, Math.ceil(h) + 14);
       void fit();
-    });
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [box]);
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { childList: true, subtree: true });
+    // Re-measure right after window-state restore and after edit mode toggles
+    measure();
+    const t1 = setTimeout(measure, 120);
+    const t2 = setTimeout(measure, 450);
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [box, edit]);
 }
 
 function TimersWidget() {
@@ -163,17 +189,19 @@ function GoldWidget() {
 }
 
 /** Last hits now against what is usual on the hero at this minute (OpenDota benchmarks, pace.py). */
-function CreepsWidget() {
+function CreepsWidget({ edit }: { edit: boolean }) {
   const { plan, skillOrder, pos } = useBuildPlan();
   const g = useGameLive(plan, skillOrder, pos).data;
-  return g?.live && g.pace?.last_hits ? <CreepsHud lh={g.pace.last_hits} /> : null;
+  if (g?.live && g.pace?.last_hits) return <CreepsHud lh={g.pace.last_hits} />;
+  return edit ? <span className="small muted">{pos > 3 ? 'для кор-ролей (1–3)' : 'появится с 4-й мин'}</span> : null;
 }
 
 /** Net worth now against the top players of the hero at this minute (pace.py). */
-function NetworthWidget() {
+function NetworthWidget({ edit }: { edit: boolean }) {
   const { plan, skillOrder, pos } = useBuildPlan();
   const g = useGameLive(plan, skillOrder, pos).data;
-  return g?.live && g.pace?.networth ? <NetworthHud nw={g.pace.networth} /> : null;
+  if (g?.live && g.pace?.networth) return <NetworthHud nw={g.pace.networth} />;
+  return edit ? <span className="small muted">появится с 4-й мин</span> : null;
 }
 
 /** The overlay's «Виджеты» button: turn each widget on or off right in the game. */
