@@ -47,6 +47,8 @@ export interface TextArtSource {
   step: number;
   glyph: string;
   bold: boolean;
+  /** Paste ready-made ASCII art directly instead of rendering big block letters. */
+  raw?: boolean;
 }
 
 export interface ImageArtSource {
@@ -61,6 +63,12 @@ export interface ImageArtSource {
   brightness: number;
   invert: boolean;
   ramp: string;
+  /** Unsharp mask & edge clarity (0..2). */
+  sharpness?: number;
+  /** Floyd-Steinberg error-diffusion dithering for smooth tones. */
+  dither?: boolean;
+  /** Background cutoff threshold (0..0.45): tones below this become spaces. */
+  cutoff?: number;
 }
 
 export interface ArtItem {

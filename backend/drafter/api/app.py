@@ -1827,6 +1827,20 @@ def game_mods_remove(body: dict):
     return {"removed": _mods_call(fn)}
 
 
+class SafeModeIn(BaseModel):
+    enabled: bool
+    restore: bool = False
+
+
+@app.post("/game-mods/safe-mode")
+def game_mods_safe_mode(body: SafeModeIn):
+    from ..game_mods import install as mod_install
+    acc = config.account_id()
+    if body.enabled:
+        return _mods_call(mod_install.enable_safe_mode, acc)
+    return _mods_call(mod_install.disable_safe_mode, acc, body.restore)
+
+
 # ---------- Dota 2 per-account configs (dota_configs.py) ---------------------------------------
 
 def _cfg_call(fn, *args, **kwargs):
@@ -1963,6 +1977,40 @@ def dota_configs_auto(body: ConfigAutoIn):
 @app.post("/dota-configs/sync-now")
 def dota_configs_sync_now():
     return {"applied": _cfg_call(config_switcher.sync_now)}
+
+
+class DailyBackupSettingsIn(BaseModel):
+    enabled: bool | None = None
+    keep_days: int | None = Field(None, ge=3, le=90)
+
+
+class DailyCaptureIn(BaseModel):
+    account_id: int | None = Field(None, ge=1)
+
+
+class DailyRestoreIn(BaseModel):
+    account_id: int = Field(..., ge=1)
+    day: str = Field(..., min_length=10, max_length=10)
+
+
+@app.put("/dota-configs/daily-settings")
+def dota_configs_daily_settings(body: DailyBackupSettingsIn):
+    return _cfg_call(dota_configs.set_daily_backup_settings, body.enabled, body.keep_days)
+
+
+@app.post("/dota-configs/daily-capture")
+def dota_configs_daily_capture(body: DailyCaptureIn):
+    return {"created": _cfg_call(dota_configs.ensure_daily_snapshots, True, body.account_id)}
+
+
+@app.post("/dota-configs/daily-restore")
+def dota_configs_daily_restore(body: DailyRestoreIn):
+    return _cfg_call(dota_configs.restore_daily_snapshot, body.account_id, body.day)
+
+
+@app.delete("/dota-configs/daily/{account_id}/{day}")
+def dota_configs_daily_delete(account_id: int, day: str):
+    return _cfg_call(dota_configs.delete_daily_snapshot, account_id, day)
 
 
 @app.post("/debug/log")

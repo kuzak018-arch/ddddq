@@ -25,7 +25,7 @@ import { ConfigsManager } from '../components/mods/ConfigsManager';
 import { D2PfxCatalog } from '../components/mods/D2PfxCatalog';
 import { DownloadsTab } from '../components/mods/DownloadsTab';
 import { FontBuilder } from '../components/mods/FontBuilder';
-import { ModsGate } from '../components/mods/ModsGate';
+import { ModsGate, SafeModeBar } from '../components/mods/ModsGate';
 import { PackManager } from '../components/mods/PackManager';
 import { useUi } from '../state/ui';
 import { CANVAS_W, SLOW_CATEGORIES } from '../lib/grid/dota';
@@ -185,6 +185,7 @@ export function GridsPage() {
         />
       </div>
       <WorkshopNote />
+      <SafeModeBar />
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={tab}

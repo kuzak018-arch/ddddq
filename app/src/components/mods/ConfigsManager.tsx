@@ -15,7 +15,7 @@ import {
   Settings, Sparkles, Trash2, TriangleAlert, Upload, User, Users, Zap,
 } from '../glyphs';
 import { Sheet } from '../Sheet';
-import { Empty, ErrorBox, Loading, plural, Toggle } from '../ui';
+import { Empty, ErrorBox, Loading, plural, Segmented, Toggle } from '../ui';
 
 interface ConfigCategory {
   id: string;
@@ -86,6 +86,17 @@ interface ConfigHistoryItem {
   backup_id: string | null;
 }
 
+interface DailySnapshot {
+  id: string;
+  day: string;
+  account_id: number;
+  account_name: string;
+  time: number;
+  files: { key: string; category: string; label: string; size: number }[];
+  categories: string[];
+  size: number;
+}
+
 interface ConfigsStatus {
   dota_found: boolean;
   steam_found: boolean;
@@ -97,6 +108,9 @@ interface ConfigsStatus {
   accounts: SteamAccountCfg[];
   profiles: ConfigProfile[];
   auto_switch: boolean;
+  auto_backup_enabled?: boolean;
+  auto_backup_days?: number;
+  daily_snapshots?: DailySnapshot[];
   default_profile: string | null;
   history: ConfigHistoryItem[];
   backups: ConfigBackup[];
@@ -142,6 +156,8 @@ export function ConfigsManager() {
   }, [qc]);
 
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [subTab, setSubTab] = useState<'my' | 'daily'>('my');
+  const [dailyAccFilter, setDailyAccFilter] = useState<number | 'all'>('all');
   const [captureAcc, setCaptureAcc] = useState<SteamAccountCfg | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<ConfigProfile | null>(null);
@@ -216,6 +232,59 @@ export function ConfigsManager() {
     onError: (e) => flash('err', e instanceof Error ? e.message : String(e)),
   });
 
+  const dailySettingsMut = useMutation({
+    mutationFn: (body: { enabled?: boolean; keep_days?: number }) =>
+      api<{ auto_backup_enabled: boolean; auto_backup_days: number; pruned: number }>('/dota-configs/daily-settings', { method: 'PUT', body }),
+    onSuccess: (res) => {
+      invalidate();
+      flash(
+        'ok',
+        res.pruned > 0
+          ? `Настройки автоконфигов сохранены (удалено старых снимков: ${res.pruned}).`
+          : 'Настройки автоконфигов сохранены.',
+      );
+    },
+    onError: (e) => flash('err', e instanceof Error ? e.message : String(e)),
+  });
+
+  const dailyCaptureMut = useMutation({
+    mutationFn: (account_id?: number) =>
+      api<{ created: { day: string; account_id: number; files: number }[] }>('/dota-configs/daily-capture', {
+        method: 'POST',
+        body: account_id ? { account_id } : {},
+      }),
+    onSuccess: (res) => {
+      invalidate();
+      flash(
+        'ok',
+        res.created.length
+          ? `Сохранено автоконфигов: ${res.created.length} (за сегодня).`
+          : 'Нет файлов конфигов для сохранения.',
+      );
+    },
+    onError: (e) => flash('err', e instanceof Error ? e.message : String(e)),
+  });
+
+  const dailyRestoreMut = useMutation({
+    mutationFn: (body: { account_id: number; day: string }) =>
+      api<{ day: string; restored: string[] }>('/dota-configs/daily-restore', { method: 'POST', body }),
+    onSuccess: (res) => {
+      invalidate();
+      flash('ok', `Конфиг откатан на ${res.day} (${res.restored.length} ${plural(res.restored.length, 'файл', 'файла', 'файлов')}; текущий сохранён в бэкап).`);
+    },
+    onError: (e) => flash('err', e instanceof Error ? e.message : String(e)),
+  });
+
+  const dailyDelMut = useMutation({
+    mutationFn: (body: { account_id: number; day: string }) =>
+      api(`/dota-configs/daily/${body.account_id}/${encodeURIComponent(body.day)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      invalidate();
+      flash('ok', 'Автоконфиг удалён.');
+    },
+    onError: (e) => flash('err', e instanceof Error ? e.message : String(e)),
+  });
+
   if (q.isPending) return <Loading>Сканирую аккаунты Steam и конфиги Dota 2…</Loading>;
   if (q.error) return <ErrorBox error={q.error} />;
   const data = q.data;
@@ -224,6 +293,14 @@ export function ConfigsManager() {
   const dotaAccounts = data.accounts.filter((a) => a.dota);
   const accName = (id: number) => data.accounts.find((a) => a.account_id === id)?.name ?? `ID ${id}`;
   const activeAcc = data.accounts.find((a) => a.active);
+  const dailyList = data.daily_snapshots ?? [];
+  const filteredDaily = dailyAccFilter === 'all' ? dailyList : dailyList.filter((s) => s.account_id === dailyAccFilter);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const fmtDay = (day: string) => {
+    if (day === todayStr) return 'Сегодня';
+    const d = new Date(`${day}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? day : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
 
   return (
     <div className="cfg">
@@ -368,8 +445,126 @@ export function ConfigsManager() {
         )}
       </AnimatePresence>
 
-      {/* Main 2-column workspace */}
-      <div className="cfg__grid">
+      {/* Sub-tabs: «Мои конфиги» vs «Автоконфиги» (daily automatic snapshots) */}
+      <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+        <Segmented
+          value={subTab}
+          onChange={(v) => setSubTab(v as 'my' | 'daily')}
+          options={[
+            { value: 'my', label: <><Ti icon={Layers} />Мои конфиги ({data.profiles.length})</> },
+            { value: 'daily', label: <><Ti icon={Clock} />Автоконфиги ({dailyList.length})</> },
+          ]}
+        />
+      </div>
+
+      {subTab === 'daily' ? (
+        <section className="cfg__daily">
+          <div className="cfg__auto-card glass glass--inset" style={{ marginBottom: 14 }}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <Toggle
+                on={data.auto_backup_enabled !== false}
+                onChange={(enabled) => dailySettingsMut.mutate({ enabled })}
+                label={
+                  <span className="cfg__auto-label">
+                    <b>Ежедневные автоконфиги</b>
+                    <small className="muted">
+                      Раз в день сохраняет настройки твоих аккаунтов (пока Дота закрыта), чтобы всегда можно было откатиться. Свои профили во вкладке «Мои конфиги» никогда не удаляются.
+                    </small>
+                  </span>
+                }
+              />
+              <button
+                className="btn btn--sm btn--accent"
+                disabled={data.dota_running || dailyCaptureMut.isPending || !dotaAccounts.length}
+                onClick={() => dailyCaptureMut.mutate(dailyAccFilter === 'all' ? undefined : dailyAccFilter)}
+              >
+                <Ti icon={Download} />
+                {dailyCaptureMut.isPending ? 'Сохраняю…' : 'Сделать снимок сейчас'}
+              </button>
+            </div>
+            <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+              <span className="small muted">Хранить автоконфиги (старые удаляются сами):</span>
+              <Segmented
+                small
+                value={String(data.auto_backup_days ?? 14)}
+                onChange={(v) => dailySettingsMut.mutate({ keep_days: Number(v) })}
+                options={[
+                  { value: '7', label: '7 дней' },
+                  { value: '14', label: '14 дней' },
+                  { value: '30', label: '30 дней' },
+                ]}
+              />
+              {dotaAccounts.length > 1 && (
+                <select
+                  className="input cfg__select"
+                  style={{ maxWidth: 220, marginLeft: 'auto' }}
+                  value={dailyAccFilter === 'all' ? 'all' : String(dailyAccFilter)}
+                  onChange={(e) => setDailyAccFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                >
+                  <option value="all">Все аккаунты ({dotaAccounts.length})</option>
+                  {dotaAccounts.map((a) => (
+                    <option key={a.account_id} value={a.account_id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          {!filteredDaily.length ? (
+            <Empty>
+              <b>Автоконфигов пока нет.</b> Нажми «Сделать снимок сейчас» — дальше программа будет автоматически сохранять копию настроек раз в день и сама чистить старые снимки.
+            </Empty>
+          ) : (
+            <div className="cfg__cards">
+              {filteredDaily.map((snap) => (
+                <div key={snap.id} className="cfg-card glass glass--inset">
+                  <div className="cfg-card__head">
+                    <div className="cfg-card__title">
+                      <b>{fmtDay(snap.day)}</b>
+                      <span className="cfg-badge cfg-badge--ok">{snap.day}</span>
+                      <span className="cfg-badge">{accName(snap.account_id)}</span>
+                    </div>
+                    <button
+                      className="btn btn--sm btn--ghost"
+                      title="Удалить этот автоконфиг"
+                      disabled={dailyDelMut.isPending}
+                      onClick={() => dailyDelMut.mutate({ account_id: snap.account_id, day: snap.day })}
+                    >
+                      <Ti icon={Trash2} />
+                    </button>
+                  </div>
+                  <div className="cfg-card__meta small muted">
+                    Сохранено: {fmtTime(snap.time)} · {snap.files.length} {plural(snap.files.length, 'файл', 'файла', 'файлов')} · {fmtSize(snap.size)}
+                  </div>
+                  <div className="cfg-card__cats">
+                    {snap.categories.map((c) => (
+                      <span key={c} className="cfg-chip">
+                        {CAT_SHORT[c] ?? c}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="cfg-card__actions">
+                    <button
+                      className="btn btn--sm btn--accent"
+                      disabled={data.dota_running || dailyRestoreMut.isPending}
+                      onClick={() => dailyRestoreMut.mutate({ account_id: snap.account_id, day: snap.day })}
+                      title="Откатить настройки аккаунта на этот день (текущий конфиг предварительно сохранится в резервную копию)"
+                    >
+                      <Ti icon={RotateCcw} />
+                      Откатиться на {snap.day}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          {/* Main 2-column workspace */}
+          <div className="cfg__grid">
         {/* LEFT: Steam accounts on this PC */}
         <section className="cfg__col">
           <div className="cfg__col-head">
@@ -646,6 +841,8 @@ export function ConfigsManager() {
             )}
           </AnimatePresence>
         </div>
+      )}
+        </>
       )}
 
       {/* Modals */}

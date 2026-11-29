@@ -118,3 +118,36 @@ test('a template is laid out on the canvas without overlaps', async () => {
     }
   }
 });
+
+test('all RAMPS glyphs belong to Radiance and detailed toneCells supports sharpening, cutoff, dithering, and raw ASCII', async () => {
+  const { RAMPS, rawAsciiCells, toneCells } = await import('../src/lib/grid/art.ts');
+  const { inFont } = await import('../src/lib/grid/dota.ts');
+  for (const r of RAMPS) {
+    assert.equal(r.chars[0], ' ');
+    for (const ch of Array.from(r.chars.slice(1))) {
+      assert.ok(inFont(ch), `ramp ${r.id} glyph "${ch}" not in Radiance`);
+      assert.ok(!/[<>&#]/.test(ch), `ramp ${r.id} has forbidden char "${ch}"`);
+    }
+  }
+  const grad = Array.from({ length: 25 }, (_, i) => i / 24);
+  const res = toneCells(grad, 5, 5, {
+    contrast: 1.2,
+    brightness: 0,
+    invert: false,
+    ramp: RAMPS[0].chars,
+    sharpness: 0.8,
+    dither: true,
+    cutoff: 0.25,
+  });
+  assert.equal(res.data.length, 25);
+  // Lowest tone cells clipped cleanly to background space
+  assert.equal(res.data[0], ' ');
+  assert.equal(res.data[1], ' ');
+  // Brightest end maps to dense glyphs
+  assert.notEqual(res.data[24], ' ');
+
+  const raw = rawAsciiCells('\n##@@\n<A>&\n');
+  assert.equal(raw.rows, 2);
+  assert.equal(raw.data.slice(0, 4).join(''), '  @@');
+  assert.equal(raw.data.slice(4, 8).join(''), ' A  ');
+});

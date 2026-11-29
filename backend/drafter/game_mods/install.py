@@ -64,15 +64,39 @@ def backup_dir() -> Path:
     return root() / "backup"
 
 
+def stash_dir() -> Path:
+    """Where active mods are safely parked outside Dota while Safe Mode is enabled."""
+    return root() / "stashed"
+
+
 def _manifest_path() -> Path:
     return root() / "manifest.json"
 
 
 def manifest() -> dict:
     try:
-        return json.loads(_manifest_path().read_text(encoding="utf-8"))
+        m = json.loads(_manifest_path().read_text(encoding="utf-8"))
+        if isinstance(m, dict):
+            m.setdefault("background", None)
+            m.setdefault("fonts", {})
+            m.setdefault("packs", [])
+            m.setdefault("safe_mode", False)
+            return m
     except (OSError, ValueError):
-        return {"background": None, "fonts": {}, "packs": []}
+        pass
+    return {"background": None, "fonts": {}, "packs": [], "safe_mode": False}
+
+
+def is_safe_mode() -> bool:
+    return bool(manifest().get("safe_mode"))
+
+
+def _require_not_safe_mode() -> None:
+    if is_safe_mode():
+        raise ModError(
+            "Включён СЕЙВ-режим: фон меню, кастомные шрифты и VPK заблокированы, чтобы файлы Dota 2 оставались чистыми. "
+            "Сначала выключи СЕЙВ-режим в «Оформлении»."
+        )
 
 
 def _save_manifest(m: dict) -> None:
@@ -184,11 +208,36 @@ def _free_pak(folder: Path, start: int = 3) -> Path:
     raise ModError("в папке языка нет свободного номера pakNN_dir.vpk")
 
 
+def _scan_other_packs_all(dota: Path, ours: set[str | None]) -> list[dict]:
+    """Scan all game/dota_* language folders for non-Valve pak*_dir.vpk files not owned by us."""
+    game = dota / "game"
+    if not game.is_dir():
+        return []
+    found = []
+    for folder in sorted(game.glob("dota_*")):
+        if not folder.is_dir():
+            continue
+        for p in sorted(folder.glob("pak*_dir.vpk")):
+            if p.name == "pak01_dir.vpk" or str(p) in ours:
+                continue
+            found.append({"folder": folder.name, "name": p.name, "path": str(p)})
+    return found
+
+
 def status(account_id: int | None) -> dict:
     m = manifest()
+    stashed = m.get("stashed") or {}
+    stashed_summary = {
+        "background": bool(stashed.get("background") and (stash_dir() / "background.vpk").is_file()),
+        "fonts": len(stashed.get("fonts") or {}),
+        "packs": len(stashed.get("packs") or []),
+    }
     out: dict = {"dota": None, "running": None, "language": None, "language_source": None, "folder": None,
-                 "usable": False, "other_packs": [], "background": m.get("background"), "fonts": sorted(m.get("fonts", {})),
-                 "fonts_intact": None, "background_intact": None, "menu_client": None, "error": None}
+                 "usable": False, "other_packs": [], "all_other_packs": [], "background": m.get("background"),
+                 "fonts": sorted(m.get("fonts", {})), "packs": [],
+                 "fonts_intact": None, "background_intact": None, "menu_client": None,
+                 "safe_mode": bool(m.get("safe_mode")), "safe_mode_since": m.get("safe_mode_since"),
+                 "stashed": stashed_summary, "dota_clean": False, "error": None}
     try:
         from .menu import valve_meta
         meta = valve_meta()
@@ -210,12 +259,15 @@ def status(account_id: int | None) -> dict:
     ours = {(m.get("background") or {}).get("path")} | {p["path"] for p in m.get("packs", [])}
     if folder.is_dir():
         out["other_packs"] = sorted(p.name for p in folder.glob("pak*_dir.vpk") if str(p) not in ours and p.name != "pak01_dir.vpk")
+    all_other = _scan_other_packs_all(dota, ours)
+    out["all_other_packs"] = all_other
     out["packs"] = [{**p, "intact": _file_sha(Path(p["path"])) == p["sha256"]} for p in m.get("packs", [])]
     if m.get("background"):
         out["background_intact"] = _file_sha(Path(m["background"]["path"])) == m["background"]["sha256"]
     if m.get("fonts"):
         fonts = _fonts_dir(dota)
         out["fonts_intact"] = all(_file_sha(fonts / name) == sha for name, sha in m["fonts"].items())
+    out["dota_clean"] = (not m.get("background")) and (not m.get("fonts")) and (not m.get("packs")) and (not all_other)
     return out
 
 
@@ -223,6 +275,7 @@ def status(account_id: int | None) -> dict:
 
 @_locked
 def install_background(account_id: int | None, pack: bytes, info: dict) -> dict:
+    _require_not_safe_mode()
     dota = _dota()
     _closed()
     language, _ = voice_language(dota, account_id)
@@ -286,6 +339,7 @@ def _clear_font_cache() -> None:
 @_locked
 def install_fonts(files: dict[str, bytes], info: dict) -> dict:
     """files: {Valve's file name (radiance-regular.otf …): data}."""
+    _require_not_safe_mode()
     from .fonts import DOTA_FONT_FILES
     if not files or any(name not in DOTA_FONT_FILES for name in files):
         raise ModError("неверный набор файлов шрифта")
@@ -385,6 +439,7 @@ def _pack_paths(path: Path) -> set[str]:
 def install_pack(account_id: int | None, data: bytes | Path, name: str) -> dict:
     """Puts a VPK of the user's (its bytes, or a file the upload was streamed to) into the voice
     language folder under a free pakNN_dir.vpk."""
+    _require_not_safe_mode()
     src = Path(data) if isinstance(data, (str, Path)) else None
     size = src.stat().st_size if src else len(data)
     if size > PACK_MAX:
@@ -444,6 +499,7 @@ def install_zip(account_id: int | None, path: Path, name: str) -> dict:
     """Mods are often shared as a .zip with the VPK inside (downloaded by hand, for one's own game):
     every single-file VPK in the archive goes in like «Добавить .vpk». A split VPK (pakNN_000.vpk…)
     is refused, as a single upload of one is."""
+    _require_not_safe_mode()
     import zipfile
     try:
         z = zipfile.ZipFile(path)
@@ -519,3 +575,150 @@ def remove_packs() -> bool:
 def remove_all() -> dict:
     _closed()
     return {"background": remove_background(), "fonts": remove_fonts(), "packs": remove_packs()}
+
+
+# ---------- Safe Mode («СЕЙВ»): strip all custom mods from Dota and lock installs --------------
+
+def _sweep_temp_files(dota: Path | None) -> int:
+    if not dota:
+        return 0
+    swept = 0
+    for pattern_dir in [*(dota / "game").glob("dota_*"), _fonts_dir(dota)]:
+        if not pattern_dir.is_dir():
+            continue
+        for tmp in pattern_dir.glob("*.drafter-tmp"):
+            try:
+                tmp.unlink(missing_ok=True)
+                swept += 1
+            except OSError:
+                pass
+    return swept
+
+
+@_locked
+def enable_safe_mode(account_id: int | None = None) -> dict:
+    """Move all active custom mods (background, fonts, VPK packs) out of Dota into our local
+    stash, restore Valve's original fonts, sweep temp files, and lock all mod installs."""
+    _closed()
+    dota = dota_paths.dota_path()
+    m = manifest()
+    had_active = bool(m.get("background") or m.get("fonts") or m.get("packs"))
+    stashed = dict(m.get("stashed") or {})
+    removed = {"background": False, "fonts": False, "packs": 0}
+
+    if had_active:
+        sdir = stash_dir()
+        shutil.rmtree(sdir, ignore_errors=True)
+        sdir.mkdir(parents=True, exist_ok=True)
+        stashed = {"background": None, "fonts": {}, "font_info": None, "packs": []}
+
+        # 1) Stash and remove menu background VPK
+        bg = m.get("background")
+        if bg:
+            bg_path = Path(bg["path"])
+            if bg_path.is_file() and _file_sha(bg_path) == bg.get("sha256"):
+                shutil.copyfile(bg_path, sdir / "background.vpk")
+                stashed["background"] = {k: v for k, v in bg.items() if k not in ("path", "sha256", "bytes", "language", "time")}
+            _remove_background_file(bg)
+            m["background"] = None
+            removed["background"] = True
+
+        # 2) Stash custom fonts, restore Valve originals, clear fontconfig cache
+        if m.get("fonts") and dota is not None:
+            fdir = _fonts_dir(dota)
+            sfdir = sdir / "fonts"
+            sfdir.mkdir(parents=True, exist_ok=True)
+            for name, sha in list(m["fonts"].items()):
+                fp = fdir / name
+                if fp.is_file() and _file_sha(fp) == sha:
+                    shutil.copyfile(fp, sfdir / name)
+                    stashed["fonts"][name] = sha
+                _restore_font(fdir, name, sha)
+            stashed["font_info"] = m.get("font_info") or {"label": "Восстановленный шрифт"}
+            m["fonts"] = {}
+            m.pop("font_info", None)
+            _clear_font_cache()
+            removed["fonts"] = True
+
+        # 3) Stash and remove custom VPK packs
+        if m.get("packs"):
+            spdir = sdir / "packs"
+            spdir.mkdir(parents=True, exist_ok=True)
+            for entry in list(m["packs"]):
+                pp = Path(entry["path"])
+                if pp.is_file() and _file_sha(pp) == entry.get("sha256"):
+                    stash_name = f"{entry['id']}.vpk"
+                    shutil.copyfile(pp, spdir / stash_name)
+                    stashed["packs"].append({"id": entry["id"], "name": entry["name"], "file": stash_name})
+                _remove_pack_file(entry)
+                removed["packs"] += 1
+            m["packs"] = []
+
+    _sweep_temp_files(dota)
+    m["safe_mode"] = True
+    m["safe_mode_since"] = time.time()
+    if stashed:
+        m["stashed"] = stashed
+    _save_manifest(m)
+    other = _scan_other_packs_all(dota, set()) if dota else []
+    return {
+        "safe_mode": True,
+        "removed": removed,
+        "other_packs": other,
+        "dota_clean": not other,
+    }
+
+
+@_locked
+def disable_safe_mode(account_id: int | None = None, restore: bool = False) -> dict:
+    """Unlock mod installs, optionally restoring the mods parked when Safe Mode was turned on."""
+    if restore:
+        _closed()
+    m = manifest()
+    stashed = m.get("stashed") or {}
+    m["safe_mode"] = False
+    m.pop("safe_mode_since", None)
+    _save_manifest(m)
+
+    restored = {"background": False, "fonts": False, "packs": 0}
+    errors: list[str] = []
+    if restore and stashed:
+        sdir = stash_dir()
+        # 1) Restore menu background
+        bg_file = sdir / "background.vpk"
+        if stashed.get("background") is not None and bg_file.is_file():
+            try:
+                install_background(account_id, bg_file.read_bytes(), stashed.get("background") or {})
+                restored["background"] = True
+            except ModError as e:
+                errors.append(f"Фон: {e}")
+
+        # 2) Restore custom fonts
+        sfdir = sdir / "fonts"
+        if stashed.get("fonts") and sfdir.is_dir():
+            blobs = {name: (sfdir / name).read_bytes() for name in stashed["fonts"] if (sfdir / name).is_file()}
+            if blobs:
+                try:
+                    install_fonts(blobs, stashed.get("font_info") or {"label": "Шрифт"})
+                    restored["fonts"] = True
+                except ModError as e:
+                    errors.append(f"Шрифт: {e}")
+
+        # 3) Restore custom VPK packs
+        spdir = sdir / "packs"
+        for p in stashed.get("packs") or []:
+            pf = spdir / p["file"]
+            if pf.is_file():
+                try:
+                    install_pack(account_id, pf, p["name"])
+                    restored["packs"] += 1
+                except ModError as e:
+                    errors.append(f"VPK {p['name']}: {e}")
+
+        if not errors:
+            shutil.rmtree(sdir, ignore_errors=True)
+            m2 = manifest()
+            m2.pop("stashed", None)
+            _save_manifest(m2)
+
+    return {"safe_mode": False, "restored": restored, "errors": errors}

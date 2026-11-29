@@ -1,7 +1,7 @@
 /**
  * The browser side of grid art: a text or a picture drawn on a small canvas, read back as cells.
  */
-import { artSize, cellsToRows, drawLight, toneCells, type Cells } from './art.ts';
+import { artSize, cellsToRows, drawLight, rawAsciiCells, toneCells, type Cells } from './art.ts';
 import type { ImageArtSource, TextArtSource } from './doc.ts';
 
 /** Default line step: Radiance's capitals take about 12 units of a label. */
@@ -24,6 +24,9 @@ const K = 6;
 
 /** Big letters: the text in a bold font, `size` symbols tall, each lit cell one glyph. */
 export function textArt(s: TextArtSource): ArtResult {
+  if (s.raw) {
+    return finish(trim(rawAsciiCells(s.text)), s.pitch, s.step);
+  }
   const size = Math.max(3, Math.min(48, Math.round(s.size)));
   const font = `${s.bold ? 800 : 600} ${size * K}px Onest Variable, Onest, Arial, sans-serif`;
   // a little air between letters, or bold capitals melt together at a few symbols tall
@@ -76,25 +79,50 @@ function trim(c: Cells): Cells {
   return { cols: right - left, rows: bottom - top, data };
 }
 
-/** A picture in symbols: `cols` across, as many lines as its proportions need. */
+/** A picture in symbols: `cols` across, supersampled 2×2 per cell for clean detail & anti-aliasing. */
 export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
   const cols = Math.max(4, Math.min(220, Math.round(s.cols)));
   // a cell is pitch wide and step tall: fewer lines than columns for the same proportions
   const rows = Math.max(1, Math.round((cols * s.pitch * bmp.height) / (bmp.width * s.step)));
+  const ss = 2; // 2x2 area averaging per ASCII cell prevents aliasing on thin lines & eyes
+  const sw = cols * ss;
+  const sh = rows * ss;
   const canvas = document.createElement('canvas');
-  canvas.width = cols;
-  canvas.height = rows;
+  canvas.width = sw;
+  canvas.height = sh;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#fff';
-  g.fillRect(0, 0, cols, rows);
+  g.fillRect(0, 0, sw, sh);
+  g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(bmp, 0, 0, cols, rows);
-  const px = g.getImageData(0, 0, cols, rows).data;
+  g.drawImage(bmp, 0, 0, sw, sh);
+  const px = g.getImageData(0, 0, sw, sh).data;
   const tones = new Float32Array(cols * rows);
-  for (let i = 0; i < tones.length; i++) tones[i] = 1 - (0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) / 255;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let lum = 0;
+      for (let dy = 0; dy < ss; dy++) {
+        for (let dx = 0; dx < ss; dx++) {
+          const p = ((r * ss + dy) * sw + (c * ss + dx)) * 4;
+          lum += 0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2];
+        }
+      }
+      tones[r * cols + c] = 1 - lum / (ss * ss * 255);
+    }
+  }
   // the user's «invert» flips the automatic choice of what to draw
   const light = drawLight(tones, cols, rows) !== s.invert;
-  return finish(toneCells(tones, cols, rows, { ...s, invert: light }), s.pitch, s.step);
+  return finish(
+    toneCells(tones, cols, rows, {
+      ...s,
+      invert: light,
+      sharpness: s.sharpness ?? 0,
+      dither: s.dither ?? false,
+      cutoff: s.cutoff ?? 0,
+    }),
+    s.pitch,
+    s.step,
+  );
 }
 
 /** Symbols across for a picture to fit the grid with a margin. */

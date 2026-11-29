@@ -6,7 +6,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../api/client';
 import { useUi } from '../../state/ui';
-import { ErrorBox, Toggle } from '../ui';
+import { Ti } from '../Icons';
+import { Check, KeyRound, RotateCcw, Shield, TriangleAlert } from '../glyphs';
+import { ErrorBox, plural, Toggle } from '../ui';
 
 export interface ModsStatus {
   dota: string | null;
@@ -16,12 +18,17 @@ export interface ModsStatus {
   folder: string | null;
   usable: boolean;
   other_packs: string[];
+  all_other_packs?: { folder: string; name: string; path: string }[];
   background: { path: string; bytes: number; language: string; time: number; clean: boolean; hero: string; grid: string; menu: boolean; label: string } | null;
   fonts: string[];
   packs?: { id: string; name: string; path: string; bytes: number; files: number; top: string[]; intact: boolean }[];
   fonts_intact: boolean | null;
   background_intact: boolean | null;
   menu_client: string | null;
+  safe_mode?: boolean;
+  safe_mode_since?: number | null;
+  stashed?: { background: boolean; fonts: number; packs: number };
+  dota_clean?: boolean;
   error: string | null;
 }
 
@@ -33,12 +40,138 @@ const LANGS: Record<string, string> = { russian: 'русский', english: 'а�
 
 /** Why installing is not possible right now, or null. */
 export function blocker(s: ModsStatus | undefined, enabled: boolean): string | null {
+  if (s?.safe_mode) return 'Включён СЕЙВ-режим: фон меню, кастомные шрифты и VPK заблокированы. Выключи СЕЙВ-режим сверху, если хочешь вернуть моды.';
   if (!enabled) return 'Сначала включи «Оформление игры» выше и прочитай предупреждение.';
   if (!s) return 'Проверяю Доту…';
   if (!s.dota) return s.error ?? 'Не нашёл Dota 2.';
   if (s.running) return 'Дота запущена: закрой её полностью, в том числе из трея Steam.';
   if (s.running === null) return s.error ?? 'Не удалось проверить, запущена ли Дота.';
   return null;
+}
+
+export function SafeModeBar() {
+  const status = useModsStatus();
+  const qc = useQueryClient();
+  const s = status.data;
+  const mut = useMutation({
+    mutationFn: (body: { enabled: boolean; restore?: boolean }) =>
+      api<{
+        safe_mode: boolean;
+        removed?: { background: boolean; fonts: boolean; packs: number };
+        restored?: { background: boolean; fonts: boolean; packs: number };
+        errors?: string[];
+      }>('/game-mods/safe-mode', { method: 'POST', body }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['game-mods'] });
+      void qc.invalidateQueries({ queryKey: ['look-downloads'] });
+    },
+  });
+
+  const safeOn = !!s?.safe_mode;
+  const activeCount = (s?.background ? 1 : 0) + (s?.fonts?.length ? 1 : 0) + (s?.packs?.length ?? 0);
+  const stashedCount = (s?.stashed?.background ? 1 : 0) + (s?.stashed?.fonts ? 1 : 0) + (s?.stashed?.packs ?? 0);
+  const stray = s?.all_other_packs ?? [];
+
+  return (
+    <div className={`safe-bar glass ${safeOn ? 'is-on' : ''}`}>
+      <div className="safe-bar__main">
+        <div className="safe-bar__title">
+          <span className={`safe-bar__icon ${safeOn ? 'is-on' : ''}`}>
+            <Ti icon={safeOn ? KeyRound : Shield} />
+          </span>
+          <div>
+            <div className="safe-bar__head">
+              <b>СЕЙВ-режим {safeOn ? 'ВКЛЮЧЁН' : ''}</b>
+              {safeOn ? (
+                stray.length === 0 ? (
+                  <span className="safe-bar__pill is-ok">
+                    <Ti icon={Check} />
+                    Файлы Доты чистые (0 модов)
+                  </span>
+                ) : (
+                  <span className="safe-bar__pill is-warn">
+                    <Ti icon={TriangleAlert} />
+                    Найдено сторонних VPK: {stray.length}
+                  </span>
+                )
+              ) : activeCount > 0 ? (
+                <span className="safe-bar__pill">
+                  Активно модов: {activeCount}
+                </span>
+              ) : (
+                <span className="safe-bar__pill is-ok">
+                  <Ti icon={Check} />
+                  Моды не стоят
+                </span>
+              )}
+            </div>
+            <p className="muted small" style={{ margin: '2px 0 0' }}>
+              {safeOn
+                ? 'Фон меню, кастомные шрифты и VPK полностью убраны из папок Dota 2 и заблокированы до выключения. Сетки героев и конфиги клавиш работают как обычно.'
+                : 'Убирает из папок Dota 2 все VPK, кастомный фон и шрифты (возвращает оригиналы Valve) и блокирует их включение, пока сам не выключишь.'}
+            </p>
+            {safeOn && stray.length > 0 && (
+              <p className="warn small" style={{ margin: '6px 0 0' }}>
+                Внимание: в папках Доты найдены VPK, поставленные не через эту программу:{' '}
+                {stray.map((p) => `${p.folder}/${p.name}`).join(', ')}. Удали их вручную или через «Проверить целостность» в Steam.
+              </p>
+            )}
+            {s?.running && (
+              <p className="warn small" style={{ margin: '6px 0 0' }}>
+                Dota 2 сейчас запущена — закрой игру, чтобы переключить СЕЙВ-режим.
+              </p>
+            )}
+            {mut.error && <ErrorBox error={mut.error} />}
+            {mut.data?.errors?.length ? (
+              <p className="warn small" style={{ margin: '6px 0 0' }}>
+                Не всё удалось вернуть: {mut.data.errors.join('; ')}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="safe-bar__actions">
+          {safeOn ? (
+            <>
+              {stashedCount > 0 && (
+                <button
+                  className="btn btn--sm"
+                  disabled={!!s?.running || mut.isPending}
+                  onClick={() => mut.mutate({ enabled: false, restore: true })}
+                  title="Выключить СЕЙВ-режим и вернуть сохранённые ранее фон, шрифт и VPK"
+                >
+                  <Ti icon={RotateCcw} />
+                  {mut.isPending ? 'Возвращаю…' : `Вернуть моды (${stashedCount})`}
+                </button>
+              )}
+              <button
+                className="btn btn--sm btn--ghost"
+                disabled={mut.isPending}
+                onClick={() => mut.mutate({ enabled: false, restore: false })}
+                title="Выключить СЕЙВ-режим, оставив Dota 2 чистой"
+              >
+                Выключить СЕЙВ
+              </button>
+            </>
+          ) : (
+            <button
+              className="btn btn--sm btn--accent"
+              disabled={!!s?.running || mut.isPending}
+              onClick={() => mut.mutate({ enabled: true })}
+              title="Убрать все VPK, фон и шрифты из Dota 2 и заблокировать их до выключения"
+            >
+              <Ti icon={Shield} />
+              {mut.isPending
+                ? 'Очищаю Доту…'
+                : activeCount > 0
+                  ? `Включить СЕЙВ (убрать ${activeCount} ${plural(activeCount, 'мод', 'мода', 'модов')})`
+                  : 'Включить СЕЙВ'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ModsGate() {
@@ -66,7 +199,13 @@ export function ModsGate() {
         </ul>
       </details>
       <div className="mods-gate__toggle">
-        <Toggle on={enabled} onChange={(gameMods) => set({ gameMods })} label={<b>Включить «Оформление игры»</b>} />
+        <Toggle
+          on={enabled && !s?.safe_mode}
+          onChange={(gameMods) => {
+            if (!s?.safe_mode) set({ gameMods });
+          }}
+          label={<b>{s?.safe_mode ? 'Оформление игры заблокировано СЕЙВ-режимом' : 'Включить «Оформление игры»'}</b>}
+        />
       </div>
       {s && (
         <div className="mods-gate__state">

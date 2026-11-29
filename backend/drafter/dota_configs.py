@@ -28,13 +28,14 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
 from . import config, dota_paths, hero_grid, kv
 
 KEEP_BACKUPS = 15
+DEFAULT_DAILY_DAYS = 14
 MAX_HISTORY = 40
 MAX_FILE_BYTES = 16 * 1024 * 1024  # 16 MB hard cap per single config file
 POLL_SECONDS = 5.0
@@ -97,6 +98,10 @@ def backups_dir() -> Path:
     return root() / "backups"
 
 
+def auto_snapshots_dir() -> Path:
+    return root() / "auto_snapshots"
+
+
 def _state_path() -> Path:
     return root() / "state.json"
 
@@ -145,8 +150,12 @@ def _load_state() -> dict:
     try:
         raw = json.loads(_state_path().read_text(encoding="utf-8"))
         if isinstance(raw, dict):
+            days = int(raw.get("auto_backup_days", DEFAULT_DAILY_DAYS))
+            days = max(3, min(90, days))
             return {
                 "auto_switch": bool(raw.get("auto_switch", False)),
+                "auto_backup_enabled": bool(raw.get("auto_backup_enabled", True)),
+                "auto_backup_days": days,
                 "bindings": dict(raw.get("bindings") or {}),
                 "default_profile": raw.get("default_profile") or None,
                 "last_applied": dict(raw.get("last_applied") or {}),
@@ -154,7 +163,15 @@ def _load_state() -> dict:
             }
     except (OSError, ValueError):
         pass
-    return {"auto_switch": False, "bindings": {}, "default_profile": None, "last_applied": {}, "history": []}
+    return {
+        "auto_switch": False,
+        "auto_backup_enabled": True,
+        "auto_backup_days": DEFAULT_DAILY_DAYS,
+        "bindings": {},
+        "default_profile": None,
+        "last_applied": {},
+        "history": [],
+    }
 
 
 def _save_state(st: dict) -> None:
@@ -352,6 +369,9 @@ def status(switcher: ConfigAutoSwitcher | None = None) -> dict:
             "accounts": accounts,
             "profiles": profiles,
             "auto_switch": st["auto_switch"],
+            "auto_backup_enabled": st["auto_backup_enabled"],
+            "auto_backup_days": st["auto_backup_days"],
+            "daily_snapshots": list_daily_snapshots(),
             "default_profile": default_prof,
             "history": list(reversed(st["history"][-15:])),
             "backups": list_backups(),
@@ -753,6 +773,211 @@ def write_launch_options(account_id: int, options: str) -> dict:
         return {"ok": True, "account_id": account_id, "launch_options": clean, "backup": str(backup_path)}
 
 
+# ---------- daily auto-snapshots (separate from manual profiles, auto-pruned) ------------------
+
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _valid_day(day: str) -> str:
+    if not _DAY_RE.fullmatch(day or ""):
+        raise ConfigError("некорректная дата снимка (ожидается YYYY-MM-DD)")
+    try:
+        date.fromisoformat(day)
+    except ValueError as e:
+        raise ConfigError("некорректная дата снимка") from e
+    return day
+
+
+def prune_daily_snapshots(keep_days: int | None = None, today: date | None = None) -> int:
+    """Remove daily auto-snapshots older than `keep_days`. Never touches manual `profiles/`."""
+    with _lock:
+        days = keep_days if keep_days is not None else _load_state()["auto_backup_days"]
+        days = max(3, min(90, int(days)))
+        cutoff = (today or date.today()) - timedelta(days=days)
+        base = auto_snapshots_dir()
+        if not base.is_dir():
+            return 0
+        removed = 0
+        for acc_dir in base.iterdir():
+            if not acc_dir.is_dir() or not acc_dir.name.isdigit():
+                continue
+            for snap in list(acc_dir.iterdir()):
+                if not snap.is_dir() or not _DAY_RE.fullmatch(snap.name):
+                    continue
+                try:
+                    snap_day = date.fromisoformat(snap.name)
+                except ValueError:
+                    continue
+                if snap_day < cutoff:
+                    shutil.rmtree(snap, ignore_errors=True)
+                    removed += 1
+        return removed
+
+
+def list_daily_snapshots(account_id: int | None = None) -> list[dict]:
+    base = auto_snapshots_dir()
+    if not base.is_dir():
+        return []
+    targets = [base / str(account_id)] if account_id else [p for p in base.iterdir() if p.is_dir() and p.name.isdigit()]
+    out = []
+    for acc_dir in targets:
+        if not acc_dir.is_dir():
+            continue
+        acc = int(acc_dir.name)
+        for snap in acc_dir.iterdir():
+            if not snap.is_dir() or not _DAY_RE.fullmatch(snap.name):
+                continue
+            meta_p = snap / "meta.json"
+            try:
+                meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
+            except (OSError, ValueError):
+                meta = {}
+            fdir = snap / "files"
+            files = []
+            cats = []
+            total_size = 0
+            if fdir.is_dir():
+                for spec in FILES:
+                    fp = fdir / spec.key
+                    if fp.is_file():
+                        sz = fp.stat().st_size
+                        total_size += sz
+                        files.append({"key": spec.key, "category": spec.category, "label": spec.label, "size": sz})
+                        if spec.category not in cats:
+                            cats.append(spec.category)
+            if not files:
+                continue
+            out.append({
+                "id": f"{acc}/{snap.name}",
+                "day": snap.name,
+                "account_id": acc,
+                "account_name": meta.get("account_name") or f"ID {acc}",
+                "time": meta.get("time") or snap.stat().st_mtime,
+                "files": files,
+                "categories": cats,
+                "size": total_size,
+            })
+    return sorted(out, key=lambda x: (x["day"], x["time"]), reverse=True)
+
+
+def capture_daily_snapshot(account_id: int, force: bool = False, day: str | None = None) -> dict | None:
+    """Save one daily automatic config snapshot for `account_id` (all available categories)."""
+    day_str = _valid_day(day) if day else date.today().isoformat()
+    with _lock:
+        snap = auto_snapshots_dir() / str(account_id) / day_str
+        if not force and (snap / "meta.json").is_file():
+            return None
+        accs = {int(a["account_id"]): a for a in dota_paths.steam_accounts()}
+        acc_info = accs.get(account_id)
+        if not acc_info:
+            raise ConfigError(f"аккаунт Steam {account_id} не найден на этом ПК")
+        fdir = snap / "files"
+        fdir.mkdir(parents=True, exist_ok=True)
+        copied = 0
+        for spec in FILES:
+            src = _target_path(spec, account_id)
+            if src and src.is_file():
+                data = src.read_bytes()
+                if len(data) <= MAX_FILE_BYTES:
+                    _write_bytes_atomic(fdir / spec.key, data)
+                    copied += 1
+        if copied == 0:
+            if not (snap / "meta.json").is_file():
+                shutil.rmtree(snap, ignore_errors=True)
+            return None
+        now = time.time()
+        _write_json(snap / "meta.json", {
+            "day": day_str,
+            "time": now,
+            "account_id": account_id,
+            "account_name": acc_info.get("name") or f"Аккаунт {account_id}",
+            "files_count": copied,
+        })
+        if day is None:
+            prune_daily_snapshots()
+        return {"day": day_str, "account_id": account_id, "files": copied, "time": now}
+
+
+def ensure_daily_snapshots(force: bool = False, account_id: int | None = None) -> list[dict]:
+    """Capture today's daily snapshot for local Dota accounts (or one account) when Dota is closed."""
+    with _lock:
+        if not force and not _load_state().get("auto_backup_enabled", True):
+            return []
+        try:
+            running = hero_grid.dota_running()
+        except hero_grid.GridError:
+            running = True
+        if running:
+            if force:
+                raise ConfigError("Закрой Dota 2 перед созданием снимка конфига.")
+            return []
+        if account_id is not None:
+            targets = [int(account_id)]
+        else:
+            targets = [int(a["account_id"]) for a in dota_paths.steam_accounts() if a.get("dota")]
+        created = []
+        for acc_id in targets:
+            try:
+                res = capture_daily_snapshot(acc_id, force=force)
+                if res:
+                    created.append(res)
+            except ConfigError:
+                if force:
+                    raise
+        prune_daily_snapshots()
+        return created
+
+
+def restore_daily_snapshot(account_id: int, day: str) -> dict:
+    """Restore a daily auto-snapshot back to `account_id`, backing up current files first."""
+    day_str = _valid_day(day)
+    with _lock:
+        if hero_grid.dota_running():
+            raise ConfigError("Закрой Dota 2 перед откатом автоконфига.")
+        snap = auto_snapshots_dir() / str(account_id) / day_str
+        fdir = snap / "files"
+        if not fdir.is_dir():
+            raise ConfigError(f"автоконфиг за {day_str} не найден")
+        specs = [s for s in FILES if (fdir / s.key).is_file()]
+        if not specs:
+            raise ConfigError("в этом автоконфиге нет файлов")
+        backup_id = _make_backup(account_id, specs, f"перед откатом автоконфига {day_str}")
+        restored = []
+        for spec in specs:
+            dst = _target_path(spec, account_id)
+            if dst is None:
+                continue
+            _write_bytes_atomic(dst, (fdir / spec.key).read_bytes())
+            restored.append(spec.key)
+        return {"account_id": account_id, "day": day_str, "restored": restored, "backup_id": backup_id}
+
+
+def delete_daily_snapshot(account_id: int, day: str) -> dict:
+    day_str = _valid_day(day)
+    with _lock:
+        snap = auto_snapshots_dir() / str(account_id) / day_str
+        if not snap.is_dir():
+            raise ConfigError(f"автоконфиг за {day_str} не найден")
+        shutil.rmtree(snap, ignore_errors=True)
+        return {"deleted": f"{account_id}/{day_str}"}
+
+
+def set_daily_backup_settings(enabled: bool | None = None, keep_days: int | None = None) -> dict:
+    with _lock:
+        st = _load_state()
+        if enabled is not None:
+            st["auto_backup_enabled"] = bool(enabled)
+        if keep_days is not None:
+            st["auto_backup_days"] = max(3, min(90, int(keep_days)))
+        _save_state(st)
+        pruned = prune_daily_snapshots(st["auto_backup_days"])
+        return {
+            "auto_backup_enabled": st["auto_backup_enabled"],
+            "auto_backup_days": st["auto_backup_days"],
+            "pruned": pruned,
+        }
+
+
 # ---------- bindings & automatic switcher ------------------------------------------------------
 
 def set_binding(account_id: int, profile_id: str | None) -> dict:
@@ -841,12 +1066,21 @@ class ConfigAutoSwitcher:
         # Let the app finish booting before touching disk
         if self._stop.wait(4.0):
             return
+        last_daily_check = 0.0
         while not self._stop.is_set():
             try:
-                if _load_state().get("auto_switch"):
+                st = _load_state()
+                if st.get("auto_switch"):
                     self.sync_now()
                 else:
                     self.pending = None
+                # Check daily auto-snapshots every 15 minutes (and right on startup)
+                now = time.monotonic()
+                if st.get("auto_backup_enabled", True) and now - last_daily_check >= 900.0:
+                    last_daily_check = now
+                    created = ensure_daily_snapshots()
+                    if created:
+                        self.publish("configs", event="daily_snapshot", created=created)
             except Exception:  # noqa: BLE001 — background watcher must never crash the API
                 pass
             self._stop.wait(POLL_SECONDS)

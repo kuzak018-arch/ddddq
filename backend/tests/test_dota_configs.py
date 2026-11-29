@@ -163,3 +163,39 @@ def test_launch_options_read_write_and_steam_guard(env, monkeypatch):
     assert dota_configs.read_launch_options(1001) == "-novid -high -map dota"
     assert '"LastPlayed"' in vdf.read_text(encoding="utf-8")
     assert Path(res["backup"]).is_file()
+
+
+def test_daily_auto_snapshots_prune_and_restore_without_touching_manual_profiles(env):
+    from datetime import date
+
+    # Create a manual saved profile first — auto-pruning must NEVER touch it
+    manual = dota_configs.capture_from_account(1001, "Мой вечный конфиг")
+
+    # Save 3 daily snapshots: one old (20 days ago), one 5 days ago, one today
+    d_old = "2026-11-01"
+    d_mid = "2026-11-24"
+    d_now = "2026-11-29"
+    s1 = dota_configs.capture_daily_snapshot(1001, day=d_old)
+    assert s1 and s1["day"] == d_old
+    # Second capture same day without force is a no-op
+    assert dota_configs.capture_daily_snapshot(1001, day=d_old, force=False) is None
+
+    # Change live file between days
+    (env["acc1_remote"] / "dotakeys_personal.lst").write_text('"KeyBindings" { "main" "W" }', encoding="utf-8")
+    dota_configs.capture_daily_snapshot(1001, day=d_mid)
+    (env["acc1_remote"] / "dotakeys_personal.lst").write_text('"KeyBindings" { "main" "E" }', encoding="utf-8")
+    dota_configs.capture_daily_snapshot(1001, day=d_now)
+
+    # Prune with keep_days=14 relative to 2026-11-29 -> 2026-11-01 is deleted, 11-24 and 11-29 stay
+    removed = dota_configs.prune_daily_snapshots(keep_days=14, today=date(2026, 11, 29))
+    assert removed == 1
+    days = [s["day"] for s in dota_configs.list_daily_snapshots(1001)]
+    assert days == [d_now, d_mid]
+
+    # Manual profile is completely untouched
+    assert any(p["id"] == manual["id"] for p in dota_configs.list_profiles())
+
+    # Restore to d_mid -> live file rolls back to "W" and creates a safety backup
+    res = dota_configs.restore_daily_snapshot(1001, d_mid)
+    assert res["day"] == d_mid and res["backup_id"] is not None
+    assert '"W"' in (env["acc1_remote"] / "dotakeys_personal.lst").read_text(encoding="utf-8")

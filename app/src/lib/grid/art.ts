@@ -23,9 +23,11 @@ export interface Ramp {
 }
 
 export const RAMPS: Ramp[] = [
+  { id: 'detailed', label: 'Детальный', chars: " .'·,:;-~=+*†‡?8$%∞BWM@" },
+  { id: 'dense', label: 'Плотный', chars: " .,:;-+=*†‡%∞8@" },
   { id: 'signs', label: 'Знаки', chars: ' .:-=+*%8@' },
-  { id: 'dots', label: 'Точки', chars: ' .' },
   { id: 'letters', label: 'Буквы', chars: ' .:IVXЖШ' },
+  { id: 'dots', label: 'Точки', chars: ' .' },
   { id: 'solid', label: 'Сплошной', chars: ' @' },
 ];
 
@@ -80,25 +82,138 @@ export interface ToneOptions {
   /** Draw the light parts with symbols instead of the dark ones. */
   invert: boolean;
   ramp: string;
+  /** Unsharp mask + Sobel edge enhancement (0 = off, 0.7..1.4 = crisp details). */
+  sharpness?: number;
+  /** Floyd-Steinberg error-diffusion dithering for smooth halftone transitions. */
+  dither?: boolean;
+  /** Background cutoff (0..0.45): values below this become empty spaces. */
+  cutoff?: number;
 }
+
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
  * Tones (0 = white … 1 = black per cell) → symbols of the ramp. Levels are stretched first (1st
- * to 99th percentile), so a dull photo still uses the whole ramp.
+ * to 99th percentile), optionally sharpened with unsharp mask + edge boost, background-clipped,
+ * and quantized with Floyd-Steinberg dithering for crisp, detailed grid art.
  */
 export function toneCells(tones: Float32Array | number[], cols: number, rows: number, o: ToneOptions): Cells {
+  const len = cols * rows;
   const sorted = Array.from(tones).sort((a, b) => a - b);
   const lo = sorted[Math.floor(sorted.length * 0.01)] ?? 0;
   const hi = sorted[Math.ceil(sorted.length * 0.99) - 1] ?? 1;
   const span = hi - lo > 1e-6 ? hi - lo : 1;
-  const n = o.ramp.length;
-  const data = Array.from(tones, (t) => {
-    let v = (t - lo) / span;
+
+  const vals = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    let v = (tones[i] - lo) / span;
     if (o.invert) v = 1 - v;
     v = (v - 0.5) * o.contrast + 0.5 + o.brightness;
-    const k = Math.min(n - 1, Math.max(0, Math.floor(v * n)));
-    return o.ramp[k];
-  });
+    vals[i] = clamp01(v);
+  }
+
+  // Unsharp mask + gentle local contrast on edges so eyes, contours, and fine lines stay crisp.
+  const sharp = Math.max(0, Math.min(2.5, o.sharpness ?? 0));
+  if (sharp > 0.01 && cols >= 3 && rows >= 3) {
+    const out = new Float32Array(len);
+    for (let r = 0; r < rows; r++) {
+      const r0 = r > 0 ? r - 1 : 0;
+      const r2 = r + 1 < rows ? r + 1 : rows - 1;
+      for (let c = 0; c < cols; c++) {
+        const c0 = c > 0 ? c - 1 : 0;
+        const c2 = c + 1 < cols ? c + 1 : cols - 1;
+        const idx = r * cols + c;
+        const v = vals[idx];
+        // Gaussian 3x3 blur kernel [1 2 1; 2 4 2; 1 2 1] / 16
+        const blur =
+          (vals[r0 * cols + c0] + 2 * vals[r0 * cols + c] + vals[r0 * cols + c2] +
+            2 * vals[r * cols + c0] + 4 * v + 2 * vals[r * cols + c2] +
+            vals[r2 * cols + c0] + 2 * vals[r2 * cols + c] + vals[r2 * cols + c2]) / 16;
+        // Sobel gradient magnitude for subtle contour emphasis
+        const gx =
+          -vals[r0 * cols + c0] + vals[r0 * cols + c2] -
+          2 * vals[r * cols + c0] + 2 * vals[r * cols + c2] -
+          vals[r2 * cols + c0] + vals[r2 * cols + c2];
+        const gy =
+          -vals[r0 * cols + c0] - 2 * vals[r0 * cols + c] - vals[r0 * cols + c2] +
+          vals[r2 * cols + c0] + 2 * vals[r2 * cols + c] + vals[r2 * cols + c2];
+        const edge = Math.min(0.25, Math.hypot(gx, gy) * 0.08 * sharp);
+        const detail = v + sharp * 1.15 * (v - blur);
+        // Push dark edges slightly darker or bright edges slightly brighter following detail sign
+        out[idx] = clamp01(detail + (v >= blur ? edge : -edge * 0.5));
+      }
+    }
+    vals.set(out);
+  }
+
+  const cutoff = Math.max(0, Math.min(0.6, o.cutoff ?? 0));
+  const masked = new Uint8Array(len);
+  if (cutoff > 0.001) {
+    const denom = Math.max(0.05, 1 - cutoff);
+    for (let i = 0; i < len; i++) {
+      if (vals[i] < cutoff) {
+        vals[i] = 0;
+        masked[i] = 1;
+      } else {
+        vals[i] = clamp01((vals[i] - cutoff) / denom);
+      }
+    }
+  }
+
+  const n = Math.max(2, o.ramp.length);
+  const data = new Array<string>(len);
+  if (o.dither) {
+    // Floyd-Steinberg error diffusion: smooth midtones without leaking into masked background cells.
+    const buf = Float32Array.from(vals);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        if (masked[i]) {
+          data[i] = o.ramp[0];
+          continue;
+        }
+        const v = clamp01(buf[i]);
+        const k = Math.min(n - 1, Math.max(0, Math.round(v * (n - 1))));
+        data[i] = o.ramp[k];
+        const err = (v - k / (n - 1)) * 0.85;
+        if (c + 1 < cols && !masked[i + 1]) buf[i + 1] += err * (7 / 16);
+        if (r + 1 < rows) {
+          const below = i + cols;
+          if (c > 0 && !masked[below - 1]) buf[below - 1] += err * (3 / 16);
+          if (!masked[below]) buf[below] += err * (5 / 16);
+          if (c + 1 < cols && !masked[below + 1]) buf[below + 1] += err * (1 / 16);
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < len; i++) {
+      if (masked[i]) {
+        data[i] = o.ramp[0];
+        continue;
+      }
+      const k = Math.min(n - 1, Math.max(0, Math.floor(vals[i] * n)));
+      data[i] = o.ramp[k];
+    }
+  }
+  return { cols, rows, data };
+}
+
+/** Turn pasted ready-made multi-line ASCII art into cells, cleaning characters Dota strips. */
+export function rawAsciiCells(text: string): Cells {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[<>&\t]/g, ' ').replace(/^#+/, (m) => ' '.repeat(m.length)));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (!lines.length) return { cols: 1, rows: 1, data: [' '] };
+  const cols = Math.max(1, ...lines.map((l) => Array.from(l).length));
+  const rows = lines.length;
+  const data: string[] = [];
+  for (const line of lines) {
+    const chars = Array.from(line);
+    for (let c = 0; c < cols; c++) {
+      const ch = chars[c] ?? ' ';
+      data.push(ch === ' ' || ch === '\u00a0' ? ' ' : ch);
+    }
+  }
   return { cols, rows, data };
 }
 
