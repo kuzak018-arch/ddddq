@@ -109,15 +109,15 @@ pub fn set_click_through_inner(app: &AppHandle, on: bool) -> Result<(), String> 
 /// user left it (it restores every new window by its label).
 fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
     let (w, h, x, y) = match label {
-        "w-timers" => (270.0, 150.0, 10.0, 560.0),
-        "w-now" => (270.0, 86.0, 10.0, 470.0),
-        "w-creeps" => (230.0, 80.0, 1600.0, 520.0),
-        "w-networth" => (230.0, 80.0, 1600.0, 430.0),
-        "w-alerts" => (360.0, 74.0, 780.0, 740.0),
-        _ => (290.0, 150.0, 1600.0, 620.0),
+        "w-timers" => (284.0, 160.0, 10.0, 560.0),
+        "w-now" => (284.0, 96.0, 10.0, 470.0),
+        "w-creeps" => (244.0, 90.0, 1600.0, 520.0),
+        "w-networth" => (244.0, 90.0, 1600.0, 430.0),
+        "w-alerts" => (384.0, 84.0, 768.0, 740.0),
+        _ => (304.0, 160.0, 1600.0, 620.0),
     };
     let url = tauri::WebviewUrl::App(format!("index.html#widget-{}", &label[2..]).into());
-    tauri::WebviewWindowBuilder::new(app, label, url)
+    let win = tauri::WebviewWindowBuilder::new(app, label, url)
         .title("Dota Drafter — виджет")
         .inner_size(w, h)
         .position(x, y)
@@ -130,7 +130,28 @@ fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         .focused(false)
         .visible(false)
         .build()
-        .map_err(|e| format!("окно виджета не создано: {e}"))
+        .map_err(|e| format!("окно виджета не создано: {e}"))?;
+    #[cfg(target_os = "windows")]
+    strip_widget_frame(&win);
+    Ok(win)
+}
+
+/// Prevent Windows 11 DWM from painting an opaque 1px border or corner mask around transparent
+/// frameless widget windows so CSS `border-radius` stays 100% alpha-clean over the game.
+#[cfg(target_os = "windows")]
+fn strip_widget_frame(w: &WebviewWindow) {
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    };
+    const COLOR_NONE: u32 = 0xFFFF_FFFE;
+    if let Ok(hwnd) = w.hwnd() {
+        let pref = DWMWCP_DONOTROUND;
+        let border = COLOR_NONE;
+        unsafe {
+            DwmSetWindowAttribute(hwnd.0 as _, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&pref as *const i32).cast(), 4);
+            DwmSetWindowAttribute(hwnd.0 as _, DWMWA_BORDER_COLOR as u32, (&border as *const u32).cast(), 4);
+        }
+    }
 }
 
 /// Show or hide one widget window (the overlay page decides: in a match, when the widget is on).

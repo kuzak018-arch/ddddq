@@ -13,6 +13,21 @@ export type Page = 'draft' | 'meta' | 'hero' | 'builds' | 'top' | 'patches' | 'g
 export type Theme = 'system' | 'light' | 'dark';
 export type Effect = 'none' | 'rain' | 'snow' | 'stars' | 'fog' | 'particles';
 export type AppLayout = 'top' | 'left' | 'rail' | 'right';
+export type AlertEventKey = 'wisdom' | 'lotus' | 'power' | 'bounty' | 'water' | 'tormentor' | 'neutral' | 'stack' | 'night';
+
+export const ALERT_EVENT_LABELS: { key: AlertEventKey; label: string; hint: string }[] = [
+  { key: 'wisdom', label: 'Руна мудрости', hint: 'Каждые 7 мин (7:00, 14:00…)' },
+  { key: 'lotus', label: 'Лотосы', hint: 'Каждые 3 мин (3:00, 6:00…)' },
+  { key: 'tormentor', label: 'Терзатель', hint: '15:00 и после респавна' },
+  { key: 'stack', label: 'Стак кемпа (:48)', hint: 'Напоминание тянуть крипов с 1:30 до 20:00' },
+  { key: 'power', label: 'Руны силы', hint: 'С 6:00 каждые 2 мин' },
+  { key: 'bounty', label: 'Руны богатства', hint: 'Каждые 3 мин' },
+  { key: 'water', label: 'Руны воды', hint: 'На 2:00 и 4:00' },
+  { key: 'neutral', label: 'Нейтральные предметы', hint: 'Открытие нового тира (5, 15, 25, 35, 60)' },
+  { key: 'night', label: 'Смена дня и ночи', hint: 'Каждые 5 мин' },
+];
+
+export const alertEventOn = (map: Partial<Record<AlertEventKey, boolean>> | undefined, key: AlertEventKey) => map?.[key] !== false;
 
 /** Background: a built-in gradient, a hero render from the Steam CDN, or the user's own file
  * (picture, GIF or video, in IndexedDB). */
@@ -86,6 +101,8 @@ interface UiState {
     autoShow: boolean;   // show the overlay by itself when hero selection starts (GSI)
     hints: boolean;      // in-game hints in the build mode: next item, timers, buyback (GSI)
     widgets: Partial<Record<WidgetKind, boolean>>; // small windows over the HUD in a match (lib/widgets.ts widgetOn)
+    alerts?: Partial<Record<AlertEventKey, boolean>>; // per-event toggles for the above-skills alert strip (GSI)
+    syncDotaBuild?: boolean; // prefer the user's active Dota 2 guide (herobuilds.cfg / .build) over Stratz
   };
   go: (page: Page) => void;
   openHero: (id: number) => void;
@@ -124,7 +141,7 @@ export const useUi = create<UiState>()(
       },
       gameMods: false,
       lookTab: 'grids',
-      overlay: { toggle: 'Ctrl+Shift+M', interact: 'Ctrl+Shift+N', opacity: 0.94, effect: 'acrylic', mode: 'auto', autoPerf: true, autoShow: true, hints: true, widgets: { timers: true, now: true, gold: true } },
+      overlay: { toggle: 'Ctrl+Shift+M', interact: 'Ctrl+Shift+N', opacity: 0.94, effect: 'acrylic', mode: 'auto', autoPerf: true, autoShow: true, hints: true, widgets: { timers: true, now: true, gold: true }, syncDotaBuild: true },
       go: (page) => set({ page }),
       openHero: (id) => set({ page: 'hero', heroPageId: id, buildHero: id }),
       openBuild: (hero) => set({ page: 'builds', heroPageId: hero, buildHero: hero }),

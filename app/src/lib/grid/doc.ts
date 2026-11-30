@@ -51,12 +51,24 @@ export interface TextArtSource {
   raw?: boolean;
 }
 
+export interface ImageCrop {
+  /** Normalized 0..1 coordinates inside the source image. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface ImageArtSource {
   kind: 'image';
   /** Picture key in IndexedDB. */
   key: string;
   /** 'tones' = shaded fill art; 'edges' = crisp 1-dot contour line art (Canny). */
   mode?: 'tones' | 'edges';
+  /** Optional normalized crop box (0..1) applied before rendering. */
+  crop?: ImageCrop | null;
+  /** Manual dot brush/eraser overrides keyed by "row,col" -> glyph (' ' = erased). */
+  edits?: Record<string, string>;
   /** Width of the art, in symbols. */
   cols: number;
   pitch: number;

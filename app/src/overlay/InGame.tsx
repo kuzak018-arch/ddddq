@@ -12,6 +12,7 @@ import { useNeutrals } from '../components/NeutralItems';
 import { NeutralTip } from '../components/NeutralItems';
 import { Tip } from '../components/Tip';
 import { fmtPct, HeroIcon, ItemIcon } from '../components/ui';
+import { matchCounterItems, type HeroBrief } from '../lib/counterItems';
 
 export const mmss = (s: number) => `${s < 0 ? '-' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(Math.round(s)) % 60).padStart(2, '0')}`;
 
@@ -261,13 +262,51 @@ export function NightNote({ night, nightIn, me, enemies }: { night: boolean; nig
   );
 }
 
-export function EnemiesMode({ enemies }: { enemies: number[] }) {
+/** «Что купить именно в этой катке»: 2–3 главных контр-предмета под текущий пик врагов. */
+export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: number[]; pos: number; compact?: boolean }) {
+  const heroes = useHeroes().data;
+  if (!enemies.length || !heroes) return null;
+  const briefs: HeroBrief[] = enemies
+    .map((id) => heroes.byId.get(id))
+    .filter((h): h is NonNullable<typeof h> => !!h)
+    .map((h) => ({ id: h.id, key: h.key, name: h.name }));
+  const picks = matchCounterItems(briefs, pos, compact ? 3 : 4);
+  if (!picks.length) return null;
+  return (
+    <section className={`ov-card ov-counters ${compact ? 'ov-counters--compact' : ''}`}>
+      <span className="kicker">Что купить в этой катке</span>
+      <ul className="ov-counters__list">
+        {picks.map((p) => (
+          <li key={p.item} className="ov-counters__row">
+            <ItemIcon k={p.item} title={p.name} size={compact ? 26 : 30} />
+            <div className="ov-counters__body">
+              <div className="ov-counters__head">
+                <b>{p.name}</b>
+                <span className="ov-counters__targets">
+                  {p.targets.map((t) => (
+                    <HeroIcon key={t.id} id={t.id} size="xs" />
+                  ))}
+                </span>
+              </div>
+              <span className="small muted">
+                {p.why} ({p.targets.map((t) => t.name).join(', ')})
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function EnemiesMode({ enemies, pos = 1 }: { enemies: number[]; pos?: number }) {
   const heroes = useHeroes().data;
   const q = useThreats(enemies);
-  if (!enemies.length) return <p className="muted ov__center">Заполни врагов в драфте — здесь появятся их опасные способности.</p>;
+  if (!enemies.length) return <p className="muted ov__center">Заполни врагов в драфте — здесь появятся их опасные способности и контр-предметы.</p>;
   if (!q.data) return <p className="muted ov__center">Загружаю способности…</p>;
   return (
     <div className="ov__enemies">
+      <MatchCountersCard enemies={enemies} pos={pos} />
       {q.data.heroes.map((h) => (
         <section key={h.hero} className="ov__enemy">
           <div className="ov__enemy-head">

@@ -214,8 +214,8 @@ def grid_env(tmp_path, monkeypatch):
 def test_hero_grids_preview_state_and_write(client, grid_env):
     path, state, original = grid_env
     prev = client.get("/hero-grids").json()
-    assert [g["id"] for g in prev["grids"]] == ["roles", "meta", "pool", "counters"]
-    roles = prev["grids"][0]
+    assert [g["id"] for g in prev["grids"]] == ["personal", "roles", "meta", "pool", "counters"]
+    roles = next(g for g in prev["grids"] if g["id"] == "roles")
     assert roles["config_name"] == "Драфтер · Роли" and len(roles["categories"]) == 5 and roles["heroes"] > 50
     st = client.get("/hero-grids/state").json()
     assert st["found"] and st["exists"] and st["dota_running"] is False and st["ours"] == [] and st["backups"] == []

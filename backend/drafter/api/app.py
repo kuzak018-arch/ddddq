@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from .. import after_match as after_match_mod
-from .. import config, dota_configs, dota_paths, gsi, hero_grid, ingame, keybinds, look_downloads, pace, ruin, search, updates
+from .. import config, discord_rpc as discord_rpc_mod, dota_configs, dota_guides, dota_paths, gsi, hero_grid, ingame, keybinds, look_downloads, pace, ruin, search, updates
 from .. import settings as user_settings
 from ..builds import counter, standard
 from ..builds import service as build_service
@@ -96,6 +96,9 @@ vision_runner.on_frame = vision_collector.offer
 
 after_match = after_match_mod.AfterMatch(publish=bus.publish)
 config_switcher = dota_configs.ConfigAutoSwitcher(publish=bus.publish)
+discord_rpc = discord_rpc_mod.DiscordRPC(
+    get_live=lambda: {"phase": tracker.last.get("phase"), "hero_id": tracker.last.get("hero_id"), "live": tracker.live},
+)
 
 
 def _on_gsi(payload: dict) -> None:
@@ -129,6 +132,8 @@ async def lifespan(app: FastAPI):
     if os.environ.get("DRAFTER_NO_GSI") != "1":   # without GSI there is never a draft phase to collect
         vision_collector.start()
         config_switcher.start()
+        if discord_rpc.status()["enabled"]:
+            discord_rpc.start()
     build_service.publish = lambda **data: bus.publish("builds", **data)
     if os.environ.get("DRAFTER_NO_PREFETCH") != "1":
         def _hero_art():
@@ -165,6 +170,7 @@ async def lifespan(app: FastAPI):
     vision_runner.set_enabled(False)
     vision_collector.stop()
     config_switcher.stop()
+    discord_rpc.stop()
     if server:
         server.shutdown()
 
@@ -1899,6 +1905,26 @@ class LaunchOptionsIn(BaseModel):
 @app.put("/dota-configs/launch-options")
 def dota_configs_launch_options(body: LaunchOptionsIn):
     return _cfg_call(dota_configs.write_launch_options, body.account_id, body.launch_options)
+
+
+class DiscordRpcIn(BaseModel):
+    enabled: bool
+
+
+@app.get("/discord-rpc/status")
+def discord_rpc_status():
+    return discord_rpc.status()
+
+
+@app.put("/discord-rpc")
+def discord_rpc_toggle(body: DiscordRpcIn):
+    return discord_rpc.set_enabled(body.enabled)
+
+
+@app.get("/dota-guide/{hero_id}")
+def dota_guide_for_hero(hero_id: int):
+    """Read the user's currently selected Dota 2 guide for `hero_id` from herobuilds.cfg / Workshop / cloud."""
+    return dota_guides.active_guide(hero_id, config.settings().account_id)
 
 
 @app.get("/dota-configs/status")

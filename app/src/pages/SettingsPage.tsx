@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, Database, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Volume2, Wand, type LucideIcon } from '../components/glyphs';
+import { AppWindow, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
 
 import { comboFromEvent, dotaKeyName, toggleOverlay, useHotkeyStatus } from '../lib/overlay';
 
@@ -24,7 +24,7 @@ import { play } from '../lib/sounds';
 import { autostartEnabled, setAutostart } from '../lib/tray';
 import { loadBackgroundFile, saveBackgroundFile, saveFile } from '../state/bgstore';
 import { resetWidgetPlaces, WIDGET_KINDS, WIDGET_NAMES, widgetOn } from '../lib/widgets';
-import { useUi, type AppLayout, type Effect, type SettingsSection, type Theme } from '../state/ui';
+import { ALERT_EVENT_LABELS, alertEventOn, useUi, type AppLayout, type Effect, type SettingsSection, type Theme } from '../state/ui';
 
 /**
  * Settings: the appearance on the left, everything else in one scrolling column on the right.
@@ -906,6 +906,11 @@ function OverlayCard() {
         onChange={(hints) => setOv({ hints })}
         label="Подсказки в игре: следующий предмет и сколько золота не хватает, таймеры рун и лотосов, ночь, выкуп"
       />
+      <Toggle
+        on={ov.syncDotaBuild !== false}
+        onChange={(syncDotaBuild) => setOv({ syncDotaBuild })}
+        label="Синхронизация билда из Dota 2 (брать выбранный тобой гайд из Доты, а не общий билд Stratz)"
+      />
       <Toggle on={ov.autoPerf} onChange={(autoPerf) => setOv({ autoPerf })} label="Во время матча — режим производительности (без Acrylic и анимаций)" />
       <div className="field">
         <span className="label">Виджеты поверх игры в матче (маленькие окна у миникарты и у золота)</span>
@@ -924,6 +929,17 @@ function OverlayCard() {
         <button className="btn btn--sm" onClick={() => resetWidgetPlaces()}>
           Расставить виджеты заново (при следующем показе)
         </button>
+      </div>
+      <div className="field">
+        <span className="label">Тайминги карты (GSI) — что напоминать над скиллами</span>
+        {ALERT_EVENT_LABELS.map((ev) => (
+          <Toggle
+            key={ev.key}
+            on={alertEventOn(ov.alerts, ev.key)}
+            onChange={(v) => setOv({ alerts: { ...(ov.alerts ?? {}), [ev.key]: v } })}
+            label={`${ev.label} — ${ev.hint}`}
+          />
+        ))}
       </div>
       <p className="hint">
         «Авто»: на стадии драфта — подсказки, с началом матча — билд против врагов (после подключения GSI на этапе 5).
@@ -974,15 +990,83 @@ function AdviceCard() {
   );
 }
 
-/** The window and Windows: tray on close, launch with Windows. */
+/** The window and Windows: tray on close, launch with Windows, Discord Rich Presence, and 1-file backup. */
 function AppCard() {
   const ui = useUi();
   const auto = useQuery({ queryKey: ['autostart'], queryFn: autostartEnabled });
+  const rpc = useQuery({
+    queryKey: ['discord-rpc'],
+    queryFn: () => api<{ enabled: boolean; connected: boolean; error: string | null }>('/discord-rpc/status'),
+    refetchInterval: 10_000,
+    retry: false,
+  });
   const qc = useQueryClient();
   const toggle = useMutation({
     mutationFn: setAutostart,
     onSettled: () => qc.invalidateQueries({ queryKey: ['autostart'] }),
   });
+  const rpcMut = useMutation({
+    mutationFn: (enabled: boolean) => api<{ enabled: boolean; connected: boolean; error: string | null }>('/discord-rpc', { method: 'PUT', body: { enabled } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['discord-rpc'] }),
+  });
+  const [backupMsg, setBackupMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const exportBackup = async () => {
+    try {
+      const storage: Record<string, string> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k) storage[k] = localStorage.getItem(k) ?? '';
+      }
+      let backendSettings: Record<string, unknown> | null = null;
+      try {
+        backendSettings = await api<Record<string, unknown>>('/settings');
+      } catch {
+        backendSettings = null;
+      }
+      const payload = {
+        app: 'dota-drafter',
+        version: 1,
+        exported_at: new Date().toISOString(),
+        storage,
+        settings: backendSettings,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dota-drafter-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBackupMsg({ kind: 'ok', text: `Бэкап сохранён (${Object.keys(storage).length} разделов интерфейса и настроек).` });
+    } catch (e) {
+      setBackupMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const importBackup = async (file: File) => {
+    try {
+      const raw = JSON.parse(await file.text()) as { app?: string; storage?: Record<string, string>; settings?: Record<string, unknown> | null };
+      if (raw?.app !== 'dota-drafter' || typeof raw.storage !== 'object' || !raw.storage) {
+        throw new Error('Это не файл бэкапа Dota Drafter.');
+      }
+      for (const [k, v] of Object.entries(raw.storage)) {
+        if (typeof v === 'string') localStorage.setItem(k, v);
+      }
+      if (raw.settings && typeof raw.settings === 'object') {
+        try {
+          await api('/settings', { method: 'PUT', body: raw.settings });
+        } catch {
+          // keep UI restore even if backend settings schema differs slightly
+        }
+      }
+      setBackupMsg({ kind: 'ok', text: 'Настройки восстановлены — перезагружаю интерфейс…' });
+      setTimeout(() => window.location.reload(), 650);
+    } catch (e) {
+      setBackupMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   return (
     <Section>
       <h2>
@@ -995,11 +1079,45 @@ function AppCard() {
         onChange={(on) => toggle.mutate(on)}
         label={auto.data === null ? 'Запускать вместе с Windows (только в установленном приложении)' : 'Запускать вместе с Windows (сразу в трей)'}
       />
+      <Toggle
+        on={!!rpc.data?.enabled}
+        onChange={(on) => rpcMut.mutate(on)}
+        label="Discord Rich Presence (показывать героя, стадию катки и таймер в статусе Discord)"
+      />
+      {rpc.data?.enabled && (
+        <p className={`small ${rpc.data.connected ? 'c-good' : 'muted'}`}>
+          {rpc.data.connected ? 'Подключён к Discord Desktop.' : rpc.data.error ?? 'Ожидаю запущенный Discord Desktop…'}
+        </p>
+      )}
       {toggle.error && <ErrorBox error={toggle.error} />}
       <p className="hint">
         Значок в трее: клик — показать окно, правый клик — меню (показать, оверлей вкл/выкл, выход). «Выход» в меню трея
         закрывает приложение совсем.
       </p>
+      <div className="field">
+        <span className="label">Резервная копия настроек программы (стили, виджеты, сетки)</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn--sm" onClick={() => void exportBackup()}>
+            <Ti icon={Download} />
+            Скачать бэкап (.json)
+          </button>
+          <label className="btn btn--sm btn--ghost">
+            <Ti icon={Upload} />
+            Восстановить из файла…
+            <input
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void importBackup(f);
+              }}
+            />
+          </label>
+        </div>
+        {backupMsg && <p className={`small ${backupMsg.kind === 'err' ? 'c-bad' : 'c-good'}`}>{backupMsg.text}</p>}
+      </div>
       <button className="btn btn--sm" onClick={openWizard}>
         <Ti icon={Wand} />
         Пройти первую настройку заново

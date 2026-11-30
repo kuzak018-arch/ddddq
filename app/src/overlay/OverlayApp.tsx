@@ -18,7 +18,7 @@ import { useBans, useEvaluate, useHeroes, usePlan, useSettingsFromOtherWindow, u
 import type { GamePlan, TopVs } from '../api/types';
 import { Skills } from '../components/BuildView';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
-import { EnemiesMode, WinStrip } from './InGame';
+import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
 import { LiveHints, useBuildPlan, useDraftRequest, useMe } from './live';
 import { WidgetsController, WidgetsMenu } from './Widgets';
 import { IconClose } from '../components/Icons';
@@ -251,7 +251,7 @@ function WinStripHere() {
 
 function EnemiesHere() {
   const req = useDraftRequest();
-  return <EnemiesMode enemies={req.enemies} />;
+  return <EnemiesMode enemies={req.enemies} pos={req.pos ?? 1} />;
 }
 
 function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null> }) {
@@ -401,6 +401,7 @@ function GameMode() {
   return (
     <div className="ov__game">
       <BuildMode />
+      {req.enemies.length > 0 && <MatchCountersCard enemies={req.enemies} pos={req.pos ?? 1} compact />}
       {hasDraft && <PlanMode />}
       {req.enemies.length > 0 && (
         <section className="ov-card ov-card--tight">
@@ -462,8 +463,12 @@ function TopVsBuild({ vs, title }: { vs: TopVs; title: React.ReactNode }) {
 }
 
 function BuildMode() {
-  const { d, req, allies, hero, build, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
+  const { d, req, allies, hero, build, dotaGuide, syncDotaBuild, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
   const hints = useUi((s) => s.overlay.hints);
+  const toggleDotaSync = () => {
+    const ov = useUi.getState().overlay;
+    useUi.getState().set({ overlay: { ...ov, syncDotaBuild: !syncDotaBuild } });
+  };
   if (!hero) return <p className="muted ov__center">Выбери героя в драфте — здесь появятся билд, прокачка и ситуативные предметы.</p>;
   return (
     <div className="ov__build">
@@ -487,52 +492,105 @@ function BuildMode() {
           ))}
         </div>
       )}
+      {dotaGuide && (
+        <section className="ov-card">
+          <div className="ov__next-head">
+            <span className="ov-dota-badge" title={`Синхронизировано из Dota 2 (${dotaGuide.source === 'workshop' ? 'Мастерская' : 'Твой гайд'})`}>
+              Из Доты · {dotaGuide.title}
+            </span>
+            <button className="ov-chip ov-chip--x" onClick={toggleDotaSync} title="Переключить на статистический билд топов">
+              Stratz
+            </button>
+          </div>
+          <div className="ov__items">
+            {dotaGuide.boots && (
+              <ItemIcon
+                k={dotaGuide.boots.key}
+                title={`${dotaGuide.boots.name}${at(dotaGuide.boots.key, null) ? ` ~${Math.round(at(dotaGuide.boots.key, null))} мин` : ''}`}
+                size={34}
+              />
+            )}
+            {(dotaGuide.core ?? []).map((it) => (
+              <ItemIcon
+                key={it.key}
+                k={it.key}
+                title={`${it.name}${at(it.key, null) ? ` ~${Math.round(at(it.key, null))} мин` : ''}`}
+                size={34}
+              />
+            ))}
+          </div>
+          {skillOrder.length > 0 && build.data && (
+            <>
+              <span className="kicker">Прокачка (из гайда Доты)</span>
+              <div className="ov__skills">
+                <Skills
+                  b={{ ...(build.data.build.builds[0] ?? build.data.build.approximate ?? { skills: [], talents: [] } as never), skills: skillOrder }}
+                  ab={build.data.build.abilities ?? {}}
+                  size={20}
+                  legend={false}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      )}
       {build.error && <p className="muted">{(build.error as Error).message}</p>}
       {build.data && (() => {
         const r = build.data.build;
         const b = r.builds[0] ?? r.approximate;
         return (
           <>
-            {r.status === 'loading' && <p className="hint">Обновляю топ-матчи: {r.progress.have}/{r.target}…</p>}
-            {found ? (
-              <TopVsBuild vs={found} title="Билд топов против этого драфта" />
-            ) : laneVs ? (
-              <TopVsBuild
-                vs={laneVs}
-                title={
-                  <>
-                    Билд топов против линии{' '}
-                    {laneVs.lane.map((h) => (
-                      <HeroIcon key={h} id={h} size="xs" />
-                    ))}
-                  </>
-                }
-              />
-            ) : null}
-            {b && (
-              <section className="ov-card">
-                {!shownVs && (
-                  <>
-                    <span className="kicker">
-                      {b.approximate ? 'Билд героя' : `${b.title} · ${b.games} игр · ${Math.round((b.wr ?? 0) * 100)}%`}
-                    </span>
-                    <div className="ov__items">
-                      {b.boots && <ItemIcon k={b.boots.key} title={`${b.boots.name} ~${Math.round(at(b.boots.key, b.boots.minute))} мин`} size={34} />}
-                      {b.core.map((it) => (
-                        <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(at(it.key, it.minute))} мин`} size={34} />
-                      ))}
-                    </div>
-                  </>
+            {!dotaGuide && (
+              <>
+                {r.status === 'loading' && <p className="hint">Обновляю топ-матчи: {r.progress.have}/{r.target}…</p>}
+                {found ? (
+                  <TopVsBuild vs={found} title="Билд топов против этого драфта" />
+                ) : laneVs ? (
+                  <TopVsBuild
+                    vs={laneVs}
+                    title={
+                      <>
+                        Билд топов против линии{' '}
+                        {laneVs.lane.map((h) => (
+                          <HeroIcon key={h} id={h} size="xs" />
+                        ))}
+                      </>
+                    }
+                  />
+                ) : null}
+                {b && (
+                  <section className="ov-card">
+                    {!shownVs && (
+                      <>
+                        <div className="ov__next-head">
+                          <span className="kicker">
+                            {b.approximate ? 'Билд героя' : `${b.title} · ${b.games} игр · ${Math.round((b.wr ?? 0) * 100)}%`}
+                          </span>
+                          {!syncDotaBuild && (
+                            <button className="ov-chip ov-chip--x" onClick={toggleDotaSync} title="Брать билд из выбранного гайда в Dota 2">
+                              Из Доты
+                            </button>
+                          )}
+                        </div>
+                        <div className="ov__items">
+                          {b.boots && <ItemIcon k={b.boots.key} title={`${b.boots.name} ~${Math.round(at(b.boots.key, b.boots.minute))} мин`} size={34} />}
+                          {b.core.map((it) => (
+                            <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(at(it.key, it.minute))} мин`} size={34} />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {(b.skills.length > 0 || (b.skill_order?.length ?? 0) > 0) && (
+                      <>
+                        <span className="kicker">Прокачка</span>
+                        <div className="ov__skills">
+                          <Skills b={b} ab={r.abilities ?? {}} size={20} legend={false} />
+                        </div>
+                      </>
+                    )}
+                  </section>
                 )}
-                {(b.skills.length > 0 || (b.skill_order?.length ?? 0) > 0) && (
-                  <>
-                    <span className="kicker">Прокачка</span>
-                    <div className="ov__skills">
-                      <Skills b={b} ab={r.abilities ?? {}} size={20} legend={false} />
-                    </div>
-                  </>
-                )}
-              </section>
+              </>
             )}
             {build.data.vs.length > 0 && (
               <section className="ov-card">

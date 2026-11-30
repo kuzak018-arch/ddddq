@@ -79,11 +79,33 @@ function trim(c: Cells): Cells {
   return { cols: right - left, rows: bottom - top, data };
 }
 
+/** Apply manual dot brush/eraser overrides ("r,c" -> glyph) onto a cell grid. */
+export function applyCellEdits(cells: Cells, edits?: Record<string, string>): Cells {
+  if (!edits || !Object.keys(edits).length) return cells;
+  const data = cells.data.slice();
+  for (const [k, ch] of Object.entries(edits)) {
+    const comma = k.indexOf(',');
+    if (comma < 0) continue;
+    const r = Number(k.slice(0, comma));
+    const c = Number(k.slice(comma + 1));
+    if (r >= 0 && r < cells.rows && c >= 0 && c < cells.cols) {
+      data[r * cells.cols + c] = ch;
+    }
+  }
+  return { cols: cells.cols, rows: cells.rows, data };
+}
+
 /** A picture in symbols: `cols` across, supersampled 2×2 per cell for clean detail & anti-aliasing. */
 export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
+  const crop = s.crop;
+  const sx = crop ? Math.max(0, Math.min(0.95, crop.x)) * bmp.width : 0;
+  const sy = crop ? Math.max(0, Math.min(0.95, crop.y)) * bmp.height : 0;
+  const srcW = crop ? Math.max(1, Math.min(bmp.width - sx, Math.max(0.05, crop.w) * bmp.width)) : bmp.width;
+  const srcH = crop ? Math.max(1, Math.min(bmp.height - sy, Math.max(0.05, crop.h) * bmp.height)) : bmp.height;
+
   const cols = Math.max(4, Math.min(260, Math.round(s.cols)));
   // a cell is pitch wide and step tall: fewer lines than columns for the same proportions
-  const rows = Math.max(1, Math.min(340, Math.round((cols * s.pitch * bmp.height) / (bmp.width * s.step))));
+  const rows = Math.max(1, Math.min(340, Math.round((cols * s.pitch * srcH) / (srcW * s.step))));
   const ss = 2; // 2x2 area averaging per ASCII cell prevents aliasing on thin lines & eyes
   const sw = cols * ss;
   const sh = rows * ss;
@@ -95,7 +117,7 @@ export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
   g.fillRect(0, 0, sw, sh);
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(bmp, 0, 0, sw, sh);
+  g.drawImage(bmp, sx, sy, srcW, srcH, 0, 0, sw, sh);
   const px = g.getImageData(0, 0, sw, sh).data;
   const tones = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
@@ -110,32 +132,34 @@ export function imageArt(bmp: ImageBitmap, s: ImageArtSource): ArtResult {
       tones[r * cols + c] = 1 - lum / (ss * ss * 255);
     }
   }
+  let cells: Cells;
   if (s.mode === 'edges') {
-    const cells = edgeCells(tones, cols, rows, {
-      threshold: s.edgeThreshold ?? 0.18,
-      blur: s.edgeBlur ?? 1,
-      glyph: s.edgeGlyph || '.',
-    });
-    return finish(trim(cells), s.pitch, s.step);
-  }
-  // the user's «invert» flips the automatic choice of what to draw
-  const light = drawLight(tones, cols, rows) !== s.invert;
-  return finish(
-    toneCells(tones, cols, rows, {
+    cells = trim(
+      edgeCells(tones, cols, rows, {
+        threshold: s.edgeThreshold ?? 0.18,
+        blur: s.edgeBlur ?? 1,
+        glyph: s.edgeGlyph || '.',
+      }),
+    );
+  } else {
+    // the user's «invert» flips the automatic choice of what to draw
+    const light = drawLight(tones, cols, rows) !== s.invert;
+    cells = toneCells(tones, cols, rows, {
       ...s,
       invert: light,
       sharpness: s.sharpness ?? 0,
       dither: s.dither ?? false,
       cutoff: s.cutoff ?? 0,
-    }),
-    s.pitch,
-    s.step,
-  );
+    });
+  }
+  return finish(applyCellEdits(cells, s.edits), s.pitch, s.step);
 }
 
 /** Symbols across for a picture to fit the grid with a margin. */
-export function fitCols(bmp: { width: number; height: number }, pitch: number): number {
+export function fitCols(bmp: { width: number; height: number }, pitch: number, crop?: { w: number; h: number } | null): number {
+  const w = bmp.width * (crop ? Math.max(0.05, crop.w) : 1);
+  const h = bmp.height * (crop ? Math.max(0.05, crop.h) : 1);
   const byWidth = 1100 / pitch;
-  const byHeight = (560 * bmp.width) / (bmp.height * pitch);
+  const byHeight = (560 * w) / (h * pitch);
   return Math.max(10, Math.min(260, Math.floor(Math.min(byWidth, byHeight))));
 }

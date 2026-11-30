@@ -44,35 +44,79 @@ export interface PlanItem {
   top?: boolean;
 }
 
-/** The build the overlay follows: top players' games against this draft (or my lane) when there
- * are some, else the hero's usual build; timings from top players' won games where known. */
+export interface DotaGuide {
+  found: boolean;
+  source?: 'cloud' | 'workshop';
+  title?: string;
+  version?: string | null;
+  boots?: { key: string; name: string; cost: number; minute: number | null } | null;
+  core?: { key: string; name: string; cost: number; minute: number | null }[];
+  situational?: { key: string; name: string; cost: number; minute: number | null }[];
+  skills?: { level: number; key: string }[];
+  updated?: number;
+}
+
+export function useDotaGuide(hero: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['dota-guide', hero],
+    queryFn: () => api<DotaGuide>(`/dota-guide/${hero}`),
+    enabled: !!hero && enabled,
+    staleTime: 15_000,
+    refetchInterval: 20_000,
+    retry: false,
+  });
+}
+
+/** The build the overlay follows: the user's active Dota 2 guide when sync is enabled and a guide
+ * exists for this hero, else top players' games against this draft/lane, else the hero's build. */
 export function useBuildPlan() {
   const d = useDraft();
   const req = useDraftRequest();
+  const syncDotaBuild = useUi((s) => s.overlay.syncDotaBuild !== false);
   const allies = picked(d.allies);
   const me = useMe(req);
   const hero = me ?? allies[0] ?? null;
   const build = useBuild(hero, req.pos ?? 1, req.enemies, true);
+  const dotaGuideQ = useDotaGuide(hero, syncDotaBuild);
+  const dotaGuide = syncDotaBuild && dotaGuideQ.data?.found ? dotaGuideQ.data : null;
   const top = build.data ? (build.data.build.builds[0] ?? build.data.build.approximate) : null;
   // top players' games against a draft like this one: when there are some, their build is the one shown
   const topVs = useTopVs(hero, build.data?.build.pos ?? req.pos ?? 1, req.enemies).data;
   const found = topVs?.found ? topVs : null;
   // no game against the whole draft: top games against my lane (Axe + Lich against my Anti-Mage)
   const laneVs = !found && topVs?.lane?.found ? topVs.lane : null;
-  const shownVs = found ?? laneVs;
+  const shownVs = dotaGuide ? null : (found ?? laneVs);
+  const ab: Record<string, AbilityInfo> = build.data?.build.abilities ?? {};
   const shownBuild = build.data ? (build.data.build.builds[0] ?? build.data.build.approximate) : null;
-  const skillOrder = shownBuild ? [...shownBuild.skills].sort((a, b) => a.level - b.level) : [];
+  const skillOrder =
+    dotaGuide?.skills && dotaGuide.skills.length > 0
+      ? [...dotaGuide.skills]
+          .sort((a, b) => a.level - b.level)
+          .map((s) => ({
+            level: s.level,
+            key: s.key,
+            name: ab[s.key]?.name ?? (s.key === 'talent' ? 'Талант' : s.key),
+            share: 1,
+          }))
+      : shownBuild
+        ? [...shownBuild.skills].sort((a, b) => a.level - b.level)
+        : [];
   // timings: top players' won games on the hero (a good pace) when there are enough, else the build's own
   const tt = useTopTimings(hero, build.data?.build.pos ?? req.pos ?? 1).data;
-  const raw = shownVs ? [...(shownVs.boots ? [shownVs.boots] : []), ...(shownVs.core ?? [])] : top ? [...(top.boots ? [top.boots] : []), ...top.core] : [];
+  const raw = dotaGuide
+    ? [...(dotaGuide.boots ? [dotaGuide.boots] : []), ...(dotaGuide.core ?? [])]
+    : shownVs
+      ? [...(shownVs.boots ? [shownVs.boots] : []), ...(shownVs.core ?? [])]
+      : top
+        ? [...(top.boots ? [top.boots] : []), ...top.core]
+        : [];
   const plan = raw.map((it) => {
     const t = tt?.items[it.key];
     return { key: it.key, name: it.name, minute: t?.minute ?? it.minute, top: !!t || !!shownVs };
   });
   const at = (key: string, fallback: number | null | undefined) => tt?.items[key]?.minute ?? fallback ?? 0;
-  const ab: Record<string, AbilityInfo> = build.data?.build.abilities ?? {};
   const pos = build.data?.build.pos ?? req.pos ?? 1;
-  return { d, req, allies, me, hero, build, top, topVs, found, laneVs, shownVs, plan: plan as PlanItem[], skillOrder, ab, at, pos };
+  return { d, req, allies, me, hero, build, dotaGuide, syncDotaBuild, top, topVs, found, laneVs, shownVs, plan: plan as PlanItem[], skillOrder, ab, at, pos };
 }
 
 export interface Pace {

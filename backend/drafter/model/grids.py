@@ -28,6 +28,7 @@ MAX_BOTTOM = 470.0
 MIN_CELLS = 4          # an auto-sized category is never narrower than this: its name must fit
 
 GRIDS = {
+    "personal": ("Под мой аккаунт", "Сигнатурки (54%+ WR), кем апать MMR, имбы патча на твою роль и твой комфорт."),
     "roles": ("Роли", "По пять позиций: самые сильные герои на каждой роли на твоём ранге."),
     "meta": ("Мета", "Тир-лист S–D на твоём ранге по всем героям."),
     "pool": ("Мой пул", "Твои герои по ролям и герои меты, на которых ты ещё мало играл."),
@@ -169,7 +170,53 @@ def counters(pred, rank: int, bracket: str | None, days: int) -> list[Category]:
     return cats
 
 
-BUILDERS = {"roles": roles, "meta": meta_tiers, "pool": pool, "counters": counters}
+def personal(pred, rank: int, bracket: str | None, days: int) -> list[Category]:
+    """Personalised grid for the user's account: signatures (54%+ WR), MMR climbers,
+    patch meta on their main role, and high-game comfort picks."""
+    heroes = me.hero_pool().get("heroes", {})
+    weight = [sum(v["games"] * float(pred.pos_mat[h, p]) for h, v in heroes.items()) for p in range(5)]
+    main_pos = (max(range(5), key=lambda p: weight[p]) + 1) if sum(weight) > 0 else 1
+    meta_rows = sorted(_tier(pred, rank, bracket, days, main_pos), key=lambda r: -r["score"])
+    meta_score = {r["hero"]: float(r["score"]) for r in meta_rows}
+
+    sigs = [
+        h for h, v in sorted(
+            heroes.items(),
+            key=lambda kv: -((kv[1]["wins"] / max(1, kv[1]["games"])) * math.log(kv[1]["games"] + 1)),
+        )
+        if v["games"] >= 6 and (v["wins"] / v["games"]) >= 0.54
+    ][:16]
+
+    climbers = [
+        h for h, v in sorted(
+            heroes.items(),
+            key=lambda kv: -((kv[1]["wins"] / max(1, kv[1]["games"]) - 0.45) * 1.4 + meta_score.get(kv[0], 0.0) * 0.4),
+        )
+        if v["games"] >= 5 and (v["wins"] / v["games"]) >= 0.50 and h not in sigs
+    ][:14]
+
+    patch_top = [r["hero"] for r in meta_rows if r.get("tier") in ("S", "A")][:16]
+    if not patch_top:
+        patch_top = [r["hero"] for r in meta_rows[:16]]
+
+    comfort = [
+        h for h, v in sorted(heroes.items(), key=lambda kv: -kv[1]["games"])
+        if v["games"] >= 5 and h not in sigs and h not in climbers
+    ][:14]
+
+    cats = []
+    if sigs:
+        cats.append(Category("Сигнатурки · 54%+ WR", sigs))
+    if climbers:
+        cats.append(Category("Кем апать MMR", climbers))
+    if patch_top:
+        cats.append(Category(f"Имбы патча · {ROLE_NAMES[main_pos]}", patch_top))
+    if comfort:
+        cats.append(Category("Комфортный пул", comfort))
+    return cats
+
+
+BUILDERS = {"personal": personal, "roles": roles, "meta": meta_tiers, "pool": pool, "counters": counters}
 
 
 def build(pred, grid_ids: list[str], rank: int, bracket: str | None, days: int) -> dict[str, dict]:

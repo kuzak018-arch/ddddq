@@ -2,12 +2,12 @@
  * «Арт из текста» and «Арт из картинки»: settings on the left, the art as the game will draw it on
  * the right; «Поставить на сетку» adds it (or replaces the art being edited).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { EDGE_GLYPHS, glyphAdvance, FILL_GLYPHS, RAMPS } from '../../lib/grid/art';
 import { ART_STEP, fitCols, imageArt, textArt, type ArtResult } from '../../lib/grid/artRender';
 import { CANVAS_H, CANVAS_W, LABEL_COLOR, SLOW_CATEGORIES } from '../../lib/grid/dota';
-import { clampItem, newId, type ArtItem, type ImageArtSource, type TextArtSource } from '../../lib/grid/doc';
+import { clampItem, newId, type ArtItem, type ImageArtSource, type ImageCrop, type TextArtSource } from '../../lib/grid/doc';
 import { activeGrid, useGrids } from '../../state/grids';
 import { loadFile, saveFile } from '../../state/bgstore';
 import { Sheet } from '../Sheet';
@@ -57,7 +57,12 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
   const [text, setText] = useState<TextArtSource>(TEXT_DEFAULT);
   const [image, setImage] = useState<Omit<ImageArtSource, 'key'> & { key: string | null }>({ ...IMAGE_DEFAULT, key: null });
   const [bmp, setBmp] = useState<ImageBitmap | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [tool, setTool] = useState<'view' | 'erase' | 'draw'>('view');
+  const [brush, setBrush] = useState(2);
   const [err, setErr] = useState<string | null>(null);
+  const painting = useRef(false);
 
   const acceptImageBlob = async (f: Blob) => {
     if (f.size > 30 * 1024 * 1024) return setErr('Файл больше 30 МБ — возьми поменьше.');
@@ -69,13 +74,15 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
     const key = `gridart-${newId()}`;
     await saveFile(key, f);
     setErr(null);
-    setImage((im) => ({ ...im, key }));
+    setImage((im) => ({ ...im, key, crop: null, edits: undefined }));
   };
 
   // editing an art: start from its settings
   useEffect(() => {
     if (!open) return;
     setErr(null);
+    setTool('view');
+    setCropOpen(false);
     if (editing?.source.kind === 'text') setText({ ...TEXT_DEFAULT, ...editing.source });
     if (editing?.source.kind === 'image') setImage({ ...IMAGE_DEFAULT, mode: 'tones', ...editing.source });
   }, [open, editing]);
@@ -103,21 +110,29 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
 
   useEffect(() => {
     let alive = true;
-    if (!image.key) return setBmp(null);
+    let objUrl: string | null = null;
+    if (!image.key) {
+      setBmp(null);
+      setPreviewUrl(null);
+      return;
+    }
     loadFile(image.key).then(async (blob) => {
       if (!blob || !alive) return;
+      objUrl = URL.createObjectURL(blob);
+      setPreviewUrl(objUrl);
       try {
         const b = await createImageBitmap(blob);
         if (!alive) return;
         setBmp(b);
         // a new picture starts as big as fits the grid
-        if (editing?.source.kind !== 'image' || editing.source.key !== image.key) setImage((im) => ({ ...im, cols: fitCols(b, im.pitch) }));
+        if (editing?.source.kind !== 'image' || editing.source.key !== image.key) setImage((im) => ({ ...im, cols: fitCols(b, im.pitch, im.crop) }));
       } catch {
         setErr('Не получилось прочитать картинку.');
       }
     });
     return () => {
       alive = false;
+      if (objUrl) URL.revokeObjectURL(objUrl);
     };
   }, [image.key]);
 
@@ -343,22 +358,97 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
           {err && <p className="c-bad small">{err}</p>}
         </div>
         <div className="art__preview">
-          <div className="art__stage">
+          {kind === 'image' && result && (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Segmented
+                  small
+                  value={tool}
+                  onChange={(v) => setTool(v as 'view' | 'erase' | 'draw')}
+                  options={[
+                    { value: 'view', label: 'Просмотр' },
+                    { value: 'erase', label: 'Ластик' },
+                    { value: 'draw', label: 'Кисть' },
+                  ]}
+                />
+                {tool !== 'view' && (
+                  <Segmented
+                    small
+                    value={String(brush)}
+                    onChange={(v) => setBrush(Number(v))}
+                    options={[
+                      { value: '1', label: '1×' },
+                      { value: '2', label: '2×' },
+                      { value: '4', label: '4×' },
+                    ]}
+                  />
+                )}
+                {image.edits && Object.keys(image.edits).length > 0 && (
+                  <button type="button" className="btn btn--sm btn--ghost" onClick={() => setImage((im) => ({ ...im, edits: undefined }))}>
+                    Сбросить правки ({Object.keys(image.edits).length})
+                  </button>
+                )}
+              </div>
+              {previewUrl && (
+                <button
+                  type="button"
+                  className={`btn btn--sm ${cropOpen || image.crop ? 'btn--accent' : 'btn--ghost'}`}
+                  onClick={() => setCropOpen((v) => !v)}
+                >
+                  {image.crop ? 'Обрезка (вкл)' : 'Обрезать картинку'}
+                </button>
+              )}
+            </div>
+          )}
+          {kind === 'image' && cropOpen && previewUrl && bmp && (
+            <CropPicker
+              url={previewUrl}
+              crop={image.crop ?? null}
+              onChange={(crop) =>
+                setImage((im) => ({
+                  ...im,
+                  crop,
+                  edits: undefined,
+                  cols: fitCols(bmp, im.pitch, crop),
+                }))
+              }
+            />
+          )}
+          <div className="art__stage" style={tool !== 'view' ? { cursor: 'crosshair' } : undefined}>
             {result ? (
               // the whole grid, the art where it will stand: its real size against the canvas
-              <svg viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`} fill={LABEL_COLOR}>
+              <svg
+                viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
+                fill={LABEL_COLOR}
+                onPointerDown={(e) => {
+                  if (kind !== 'image' || tool === 'view') return;
+                  painting.current = true;
+                  (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+                  paintAt(e.currentTarget, e.clientX, e.clientY, result, at(result), image, tool, brush, setImage);
+                }}
+                onPointerMove={(e) => {
+                  if (!painting.current || kind !== 'image' || tool === 'view') return;
+                  paintAt(e.currentTarget, e.clientX, e.clientY, result, at(result), image, tool, brush, setImage);
+                }}
+                onPointerUp={() => {
+                  painting.current = false;
+                }}
+                onPointerCancel={() => {
+                  painting.current = false;
+                }}
+              >
                 {result.rows.map((r, i) => (
                   <GlyphLine key={i} text={r.text} x={at(result).x + r.dx} y={at(result).y + i * result.step} />
                 ))}
               </svg>
             ) : (
-              <p className="muted small">{kind === 'text' ? 'Введи текст' : 'Выбери картинку'}</p>
+              <p className="muted small">{kind === 'text' ? 'Введи текст' : 'Выбери картинку или нажми Ctrl+V'}</p>
             )}
           </div>
           {result && (
             <p className="hint">
               {result.rows.length} строк = {result.rows.filter((r) => r.text.trim()).length} категорий, {Math.round(result.w)}×{Math.round(result.h)} из {CANVAS_W}×{CANVAS_H}.
-              Символы — только из шрифта Доты, поэтому в игре они встанут так же.
+              {tool !== 'view' ? ' Проведи мышью по арту, чтобы стереть или дорисовать точки.' : ' Символы — только из шрифта Доты, поэтому в игре они встанут так же.'}
             </p>
           )}
           {tooBig && <p className="warn small">Арт больше сетки: уменьши размер или плотность, иначе край не будет виден.</p>}
@@ -374,5 +464,121 @@ export function ArtSheet({ open, kind, editing, onClose }: { open: boolean; kind
         </div>
       </div>
     </Sheet>
+  );
+}
+
+function paintAt(
+  svg: SVGSVGElement,
+  clientX: number,
+  clientY: number,
+  result: ArtResult,
+  origin: { x: number; y: number },
+  image: Omit<ImageArtSource, 'key'> & { key: string | null },
+  tool: 'erase' | 'draw',
+  radius: number,
+  setImage: React.Dispatch<React.SetStateAction<Omit<ImageArtSource, 'key'> & { key: string | null }>>,
+) {
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const vx = ((clientX - rect.left) / rect.width) * CANVAS_W;
+  const vy = ((clientY - rect.top) / rect.height) * CANVAS_H;
+  const col = Math.round((vx - origin.x - 4) / Math.max(1, image.pitch));
+  const row = Math.round((vy - origin.y - 6) / Math.max(1, result.step));
+  const { cols, rows } = result.cells;
+  if (col < -radius || col >= cols + radius || row < -radius || row >= rows + radius) return;
+  const glyph = tool === 'erase' ? ' ' : image.mode === 'edges' ? image.edgeGlyph || '.' : image.ramp.slice(-1) || '@';
+  const r2 = radius * radius;
+  setImage((im) => {
+    const next = { ...(im.edits ?? {}) };
+    let changed = false;
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        if (dr * dr + dc * dc > r2) continue;
+        const rr = row + dr;
+        const cc = col + dc;
+        if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+        const key = `${rr},${cc}`;
+        if (next[key] !== glyph) {
+          next[key] = glyph;
+          changed = true;
+        }
+      }
+    }
+    return changed ? { ...im, edits: next } : im;
+  });
+}
+
+function CropPicker({ url, crop, onChange }: { url: string; crop: ImageCrop | null; onChange: (c: ImageCrop | null) => void }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const cur = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+
+  const rel = (e: React.PointerEvent) => {
+    const r = boxRef.current!.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+    };
+  };
+
+  return (
+    <div className="glass glass--inset" style={{ padding: 10, borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span className="small muted">Выдели мышью нужную область картинки:</span>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onChange(null)}>
+            Всё
+          </button>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onChange({ x: 0.15, y: 0.15, w: 0.7, h: 0.7 })}>
+            Центр 70%
+          </button>
+          <button type="button" className="btn btn--sm btn--ghost" onClick={() => onChange({ x: 0.2, y: 0.05, w: 0.6, h: 0.6 })}>
+            Портрет / верх
+          </button>
+        </div>
+      </div>
+      <div
+        ref={boxRef}
+        style={{
+          position: 'relative',
+          maxHeight: 200,
+          alignSelf: 'center',
+          userSelect: 'none',
+          touchAction: 'none',
+          cursor: 'crosshair',
+          borderRadius: 8,
+          overflow: 'hidden',
+        }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          start.current = rel(e);
+        }}
+        onPointerMove={(e) => {
+          if (!start.current) return;
+          const p = rel(e);
+          const x = Math.min(start.current.x, p.x);
+          const y = Math.min(start.current.y, p.y);
+          const w = Math.max(0.08, Math.abs(p.x - start.current.x));
+          const h = Math.max(0.08, Math.abs(p.y - start.current.y));
+          onChange({ x, y, w: Math.min(1 - x, w), h: Math.min(1 - y, h) });
+        }}
+        onPointerUp={() => {
+          start.current = null;
+        }}
+      >
+        <img src={url} alt="" draggable={false} style={{ display: 'block', maxHeight: 200, maxWidth: '100%', objectFit: 'contain' }} />
+        <div
+          style={{
+            position: 'absolute',
+            left: `${cur.x * 100}%`,
+            top: `${cur.y * 100}%`,
+            width: `${cur.w * 100}%`,
+            height: `${cur.h * 100}%`,
+            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.55), inset 0 0 0 2px #7ee08a',
+            pointerEvents: 'none',
+          }}
+        />
+      </div>
+    </div>
   );
 }

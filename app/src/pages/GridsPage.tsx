@@ -49,8 +49,23 @@ function GridEditor() {
   const { edit, editItems, select, undo, redo } = useGrids.getState();
   const [art, setArt] = useState<{ kind: ArtKind; editing: ArtItem | null } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [buildingPersonal, setBuildingPersonal] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const count = categoryCount(grid);
+
+  const buildPersonalGrid = async () => {
+    setBuildingPersonal(true);
+    try {
+      const res = await api<{ grids: TemplatePreview[] }>('/hero-grids');
+      const personal = res.grids.find((t) => t.id === 'personal' && t.heroes) ?? res.grids.find((t) => t.id === 'pool' && t.heroes) ?? res.grids.find((t) => t.heroes);
+      if (personal) {
+        const cats = personal.categories.filter((c) => c.heroes.length);
+        addGrids([{ ...emptyGrid(personal.name), items: layoutGroups(cats) }]);
+      }
+    } finally {
+      setBuildingPersonal(false);
+    }
+  };
 
   const addGroup = () => {
     const g = newGroup(20 + ((grid.items.length * 24) % 300), 20 + ((grid.items.length * 24) % 200));
@@ -121,6 +136,14 @@ function GridEditor() {
           </button>
           <button className="btn btn--sm" onClick={() => setArt({ kind: 'image', editing: null })}>
             Арт из картинки
+          </button>
+          <button
+            className="btn btn--sm btn--accent"
+            disabled={buildingPersonal}
+            onClick={() => void buildPersonalGrid()}
+            title="Собрать готовую сетку по твоей статистике: сигнатурки 54%+, кем апать MMR и имбы патча на твою роль"
+          >
+            {buildingPersonal ? 'Собираю…' : 'Сетка под меня'}
           </button>
           <span className="gtools__sep" />
           <button className="btn btn--sm btn--ghost" onClick={undo} disabled={!canUndo} title="Ctrl+Z">

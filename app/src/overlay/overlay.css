@@ -19,14 +19,13 @@ html.is-overlay body {
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 26px;
+  border-radius: 24px;
   overflow: hidden;
   color: var(--text);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.52),
     inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
-    0 22px 54px rgba(0, 0, 0, 0.5);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24);
   transition: opacity var(--dur) var(--ease-out), box-shadow 0.25s ease;
   animation: ov-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -885,6 +884,9 @@ html.is-widget body,
 html.is-widget #root {
   height: 100%;
   overflow: hidden;
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
 }
 .wg {
   height: 100%;
@@ -892,7 +894,8 @@ html.is-widget #root {
   display: flex;
   flex-direction: column;
   justify-content: flex-end; /* the window is taller than the content: it grows upward, off the HUD */
-  padding: 4px;
+  padding: 8px;
+  background: transparent !important;
 }
 .wg--gold {
   align-items: flex-end;
@@ -910,14 +913,22 @@ html.is-widget #root {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 99px;
-  background: color-mix(in srgb, var(--ac, #7aa8ff) 18%, rgba(14, 18, 28, 0.55));
+  background: color-mix(in srgb, var(--ac, #7aa8ff) 18%, rgba(14, 18, 28, 0.62));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 0 0 1px color-mix(in srgb, var(--ac, #7aa8ff) 55%, transparent);
   font-size: 12px;
   white-space: nowrap;
+  animation: wg-pill-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background-color 0.25s ease;
+}
+@keyframes wg-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.92);
+  }
 }
 .wg-alert i {
   width: 7px;
@@ -937,9 +948,18 @@ html.is-widget #root {
 }
 .wg-alert.is-urgent {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
     inset 0 0 0 1.5px var(--ac, #ffd166),
-    0 0 14px color-mix(in srgb, var(--ac, #ffd166) 45%, transparent);
+    0 0 10px color-mix(in srgb, var(--ac, #ffd166) 42%, transparent);
+  animation: wg-pill-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both, wg-urgent-pulse 1.5s ease-in-out infinite;
+}
+@keyframes wg-urgent-pulse {
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      inset 0 0 0 1.5px var(--ac, #ffd166),
+      0 0 16px color-mix(in srgb, var(--ac, #ffd166) 65%, transparent);
+  }
 }
 .wg__box {
   flex-shrink: 0; /* its own height: the window is fitted to it (Widgets.tsx useFitToContent) */
@@ -950,25 +970,27 @@ html.is-widget #root {
   gap: 5px;
   max-width: 100%;
   padding: 8px 11px;
-  border-radius: 15px;
-  /* No CSS backdrop-filter here: on transparent frameless WebView2 windows without Acrylic,
-     backdrop-filter caches stale swapchain pixels and draws ghosted double text on resize/drag. */
+  border-radius: 16px;
+  overflow: hidden;
+  /* No CSS backdrop-filter here (causes swapchain ghosting on transparent WebView2), and keep the
+     outer drop shadow strictly within .wg's 8px padding so window edges never clip dark corners! */
   background:
     radial-gradient(130% 75% at 12% -25%, rgba(255, 255, 255, 0.22), transparent 56%),
     linear-gradient(165deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 45%, rgba(8, 11, 20, 0.24) 100%),
-    rgba(13, 17, 26, 0.78);
+    rgba(13, 17, 26, 0.80);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.44),
     inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    0 8px 22px rgba(0, 0, 0, 0.45);
+    0 2px 6px rgba(0, 0, 0, 0.36);
   font-size: 12px;
   color: var(--text);
-  animation: wg-pop 0.22s ease-out both;
-  transition: box-shadow 0.25s ease;
+  animation: wg-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, box-shadow 0.25s ease;
 }
 @keyframes wg-pop {
   from {
     opacity: 0;
+    transform: translateY(8px) scale(0.95);
   }
 }
 /* nothing to show (an empty .hud-line counts as nothing, e.g. «Сейчас» once «Качай» is gone):
@@ -1527,4 +1549,51 @@ html.perf .hud-gold.is-ready .hud-fill {
 }
 .ov__timing-bar i {
   transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* «Что купить именно в этой катке» counter-item card */
+.ov-counters__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ov-counters__row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ov-counters__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.ov-counters__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ov-counters__head b {
+  font-size: 12.5px;
+}
+.ov-counters__targets {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ov-dota-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(90, 210, 130, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(90, 210, 130, 0.38);
+  color: #8bf5b5;
+  font-size: 10.5px;
+  font-weight: 650;
 }

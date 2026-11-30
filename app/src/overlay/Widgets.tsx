@@ -3,6 +3,7 @@
  * click-through off) they can be dragged and their buttons pressed. */
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
@@ -14,7 +15,7 @@ import { onWidgetsInteractive, placeOnce, showWidget, snapWidget, WIDGET_KINDS, 
 import { play } from '../lib/sounds';
 import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
-import { useUi } from '../state/ui';
+import { alertEventOn, useUi, type AlertEventKey } from '../state/ui';
 import { BuybackHud, CreepsHud, GoldHud, NetworthHud, NeutralHud, NightHud, ObjectivesHud, TimersHud, WinBar } from './HudBits';
 import { mmss, SkillAnnounce, useElapsed } from './InGame';
 import { useBuildPlan, useGameLive } from './live';
@@ -244,8 +245,10 @@ function AlertsWidget({ edit }: { edit: boolean }) {
   const q = useGameLive([], [], pos);
   const elapsed = useElapsed(q.dataUpdatedAt);
   const sounds = useUi((s) => s.sounds);
+  const alertPrefs = useUi((s) => s.overlay.alerts);
   const chimed = useRef<Set<string>>(new Set());
   const g = q.data;
+  const allow = (k: AlertEventKey) => alertEventOn(alertPrefs, k);
 
   const alerts: AlertPill[] = [];
   if (g?.live && !g.live.paused) {
@@ -267,6 +270,7 @@ function AlertsWidget({ edit }: { edit: boolean }) {
       night: 15,
     };
     for (const t of g.timers ?? []) {
+      if (!allow(t.key as AlertEventKey)) continue;
       const left = Math.max(0, Math.round(t.in - elapsed));
       const win = windows[t.key] ?? 15;
       if (left <= win && left > 0) {
@@ -279,7 +283,7 @@ function AlertsWidget({ edit }: { edit: boolean }) {
         });
       }
     }
-    if (g.neutral_tier) {
+    if (allow('neutral') && g.neutral_tier) {
       const nt = g.neutral_tier;
       if (nt.tier != null && nt.ago != null && nt.ago < 35) {
         alerts.push({ id: `nt-open-${nt.tier}`, label: `Тир ${nt.tier} нейтралок открыт`, time: 'бери', color: '#59d7c8', urgent: true });
@@ -287,14 +291,20 @@ function AlertsWidget({ edit }: { edit: boolean }) {
         alerts.push({ id: `nt-soon-${nt.next}`, label: `Тир ${nt.next} нейтралок`, time: mmss(nt.in - elapsed), color: '#59d7c8' });
       }
     }
-    if (g.objectives?.tormentor && g.objectives.tormentor.state === 'dead' && g.objectives.tormentor.in != null) {
-      const left = Math.round(g.objectives.tormentor.in - elapsed);
-      if (left > 0 && left <= 20) {
-        alerts.push({ id: `torm-${Math.floor((clock + left) / 60)}`, label: 'Терзатель', time: mmss(left), color: '#ff8a8a', urgent: left <= 8 });
+    if (allow('tormentor')) {
+      const torm = g.objectives?.tormentor;
+      if (torm && torm.state === 'dead' && torm.in != null) {
+        const left = Math.round(torm.in - elapsed);
+        if (left > 0 && left <= 25) {
+          alerts.push({ id: `torm-${Math.floor((clock + left) / 60)}`, label: 'Терзатель', time: mmss(left), color: '#ff8a8a', urgent: left <= 8 });
+        }
+      } else if (clock >= 14 * 60 + 35 && clock < 15 * 60) {
+        const left = Math.round(15 * 60 - clock);
+        alerts.push({ id: 'torm-first', label: 'Терзатель (15:00)', time: mmss(left), color: '#ff8a8a', urgent: left <= 8 });
       }
     }
-    // Camp stacking reminder (:44..:53 each minute from minute 1 to 20, mainly useful for supports/offlane)
-    if (clock >= 90 && clock <= 20 * 60) {
+    // Camp stacking reminder (:44..:54 each minute from 1:30 to 20:00)
+    if (allow('stack') && clock >= 90 && clock <= 20 * 60) {
       const sec = Math.floor(clock) % 60;
       if (sec >= 44 && sec <= 54) {
         const left = 54 - sec;
@@ -335,13 +345,24 @@ function AlertsWidget({ edit }: { edit: boolean }) {
   }
   return (
     <div className="wg-alerts">
-      {alerts.slice(0, 3).map((a) => (
-        <span key={a.id} className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`} style={{ '--ac': a.color } as React.CSSProperties}>
-          <i />
-          <b>{a.label}</b>
-          <span>{a.time}</span>
-        </span>
-      ))}
+      <AnimatePresence initial={false}>
+        {alerts.slice(0, 3).map((a) => (
+          <motion.span
+            key={a.id}
+            layout
+            initial={{ opacity: 0, y: 6, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.9 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`}
+            style={{ '--ac': a.color } as React.CSSProperties}
+          >
+            <i />
+            <b>{a.label}</b>
+            <span>{a.time}</span>
+          </motion.span>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
