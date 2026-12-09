@@ -1,5 +1,6 @@
 /** Profile → «История»: every ranked match with the numbers, filters and pages (backend me_stats.history). */
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight } from './glyphs';
 import { useEffect, useState } from 'react';
 
 import { api, subscribe } from '../api/client';
@@ -150,7 +151,7 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
                   )}
                 </td>
                 <td>
-                  <span className="btn btn--sm btn--ghost">Разбор →</span>
+                  <span className="btn btn--sm btn--ghost">Разбор <ArrowRight size={13} /></span>
                 </td>
               </tr>
             ))}
@@ -160,13 +161,13 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
       {p && p.total > PAGE && (
         <div className="myh__pages">
           <button className="btn btn--sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-            ← Новее
+            <ArrowLeft size={13} /> Новее
           </button>
           <span className="muted small">
             {offset + 1}–{Math.min(offset + PAGE, p.total)} из {p.total}
           </span>
           <button className="btn btn--sm" disabled={offset + PAGE >= p.total} onClick={() => setOffset(offset + PAGE)}>
-            Старше →
+            Старше <ArrowRight size={13} />
           </button>
         </div>
       )}

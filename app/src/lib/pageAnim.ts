@@ -17,7 +17,7 @@ export const PAGE_ANIMS: { value: PageAnim; label: string; title: string }[] = [
 ];
 
 /** How long the page being left stays on screen (ms): its panels animate out meanwhile. */
-export const LEAVE_MS: Record<PageAnim, number> = { none: 0, fade: 220, rise: 220, slide: 300, zoom: 260, blur: 260 };
+export const LEAVE_MS: Record<PageAnim, number> = { none: 0, fade: 220, rise: 220, slide: 200, zoom: 260, blur: 260 };
 
 /** Left to right as on screen: the tabs with their views (overview, build, top games; tier list,
  * patches), then «Оформление», the settings and the screen reader under them. */

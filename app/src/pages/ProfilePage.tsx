@@ -2,6 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  Download,
+  X,
+  ArrowRight,
   CalendarDays,
   ChartLine,
   CircleUser,
@@ -36,6 +39,7 @@ import { MyHistory } from '../components/MyHistory';
 import { MyStats } from '../components/MyStats';
 import { type ProfileTab, useNav } from '../state/nav';
 import { PlayerSearch } from '../components/PlayerSearch';
+import { useCalmMotion } from '../lib/useCalmMotion';
 import { Sheet } from '../components/Sheet';
 import { Empty, ErrorBox, fmtPct, fmtSigned, HeroIcon, plural, Segmented, Slider, Toggle } from '../components/ui';
 import { rankName } from '../lib/ranks';
@@ -66,6 +70,7 @@ const EXTRA_BANNER_PRESETS: { id: string; name: string; css: string }[] = [
 const ALL_BANNER_PRESETS = [...PRESETS, ...EXTRA_BANNER_PRESETS];
 
 export function ProfilePage() {
+  const calm = useCalmMotion();
   const prof = useProfile();
   const qc = useQueryClient();
   const refresh = useMutation({
@@ -171,7 +176,7 @@ export function ProfilePage() {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: calm ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
           >
             {tab === 'matches' && (
               <MatchHistory
@@ -219,8 +224,8 @@ function PoolTable({ p }: { p: Profile }) {
   const key = (h: Profile['heroes'][number]) => (sort === 'wr' ? h.wins / h.games : h[sort]);
   const rows = [...p.heroes].sort((a, b) => key(b) - key(a));
   const th = (k: PoolSort, label: string, title?: string) => (
-    <th className={`is-sortable ${sort === k ? 'is-sorted' : ''}`} onClick={() => setSort(k)} title={title}>
-      {label}
+    <th className={`is-sortable ${sort === k ? 'is-sorted' : ''}`} aria-sort={sort === k ? 'descending' : undefined}>
+      <button className="sort-label" onClick={() => setSort(k)} title={title}>{label} {sort === k && <Download size={11} />}</button>
     </th>
   );
   return (
@@ -243,7 +248,7 @@ function PoolTable({ p }: { p: Profile }) {
               </span>
             </td>
             <td>{h.games}</td>
-            <td className={h.wins / h.games >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(h.wins / h.games, 0)}</td>
+            <td className={h.wins / h.games >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(h.wins / h.games, 0)}<span className="pool-wr-track" aria-hidden><i style={{ transform: `scaleX(${h.games ? h.wins / h.games : 0})` }} /></span></td>
             <td className={h.edge >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(pp(h.edge))}%</td>
             <td className="muted">{fmtSigned(pp(h.experience))}%</td>
           </tr>
@@ -281,7 +286,7 @@ function ProfileCard({ p, summary, actions }: { p: Profile; summary?: MeSummary;
   const month = summary?.month_heroes[0];
   return (
     <div className="pro">
-      <div className={`pro__avatar pro__avatar--${b.avatar}`}>{avatar ? <img src={avatar} alt="" /> : <span />}</div>
+      <div className={`pro__avatar pro__avatar--${b.avatar}`}>{avatar ? <img src={avatar} alt="" /> : <User size={32} />}</div>
       <RankMedal tier={p.rank_tier} leaderboard={p.leaderboard} size={78} className="pro__medal" />
       <div className="pro__who">
         <div className="pro__top">
@@ -566,7 +571,7 @@ function ProfileLook({ open, onClose, profile }: { open: boolean; onClose: () =>
             {b.showcase.map((h) => (
               <button key={h} className="plook__showhero" onClick={() => update({ showcase: b.showcase.filter((x) => x !== h) })} title="Убрать">
                 <HeroIcon id={h} size="md" />
-                <span className="plook__x">✕</span>
+                <span className="plook__x"><X size={12} /></span>
               </button>
             ))}
           </div>
@@ -605,7 +610,7 @@ function ExperienceChart({ A, k }: { A: number; k: number }) {
       <text x={8} y={y(0) + 4}>0</text>
       <path d={d} className="exp-chart__line" />
       <text x={W - 10} y={H - 16} textAnchor="end" className="muted">
-        игр на герое →
+        игр на герое <ArrowRight size={13} />
       </text>
     </svg>
   );

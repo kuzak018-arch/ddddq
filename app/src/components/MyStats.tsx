@@ -1,7 +1,7 @@
 /** Profile → «Статистика»: the user's ranked history with visual glass cards, winrate bars,
  * rating area chart, searchable heroes table, 4-way matchups and clickable teammates. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Clock, Flame, Gamepad2, HeartHandshake, Search, Shield, Sparkles, Swords, TrendingUp, Trophy, Users, type LucideIcon } from './glyphs';
+import { Activity, Download, Clock, Flame, Gamepad2, HeartHandshake, Search, Shield, Sparkles, Swords, TrendingUp, Trophy, Users, type LucideIcon } from './glyphs';
 import { useMemo, useState } from 'react';
 
 import { api } from '../api/client';
@@ -183,7 +183,7 @@ function PeriodsCard({ periods }: { periods: Record<'today' | 'week' | 'month' |
                 {p.wins}W – {p.losses}L · {fmtPct(p.wr)}
               </b>
               <span className="mys__wrbar">
-                <i style={{ width: `${Math.round((p.wr ?? 0.5) * 100)}%` }} />
+                <i style={{ transform: `scaleX(${p.wr ?? 0.5})` }} />
               </span>
             </div>
             <div className="mys__pkpi">
@@ -228,9 +228,9 @@ function PeriodsCard({ periods }: { periods: Record<'today' | 'week' | 'month' |
               </span>
               <div className="mys__pform-icons">
                 {p.form.map((f, idx) => (
-                  <span key={idx} className={`mys__pdot ${f.win ? 'is-win' : 'is-loss'}`} onClick={() => openHero(f.hero)} title={heroes?.byId.get(f.hero)?.name}>
+                  <button key={idx} className={`mys__pdot ${f.win ? 'is-win' : 'is-loss'}`} onClick={() => openHero(f.hero)} title={`${heroes?.byId.get(f.hero)?.name ?? f.hero} · ${f.win ? 'Победа' : 'Поражение'}`}>
                     <HeroIcon id={f.hero} size="xs" />
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -419,7 +419,7 @@ function Stat({
       </div>
       {bar != null && (
         <div className="mys__wrbar" aria-hidden>
-          <i style={{ width: `${Math.min(100, Math.max(0, bar))}%` }} />
+          <i style={{ transform: `scaleX(${Math.min(100, Math.max(0, bar)) / 100})` }} />
         </div>
       )}
       {sub && <span className="muted small">{sub}</span>}
@@ -450,8 +450,8 @@ function HeroesTable({ rows, base }: { rows: HeroRow[]; base: number }) {
   const shown = all || filter.trim() ? sorted : sorted.slice(0, 15);
   const maxGames = Math.max(1, ...rows.map((r) => r.games));
   const th = (key: SortKey, text: string, title?: string) => (
-    <th className={`is-sortable ${sort === key ? 'is-sorted' : ''}`} onClick={() => setSort(key)} title={title}>
-      {text}
+    <th className={`is-sortable ${sort === key ? 'is-sorted' : ''}`} aria-sort={sort === key ? 'descending' : undefined}>
+      <button className="sort-label" onClick={() => setSort(key)} title={title}>{text} {sort === key && <Download size={11} />}</button>
     </th>
   );
   return (

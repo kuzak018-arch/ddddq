@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
+import { ArrowRight, AppWindow, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
 
 import { comboFromEvent, dotaKeyName, toggleOverlay, useHotkeyStatus } from '../lib/overlay';
 
@@ -182,7 +182,7 @@ export function SettingsPage() {
               <section className="settings-section">
                 <button className="btn" onClick={() => open('look')}>
                   <Ti icon={Palette} />
-                  Внешний вид: тема, фон, материал, анимации →
+                  Внешний вид: тема, фон, материал, анимации <ArrowRight size={14} />
                 </button>
               </section>
             )}

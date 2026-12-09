@@ -16,7 +16,7 @@ import { api, asset } from '../api/client';
 import type { AbilityInfo } from '../api/types';
 import { AbilityIcon, TalentIcon } from './Ability';
 import { AttrIcon } from './DotaIcons';
-import { Clock, Footprints, Shield, Sparkles, Swords } from './glyphs';
+import { Clock, Footprints, Gem, Shield, Sparkles, Swords, Target, Wand, Zap } from './glyphs';
 import { Ti } from './Icons';
 import { HeroIcon, ItemIcon, Loading } from './ui';
 
@@ -288,8 +288,8 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
                     <AbilityIcon info={a as unknown as AbilityInfo} name={a.name} size={44} />
                     {(a.scepter || a.shard) && (
                       <span className="dhud__aghs-dots" aria-hidden>
-                        {a.scepter && <i className="is-scepter" title="Улучшается Scepter" />}
-                        {a.shard && <i className="is-shard" title="Улучшается Shard" />}
+                        {a.scepter && <Wand size={13} className="is-scepter" title="Улучшается Scepter" />}
+                        {a.shard && <Gem size={13} className="is-shard" title="Улучшается Shard" />}
                       </span>
                     )}
                   </button>
@@ -384,7 +384,7 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
           <div className="dtip__res-top">
             {a.mana && (
               <span className="dtip__mana" title="Расход маны">
-                <i className="dtip__mana-sq" />
+                <svg width="15" height="18" viewBox="0 0 16 20" fill="none" aria-hidden="true"><path d="M8 1 14 10 12 16 8 19 3 16 2 10Z" fill="currentColor"/><path d="m8 2-2 9 2 6 3-7Z" fill="#dcf7ff"/><path d="M3 10 6 11 8 17 4 15Z" fill="#277cb7"/></svg>
                 {a.mana}
               </span>
             )}
@@ -407,19 +407,19 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
           )}
           {a.damage_type && (
             <span>
-              <small>Тип урона:</small>{' '}
+              <Ti icon={{ physical: Swords, magical: Zap, pure: Gem }[a.damage_type.key]} /> <small>Тип урона:</small>{' '}
               <b className={`dtip__dmg dtip__dmg--${a.damage_type.key}`}>{a.damage_type.label}</b>
             </span>
           )}
           {a.pierces_bkb != null && (
             <span>
-              <small>Сквозь невосприимчивость:</small>{' '}
+              <Ti icon={Shield} /> <small>Сквозь невосприимчивость:</small>{' '}
               <b className={a.pierces_bkb ? 'c-good' : 'muted'}>{a.pierces_bkb ? 'Да' : 'Нет'}</b>
             </span>
           )}
           {a.dispel && (
             <span>
-              <small>Развеивание:</small> <b>{a.dispel}</b>
+              <Ti icon={Sparkles} /> <small>Развеивание:</small> <b>{a.dispel}</b>
             </span>
           )}
         </div>
@@ -437,7 +437,7 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
           ))}
           {a.range && (
             <div>
-              <dt>Дальность применения:</dt>
+              <dt><Ti icon={Target} /> Дальность применения:</dt>
               <dd>{a.range}</dd>
             </div>
           )}

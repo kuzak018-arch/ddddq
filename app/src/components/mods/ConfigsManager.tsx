@@ -11,9 +11,10 @@ import { useEffect, useRef, useState } from 'react';
 import { api, apiUpload, subscribe } from '../../api/client';
 import { Ti } from '../Icons';
 import {
-  Check, Clock, Download, FolderOpen, KeyRound, Layers, RefreshCw, RotateCcw,
+  ArrowRight, ChevronsUp, X, Check, Clock, Download, FolderOpen, KeyRound, Layers, RefreshCw, RotateCcw,
   Settings, Sparkles, Trash2, TriangleAlert, Upload, User, Users, Zap,
 } from '../glyphs';
+import { useCalmMotion } from '../../lib/useCalmMotion';
 import { Sheet } from '../Sheet';
 import { Empty, ErrorBox, Loading, plural, Segmented, Toggle } from '../ui';
 
@@ -141,6 +142,7 @@ const fmtTime = (ts: number | null | undefined) =>
     : '—';
 
 export function ConfigsManager() {
+  const calm = useCalmMotion();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['dota-configs'],
@@ -413,7 +415,7 @@ export function ConfigsManager() {
             <Ti icon={notice.kind === 'err' ? TriangleAlert : Check} />
             <span>{notice.text}</span>
             <button className="cfg__banner-x" onClick={() => setNotice(null)} aria-label="Скрыть">
-              ×
+              <X size={14} />
             </button>
           </motion.div>
         )}
@@ -424,10 +426,10 @@ export function ConfigsManager() {
         {showLaunch && dotaAccounts.length > 0 && (
           <motion.div
             key="launch-opts"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: calm ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
             style={{ overflow: 'hidden' }}
           >
             <LaunchOptionsPanel
@@ -783,16 +785,16 @@ export function ConfigsManager() {
               <Ti icon={RotateCcw} />
               <b>Резервные копии ({data.backups.length}) и история ({data.history.length})</b>
             </span>
-            <span className="small muted">{showBackups ? 'Скрыть ▲' : 'Показать ▼'}</span>
+            <span className="small muted">{showBackups ? 'Скрыть' : 'Показать'} <ChevronsUp size={11} style={{ rotate: showBackups ? '0deg' : '180deg' }} /></span>
           </button>
           <AnimatePresence initial={false}>
             {showBackups && (
               <motion.div
                 className="cfg__footer-body"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2 }}
+                initial={{ y: -4, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: -4, opacity: 0 }}
+                transition={{ duration: calm ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
                 {data.backups.length > 0 && (
                   <div className="cfg__list-block">
@@ -826,7 +828,7 @@ export function ConfigsManager() {
                       {data.history.slice(0, 8).map((h, idx) => (
                         <li key={`${h.ts}-${idx}`}>
                           <span className="cfg__list-main">
-                            <b>{h.profile_name}</b> → <b>{accName(h.account_id)}</b>
+                            <b>{h.profile_name}</b> <ArrowRight size={12} /> <b>{accName(h.account_id)}</b>
                             {h.auto && <span className="cfg-badge cfg-badge--ok">авто</span>}
                           </span>
                           <span className="small muted">

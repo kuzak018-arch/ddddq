@@ -2,7 +2,7 @@
  * wallpaper behind everything (picture, GIF, video, hero art or a built-in one). */
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ChartColumnIncreasing, Palette, Search, Settings, Shield, Swords, User, type LucideIcon } from './glyphs';
+import { ArrowLeft, ArrowRight, ChartColumnIncreasing, Palette, Search, Settings, Shield, Swords, User, type LucideIcon } from './glyphs';
 import { openSearch } from './CommandPalette';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
@@ -182,12 +182,23 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
 }
 
 /** Compact draggable top strip paired with sidebar/rail layouts. */
+function HistoryButtons() {
+  const { canBack, canForward, goBack, goForward } = useUi();
+  return (
+    <div className="history-buttons" role="group" aria-label="История переходов">
+      <button className="round-btn glass glass--pill" title="Назад (Alt+←)" aria-label="Назад" disabled={!canBack} onClick={goBack}><Ti icon={ArrowLeft} /></button>
+      <button className="round-btn glass glass--pill" title="Вперёд (Alt+→)" aria-label="Вперёд" disabled={!canForward} onClick={goForward}><Ti icon={ArrowRight} /></button>
+    </div>
+  );
+}
+
 export function SlimTopBar({ showPos, hideWinBtns }: { showPos?: boolean; hideWinBtns?: boolean }) {
   const page = useUi((s) => s.page);
   const health = useHealth().data;
   return (
     <header className="slimbar" data-tauri-drag-region>
       <div className="slimbar__left" data-tauri-drag-region>
+        <HistoryButtons />
         <span className="slimbar__crumb" data-tauri-drag-region>
           {PAGE_TITLES[page] ?? 'Dota Drafter'}
         </span>
@@ -211,6 +222,7 @@ export function TitleBar() {
   return (
     <header className="topbar" data-tauri-drag-region>
       <div className="topbar__brand" data-tauri-drag-region>
+        <HistoryButtons />
         {logo ? (
           <img className="brand-logo brand-logo--img" src={logo} alt="" draggable={false} data-tauri-drag-region />
         ) : (
@@ -413,10 +425,10 @@ export function useCalmBackground(): boolean {
 /**
  * The blurred wallpaper under the glass panels, made once (lib/glassBackdrop.ts): a gradient as it
  * is, a picture blurred on a small canvas, a video re-blurred twice a second (paused while calm).
- * Live refraction needs the live blur, and «Как в Доте» shows no wallpaper: both clear it.
+ * Refraction samples the same picture through the viewport-aligned lens.
  */
 function useGlassPicture(bg: Background, presetCss: string | null, file: { url: string; video: boolean } | null, video: React.RefObject<HTMLVideoElement | null>, calm: boolean) {
-  const { bgPos, material } = useUi();
+  const { bgPos, material, refraction } = useUi();
   const [view, setView] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -428,9 +440,12 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
     return () => window.removeEventListener('resize', on);
   }, []);
   useEffect(() => {
+    // Retain a seam-free layer while media loads or if canvas sampling fails.
+    const fallback = refraction ? GRAPHITE : null;
     if (presetCss) return setGlassPicture(presetCss);
     const url = bg.kind === 'hero' ? heroArt(bg.key) : file?.url;
-    if (!url) return setGlassPicture(null);
+    if (refraction || !url) setGlassPicture(fallback);
+    if (!url) return;
     let alive = true;
     const m = material as Material;
     if (file?.video) {
@@ -438,7 +453,7 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
         const v = video.current;
         if (!alive || !v || !v.videoWidth) return;
         const d = blurPicture(v, v.videoWidth, v.videoHeight, view, bgPos, m);
-        setGlassPicture(d ? `url("${d}")` : null, true);
+        setGlassPicture(d ? `url("${d}")` : fallback, !!d);
       };
       const v = video.current;
       v?.addEventListener('loadeddata', tick);
@@ -453,12 +468,12 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
     void loadPicture(url).then((img) => {
       if (!alive) return;
       const d = img ? blurPicture(img, img.naturalWidth, img.naturalHeight, view, bgPos, m) : null;
-      setGlassPicture(d ? `url("${d}")` : null, true); // null: the live blur stays (the picture can't be read)
+      setGlassPicture(d ? `url("${d}")` : fallback, !!d); // null: the live blur stays (the picture can't be read)
     });
     return () => {
       alive = false;
     };
-  }, [material, presetCss, bg, file?.url, file?.video, video, view, bgPos, calm]);
+  }, [material, refraction, presetCss, bg, file?.url, file?.video, video, view, bgPos, calm]);
 }
 
 export function Wallpaper() {

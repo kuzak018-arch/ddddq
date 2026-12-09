@@ -18,6 +18,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TopGamesPage } from './pages/TopGamesPage';
 import { VisionPage } from './pages/VisionPage';
 import { useAppIcon } from './lib/appIcon';
+import { useCalmMotion } from './lib/useCalmMotion';
 import { LEAVE_MS, slideDir } from './lib/pageAnim';
 import { boardSound, play } from './lib/sounds';
 import { useResolvedTheme } from './lib/theme';
@@ -60,19 +61,6 @@ function useAppearance() {
     document.documentElement.dataset.material = material;
     document.documentElement.dataset.layout = layout;
   }, [calm, refraction, tilt, material, layout]);
-}
-
-/** Calm motion: the system's "reduce motion" or the app's performance mode. */
-function useCalmMotion(): boolean {
-  const perf = useUi((s) => s.performance);
-  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const on = () => setReduced(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return perf || reduced;
 }
 
 /**
@@ -140,14 +128,39 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        if (!e.repeat) (e.key === 'ArrowLeft' ? useUi.getState().goBack : useUi.getState().goForward)();
+        return;
+      }
       const m = /^Digit([1-6])$/.exec(e.code);
       if (e.ctrlKey && m) {
         e.preventDefault();
         go(ORDER[Number(m[1]) - 1]!);
       }
     };
+    let released: number | null = null;
+    const onPress = () => { released = null; };
+    const onSide = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      if (e.type === 'auxclick' && released === e.button) {
+        released = null;
+        return;
+      }
+      released = e.type === 'mouseup' ? e.button : null;
+      (e.button === 3 ? useUi.getState().goBack : useUi.getState().goForward)();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onPress, true);
+    window.addEventListener('mouseup', onSide, true);
+    window.addEventListener('auxclick', onSide, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onPress, true);
+      window.removeEventListener('mouseup', onSide, true);
+      window.removeEventListener('auxclick', onSide, true);
+    };
   }, [go]);
 
   // global hotkeys live in Rust; the main window (re)registers them from the saved settings

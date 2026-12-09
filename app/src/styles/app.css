@@ -249,6 +249,12 @@ html:not(.kbd-nav) :focus-visible {
   gap: 16px;
   padding: 0 14px 0 var(--gutter);
 }
+.history-buttons { display: flex; flex: none; gap: 4px; align-items: center; }
+.history-buttons .round-btn { width: 32px; height: 32px; border-radius: 50%; }
+.history-buttons button:disabled { opacity: 0.35; cursor: default; transform: none; }
+@media (max-width: 1150px) {
+  .topbar__brand .topbar__title { display: none; }
+}
 .topbar__brand {
   display: flex;
   align-items: center;
@@ -595,7 +601,7 @@ html:not(.kbd-nav) :focus-visible {
 }
 /* «Подъём» (default): fade with a short rise */
 .page--in .panel {
-  animation: panel-in 0.34s var(--ease-out) both;
+  animation: panel-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .page--out .panel {
   animation: panel-out 0.2s var(--ease-out) both;
@@ -606,16 +612,16 @@ html:not(.kbd-nav) :focus-visible {
 }
 /* «Слайд»: both pages move the same way, the new one comes from the side of the tab clicked */
 [data-anim='slide'] {
-  --slide: 56;
+  --slide: 32;
 }
 [data-anim='slide'][data-dir='back'] {
-  --slide: -56;
+  --slide: -32;
 }
 [data-anim='slide'] > .page--in .panel {
-  animation: panel-slide-in 0.4s var(--ease-out) both;
+  animation: panel-slide-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 [data-anim='slide'] > .page--out .panel {
-  animation: panel-slide-out 0.28s ease-in both;
+  animation: panel-slide-out 0.20s ease-in both;
 }
 /* «Глубина»: the old page comes towards you and fades, the new one rises from the depth */
 [data-anim='zoom'] > .page--in .panel {
@@ -1934,14 +1940,20 @@ td.table__hero > * + * {
   gap: 8px;
   margin-top: 6px;
 }
+.profile { font-variant-numeric: tabular-nums; }
+.profile__pool .panel__head .segmented { max-width: 100%; flex-wrap: wrap; }
+.pro__avatar:has(> .glyph) { display: grid; place-items: center; }
+.pro__avatar > .glyph { width: 56%; height: 56%; background: currentColor; }
+.pro__medal { filter: drop-shadow(0 3px 6px rgb(0 0 0 / 32%)); }
+.pro__show { outline: 1px solid var(--hairline); outline-offset: -1px; }
 .pro__tile {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 6px 12px;
+  padding: 8px 13px;
   border: 0;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(155deg, rgb(255 255 255 / 10%), transparent 75%), var(--control-bg);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   color: var(--text);
   font: inherit;
@@ -2132,6 +2144,7 @@ td.table__hero > * + * {
   z-index: -1;
   pointer-events: none;
   background:
+    radial-gradient(ellipse at 75% 30%, transparent 36%, rgb(10 15 26 / 15%)),
     radial-gradient(40% 120% at 8% 100%, color-mix(in srgb, var(--accent-p) 32%, transparent), transparent 70%),
     linear-gradient(90deg, transparent 60%, color-mix(in srgb, var(--accent-p) 10%, transparent));
 }
@@ -6917,6 +6930,17 @@ a.btn {
 .myh__hero {
   width: 220px;
 }
+.sort-label { display: inline-flex; align-items: center; gap: 4px; background: none; color: inherit; border: 0; padding: 3px 0; font: inherit; cursor: pointer; }
+.table th:has(.sort-label)::after { content: none; }
+.pool-wr-track { display: block; width: min(64px, 100%); height: 4px; margin-top: 3px; border-radius: 4px; background: var(--control-bg); overflow: hidden; }
+.pool-wr-track i { display: block; height: 100%; background: currentColor; transform-origin: left; }
+.myh__table :is(th,td):is(:nth-child(4), :nth-child(5), :nth-child(8)) { text-align: right; }
+.myh__table tr.is-win { background: color-mix(in srgb, var(--good) 4%, transparent); }
+.myh__table tr.is-loss { background: color-mix(in srgb, var(--bad) 4%, transparent); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not(.perf) :is(.climb__item, .pro__tile) { transition: transform 180ms cubic-bezier(.22,1,.36,1); }
+  html:not(.perf) :is(.climb__item, .pro__tile):hover { transform: translateY(-2px); }
+}
 .myh__table td {
   white-space: nowrap;
 }
@@ -8043,7 +8067,9 @@ a.btn {
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, #3ac46d, #6ef09c);
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  width: 100%;
+  transform-origin: left;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .mys__advice {
   display: flex;
@@ -9460,6 +9486,7 @@ tr.is-clickable {
   gap: 10px;
 }
 .mys__pkpi {
+  border-top: 1px solid var(--glass-highlight);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -9528,6 +9555,7 @@ tr.is-clickable {
   gap: 5px;
 }
 .mys__pdot {
+  border: 0;
   display: inline-flex;
   padding: 2px;
   border-radius: 6px;
@@ -10079,20 +10107,9 @@ tr.is-clickable {
   display: flex;
   gap: 3px;
 }
-.dhud__aghs-dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65);
-}
-.dhud__aghs-dots i.is-scepter {
-  background: #4db8ff;
-  box-shadow: 0 0 6px #4db8ff, 0 0 0 1px rgba(0, 0, 0, 0.65);
-}
-.dhud__aghs-dots i.is-shard {
-  background: #a580ff;
-  box-shadow: 0 0 6px #a580ff, 0 0 0 1px rgba(0, 0, 0, 0.65);
-}
+.dhud__aghs-dots { background: #101623e8; padding: 2px; border-radius: 4px; }
+.dhud__aghs-dots .is-scepter { color: #87d7ff; }
+.dhud__aghs-dots .is-shard { color: #cfb8ff; }
 
 /* Liquid Glass Ability Details Card */
 .dtip {
@@ -10178,12 +10195,8 @@ tr.is-clickable {
 .dtip__mana {
   color: #5cb8ff;
 }
-.dtip__mana-sq {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: linear-gradient(135deg, #52b7ff, #1b65cc);
-}
+.dtip__meta .ti, .dtip__vals .ti { vertical-align: middle; }
+[data-theme='light'] .dtip__mana { color: #1264a2; }
 .dtip__cd {
   color: var(--text);
 }

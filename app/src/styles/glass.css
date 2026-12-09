@@ -6,9 +6,12 @@
  */
 
 .glass {
-  --sheen: 0.14;
+  --sheen: 0.18;
+  --caustic: radial-gradient(ellipse 66% 20px at 32% -12px, rgb(255 246 221 / var(--sheen)), transparent);
+  --rim: inset 1px 0 0 rgb(164 221 255 / 13%), inset -1px 0 0 rgb(255 211 183 / 11%);
   position: relative;
   background:
+    var(--caustic),
     radial-gradient(120% 70% at 15% -20%, rgba(255, 255, 255, var(--sheen)), transparent 60%),
     linear-gradient(var(--glass-tint), var(--glass-tint)),
     rgba(var(--veil-rgb), var(--veil));
@@ -16,6 +19,7 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border-radius: var(--radius-xl);
   box-shadow:
+    var(--rim),
     inset 0 1px 0 var(--glass-highlight),
     inset 0 0 0 1px var(--glass-border),
     var(--glass-shadow);
@@ -67,6 +71,7 @@ html.glass-img .glass.is-refracting:not(.glass--inset)::before {
 .glass--strong {
   --sheen: 0.18;
   background:
+    var(--caustic),
     radial-gradient(120% 70% at 15% -20%, rgba(255, 255, 255, var(--sheen)), transparent 60%),
     linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)),
     rgba(var(--veil-rgb), calc(var(--veil) + 0.08));
@@ -107,16 +112,19 @@ html.glass-pic .glass:not(.glass--inset)::before {
 html.glass-img .glass:not(.glass--inset)::after {
   background:
     var(--glass-grain, linear-gradient(transparent, transparent)),
+    var(--caustic),
     radial-gradient(120% 70% at 15% -20%, rgba(255, 255, 255, var(--sheen)), transparent 60%),
     linear-gradient(var(--glass-tint), var(--glass-tint)),
     rgba(var(--veil-rgb), var(--veil));
   box-shadow:
+    var(--rim),
     inset 0 1px 0 var(--glass-highlight),
     inset 0 0 0 1px var(--glass-border);
 }
 html.glass-img .glass--strong:not(.glass--inset)::after {
   background:
     var(--glass-grain, linear-gradient(transparent, transparent)),
+    var(--caustic),
     radial-gradient(120% 70% at 15% -20%, rgba(255, 255, 255, var(--sheen)), transparent 60%),
     linear-gradient(var(--glass-tint-strong), var(--glass-tint-strong)),
     rgba(var(--veil-rgb), calc(var(--veil) + 0.08));
@@ -124,6 +132,7 @@ html.glass-img .glass--strong:not(.glass--inset)::after {
 html.has-refraction .glass:not(.glass--inset)::after {
   background:
     var(--glass-grain, linear-gradient(transparent, transparent)),
+    var(--caustic),
     radial-gradient(125% 58% at 12% -18%, rgba(255, 255, 255, 0.28), transparent 56%),
     radial-gradient(90% 48% at 88% 114%, rgba(125, 195, 255, 0.14), transparent 58%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.12) 0%, transparent 28%, transparent 72%, rgba(190, 150, 255, 0.08) 100%),
@@ -140,6 +149,7 @@ html.has-refraction .glass:not(.glass--inset)::after {
 html.has-refraction[data-theme='light'] .glass:not(.glass--inset)::after {
   background:
     var(--glass-grain, linear-gradient(transparent, transparent)),
+    var(--caustic),
     radial-gradient(120% 55% at 14% -16%, rgba(255, 255, 255, 0.82), transparent 58%),
     radial-gradient(90% 48% at 88% 114%, rgba(140, 190, 255, 0.24), transparent 60%),
     linear-gradient(var(--glass-tint), var(--glass-tint)),
@@ -225,8 +235,19 @@ html[data-material='dota'][data-theme='light'] .glass:not(.glass--inset)::after 
   backdrop-filter: none;
   border-radius: var(--radius-md);
   box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.14),
+    inset 0 2px 5px rgba(0, 0, 0, 0.13),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
     inset 0 0 0 1px var(--glass-rim-2);
+}
+
+.glass--pill {
+  --glass-shadow: 0 2px 5px rgb(0 0 0 / 14%);
+  border-radius: 999px;
+}
+button.glass:enabled:hover { --sheen: 0.36; }
+:is(.glass, .glass button, .btn):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* buttons: the highlight follows the pointer (--mx/--my set from JS) */

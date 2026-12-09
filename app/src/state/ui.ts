@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-import { migrateUi } from './uiMigrate';
+import { migrateUi } from './uiMigrate.ts';
 import type { Material } from '../lib/glassBackdrop';
 import type { PageAnim } from '../lib/pageAnim';
 import type { WidgetKind } from '../lib/widgets';
@@ -37,6 +37,12 @@ export type Background =
   | { kind: 'file'; name: string; rev?: number }; // rev: a new file under the same name
 
 interface UiState {
+  past: Destination[];
+  future: Destination[];
+  canBack: boolean;
+  canForward: boolean;
+  goBack: () => void;
+  goForward: () => void;
   page: Page;
   /** the hero of «Герои»: its overview, its build and top players' games show this one */
   heroPageId: number | null;
@@ -112,9 +118,27 @@ interface UiState {
   set: (patch: Partial<UiState>) => void;
 }
 
+type Destination = Pick<UiState, 'page' | 'heroPageId' | 'buildHero' | 'lookTab' | 'settingsTab'>;
+function destination({ page, heroPageId, buildHero, lookTab, settingsTab }: Destination): Destination {
+  return { page, heroPageId, buildHero, lookTab, settingsTab };
+}
+function changed(a: Destination, b: Destination) {
+  return a.page !== b.page || a.heroPageId !== b.heroPageId || a.buildHero !== b.buildHero ||
+    a.lookTab !== b.lookTab || a.settingsTab !== b.settingsTab;
+}
+
 export const useUi = create<UiState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
+      past: [], future: [], canBack: false, canForward: false,
+      goBack: () => set((s) => s.past.length ? {
+        ...s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [...s.future, destination(s)],
+        canBack: s.past.length > 1, canForward: true,
+      } : s),
+      goForward: () => set((s) => s.future.length ? {
+        ...s.future[s.future.length - 1], past: [...s.past, destination(s)], future: s.future.slice(0, -1),
+        canBack: true, canForward: s.future.length > 1,
+      } : s),
       page: 'draft',
       heroPageId: null,
       buildHero: null,
@@ -142,14 +166,17 @@ export const useUi = create<UiState>()(
       gameMods: false,
       lookTab: 'grids',
       overlay: { toggle: 'Ctrl+Shift+M', interact: 'Ctrl+Shift+N', opacity: 0.94, effect: 'acrylic', mode: 'auto', autoPerf: true, autoShow: true, hints: true, widgets: { timers: true, now: true, gold: true }, syncDotaBuild: true },
-      go: (page) => set({ page }),
-      openHero: (id) => set({ page: 'hero', heroPageId: id, buildHero: id }),
-      openBuild: (hero) => set({ page: 'builds', heroPageId: hero, buildHero: hero }),
-      pickHero: (id) => set({ heroPageId: id, buildHero: id }),
-      set: (patch) => set(patch),
+      go: (page) => get().set({ page }),
+      openHero: (id) => get().set({ page: 'hero', heroPageId: id, buildHero: id }),
+      openBuild: (hero) => get().set({ page: 'builds', heroPageId: hero, buildHero: hero }),
+      pickHero: (id) => get().set({ heroPageId: id, buildHero: id }),
+      set: (patch) => set((s) => changed(s, { ...s, ...patch }) ? {
+        ...patch, past: [...s.past.slice(-48), destination(s)], future: [], canBack: true, canForward: false,
+      } : patch),
     }),
     {
       name: 'drafter-ui',
+      partialize: ({ past, future, canBack, canForward, ...saved }) => saved,
       // 3: the live refraction is off by default (it re-blurs the wallpaper every frame and
       // flickered in WebView2); the blurred wallpaper is made once instead (lib/glassBackdrop.ts)
       // 6: «Чёткий» (dota) material removed -> defaults to liquid glass
