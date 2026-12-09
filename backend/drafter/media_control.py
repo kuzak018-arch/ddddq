@@ -1,0 +1,197 @@
+"""Windows media playback info & track controls for the in-game overlay (SoundCloud, browsers, Spotify, etc.).
+
+- Track switching (`prev`, `toggle`, `next`) uses Win32 hardware media keys (`VK_MEDIA_*` via
+  `user32.keybd_event`): <1 ms latency, works for SoundCloud in any browser (Chrome, Edge,
+  Firefox, Brave, Opera) and desktop players without ever stealing focus from Dota 2.
+- Live track metadata (title, artist, playing/paused, app name) is polled lazily via Windows
+  GSMTC (GlobalSystemMediaTransportControls) in a background thread with `CREATE_NO_WINDOW`,
+  so HTTP requests never block and no console window ever flashes.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import subprocess
+import threading
+import time
+
+VK_MEDIA_NEXT_TRACK = 0xB0
+VK_MEDIA_PREV_TRACK = 0xB1
+VK_MEDIA_PLAY_PAUSE = 0xB3
+KEYEVENTF_EXTENDEDKEY = 0x0001
+KEYEVENTF_KEYUP = 0x0002
+
+_ACTION_VK = {
+    "next": VK_MEDIA_NEXT_TRACK,
+    "prev": VK_MEDIA_PREV_TRACK,
+    "toggle": VK_MEDIA_PLAY_PAUSE,
+}
+
+_GSMTC_SCRIPT = r"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(2500) | Out-Null
+    $netTask.Result
+}
+[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime] | Out-Null
+$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$cur = $mgr.GetCurrentSession()
+$curId = if ($cur) { $cur.SourceAppUserModelId } else { '' }
+$out = @()
+foreach ($s in $mgr.GetSessions()) {
+    try {
+        $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+        $pb = $s.GetPlaybackInfo()
+        $out += @{
+            app = [string]$s.SourceAppUserModelId
+            title = [string]$p.Title
+            artist = [string]$p.Artist
+            status = [int]$pb.PlaybackStatus
+            current = ($s.SourceAppUserModelId -eq $curId)
+        }
+    } catch {}
+}
+if ($out.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($out) -Compress }
+"""
+
+_lock = threading.Lock()
+_cache: dict = {"available": os.name == "nt", "playing": False, "title": "", "artist": "", "source": "", "ts": 0.0}
+_refreshing = False
+_TTL = 3.2
+
+
+def _friendly_source(app_id: str, title: str, artist: str) -> str:
+    low = f"{app_id} {title} {artist}".lower()
+    if "soundcloud" in low:
+        return "SoundCloud"
+    if "spotify" in low:
+        return "Spotify"
+    if "yandex" in low:
+        return "Яндекс Музыка"
+    if "chrome" in low:
+        return "Chrome"
+    if "msedge" in low or "edge" in low:
+        return "Edge"
+    if "firefox" in low or "308046b0af4a39cb" in low:
+        return "Firefox"
+    if "brave" in low:
+        return "Brave"
+    if "opera" in low:
+        return "Opera"
+    return "Медиа"
+
+
+def _pick_session(sessions: list[dict]) -> dict | None:
+    if not sessions:
+        return None
+
+    def score(s: dict) -> tuple[int, int, int, int]:
+        title = str(s.get("title") or "").strip()
+        artist = str(s.get("artist") or "").strip()
+        app = str(s.get("app") or "").lower()
+        is_sc = 1 if "soundcloud" in f"{app} {title} {artist}".lower() else 0
+        is_playing = 1 if int(s.get("status") or 0) == 4 else 0
+        has_title = 1 if title else 0
+        is_cur = 1 if s.get("current") else 0
+        return (is_playing, is_sc, has_title, is_cur)
+
+    return max(sessions, key=score)
+
+
+def _probe_gsmtc() -> dict | None:
+    if os.name != "nt":
+        return None
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _GSMTC_SCRIPT],
+            capture_output=True,
+            timeout=5.0,
+            creationflags=flags,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    raw = proc.stdout.decode("utf-8", errors="replace").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    sessions = parsed if isinstance(parsed, list) else ([parsed] if isinstance(parsed, dict) else [])
+    best = _pick_session(sessions)
+    if not best:
+        return {"available": True, "playing": False, "title": "", "artist": "", "source": "", "ts": time.time()}
+    title = str(best.get("title") or "").strip()
+    artist = str(best.get("artist") or "").strip()
+    app = str(best.get("app") or "")
+    # Clean trailing " - SoundCloud" from browser tab titles
+    if title.lower().endswith(" - soundcloud"):
+        title = title[:-13].strip()
+    return {
+        "available": True,
+        "playing": int(best.get("status") or 0) == 4,
+        "title": title,
+        "artist": artist,
+        "source": _friendly_source(app, title, artist),
+        "ts": time.time(),
+    }
+
+
+def _refresh_bg(delay: float = 0.0) -> None:
+    global _refreshing
+    try:
+        if delay > 0:
+            time.sleep(delay)
+        res = _probe_gsmtc()
+        with _lock:
+            if res is not None:
+                _cache.update(res)
+            else:
+                _cache["ts"] = time.time()
+    finally:
+        with _lock:
+            _refreshing = False
+
+
+def now_playing() -> dict:
+    """Return latest cached track metadata immediately and schedule a background refresh if stale."""
+    global _refreshing
+    with _lock:
+        snap = dict(_cache)
+        stale = (time.time() - snap.get("ts", 0.0)) >= _TTL
+        if os.name == "nt" and stale and not _refreshing:
+            _refreshing = True
+            threading.Thread(target=_refresh_bg, name="media-gsmtc", daemon=True).start()
+    return snap
+
+
+def send_action(action: str) -> dict:
+    """Send a hardware media key (`prev`, `toggle`, `next`) without stealing game focus."""
+    vk = _ACTION_VK.get(action)
+    if vk is None:
+        raise ValueError(f"неизвестная команда медиа: {action}")
+    if os.name == "nt":
+        user32 = ctypes.windll.user32
+        user32.keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0)
+        user32.keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0)
+    # Schedule quick metadata refresh so track title/play state updates promptly
+    global _refreshing
+    with _lock:
+        if action == "toggle":
+            _cache["playing"] = not _cache.get("playing", False)
+        if os.name == "nt" and not _refreshing:
+            _refreshing = True
+            threading.Thread(target=_refresh_bg, args=(0.45,), name="media-gsmtc-post", daemon=True).start()
+    return {"ok": True, "action": action, "playing": _cache.get("playing", False)}

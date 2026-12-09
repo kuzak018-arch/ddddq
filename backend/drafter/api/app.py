@@ -25,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from .. import after_match as after_match_mod
-from .. import config, discord_rpc as discord_rpc_mod, dota_configs, dota_guides, dota_paths, gsi, hero_grid, ingame, keybinds, look_downloads, pace, ruin, search, updates
+from .. import config, discord_rpc as discord_rpc_mod, dota_configs, dota_guides, dota_paths, gsi, hero_grid, ingame, keybinds, look_downloads, media_control, pace, ruin, search, updates
 from .. import settings as user_settings
 from ..builds import counter, standard
 from ..builds import service as build_service
@@ -1905,6 +1905,20 @@ class LaunchOptionsIn(BaseModel):
 @app.put("/dota-configs/launch-options")
 def dota_configs_launch_options(body: LaunchOptionsIn):
     return _cfg_call(dota_configs.write_launch_options, body.account_id, body.launch_options)
+
+
+class MediaControlIn(BaseModel):
+    action: str = Field(..., pattern="^(prev|toggle|next)$")
+
+
+@app.get("/media/now")
+def media_now():
+    return media_control.now_playing()
+
+
+@app.post("/media/control")
+def media_send_control(body: MediaControlIn):
+    return media_control.send_action(body.action)
 
 
 class DiscordRpcIn(BaseModel):

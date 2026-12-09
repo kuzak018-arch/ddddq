@@ -3,7 +3,6 @@
  * click-through off) they can be dragged and their buttons pressed. */
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
-import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
@@ -120,22 +119,25 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, edit: bool
         busy = false;
       }
     };
+    let rafId = 0;
     const measure = () => {
-      const h = Math.max(el.offsetHeight, el.scrollHeight);
-      want = Math.max(48, Math.ceil(h) + 14);
-      void fit();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const h = Math.max(el.offsetHeight, el.scrollHeight);
+        want = Math.max(48, Math.ceil(h) + 18);
+        void fit();
+      });
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    const mo = new MutationObserver(measure);
-    mo.observe(el, { childList: true, subtree: true });
     // Re-measure right after window-state restore and after edit mode toggles
     measure();
     const t1 = setTimeout(measure, 120);
     const t2 = setTimeout(measure, 450);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
-      mo.disconnect();
       clearTimeout(t1);
       clearTimeout(t2);
     };
@@ -342,24 +344,17 @@ function AlertsWidget({ edit }: { edit: boolean }) {
   }
   return (
     <div className="wg-alerts">
-      <AnimatePresence initial={false}>
-        {alerts.slice(0, 3).map((a) => (
-          <motion.span
-            key={a.id}
-            layout
-            initial={{ opacity: 0, y: 6, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.9 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`}
-            style={{ '--ac': a.color } as React.CSSProperties}
-          >
-            <i />
-            <b>{a.label}</b>
-            <span>{a.time}</span>
-          </motion.span>
-        ))}
-      </AnimatePresence>
+      {alerts.slice(0, 3).map((a) => (
+        <span
+          key={a.id}
+          className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`}
+          style={{ '--ac': a.color } as React.CSSProperties}
+        >
+          <i />
+          <b>{a.label}</b>
+          <span>{a.time}</span>
+        </span>
+      ))}
     </div>
   );
 }

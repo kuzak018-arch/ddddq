@@ -911,6 +911,11 @@ function OverlayCard() {
         onChange={(syncDotaBuild) => setOv({ syncDotaBuild })}
         label="Синхронизация билда из Dota 2 (брать выбранный тобой гайд из Доты, а не общий билд Stratz)"
       />
+      <Toggle
+        on={ov.mediaBar !== false}
+        onChange={(mediaBar) => setOv({ mediaBar })}
+        label="Мини-плеер SoundCloud / музыки в оверлее (название трека и переключение без сворачивания Доты)"
+      />
       <Toggle on={ov.autoPerf} onChange={(autoPerf) => setOv({ autoPerf })} label="Во время матча — режим производительности (без Acrylic и анимаций)" />
       <div className="field">
         <span className="label">Виджеты поверх игры в матче (маленькие окна у миникарты и у золота)</span>

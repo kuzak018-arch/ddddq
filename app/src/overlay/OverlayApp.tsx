@@ -20,6 +20,7 @@ import { Skills } from '../components/BuildView';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
 import { LiveHints, useBuildPlan, useDraftRequest, useMe } from './live';
+import { MediaBar } from './MediaBar';
 import { WidgetsController, WidgetsMenu } from './Widgets';
 import { IconClose } from '../components/Icons';
 import { LaneView } from '../components/LaneView';
@@ -78,18 +79,20 @@ export function OverlayApp() {
       if (s.height / f < 300) await w.setSize(new LogicalSize(FULL.w, FULL.h));
     });
   }, []);
+  const collapsedRef = useRef(collapsed);
+  collapsedRef.current = collapsed;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.code === 'KeyK') {
         e.preventDefault();
-        if (collapsed) void toggleCollapsed(false);
+        if (collapsedRef.current) void toggleCollapsed(false);
         setMode('draft');
         setTimeout(() => search.current?.focus(), 30);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   async function toggleCollapsed(on: boolean) {
     if (isTauri()) {
@@ -148,25 +151,18 @@ export function OverlayApp() {
           <DisplayWarning />
           <WidgetsController />
           {shown !== 'draft' && <WinStripHere />}
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={shown}
-              initial={perf ? false : { opacity: 0, y: 8, scale: 0.992 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={perf ? undefined : { opacity: 0, y: -5, scale: 0.995 }}
-              transition={perf ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {shown === 'draft' ? (
-                <DraftMode search={search} />
-              ) : shown === 'game' ? (
-                <GameMode />
-              ) : (
-                <EnemiesHere />
-              )}
-            </motion.div>
-          </AnimatePresence>
+          <div key={shown} className="ov__pane">
+            {shown === 'draft' ? (
+              <DraftMode search={search} />
+            ) : shown === 'game' ? (
+              <GameMode />
+            ) : (
+              <EnemiesHere />
+            )}
+          </div>
         </div>
       )}
+      {ready && ov.mediaBar !== false && <MediaBar />}
       <footer className="ov__foot">
         <span className="ov__key" title={`${ov.toggle} — скрыть / показать оверлей`}>{ov.toggle}</span>
         <input
@@ -287,7 +283,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         <div className="ov-winbar">
           <b className="c-good">{fmtPct(p)}</b>
           <span className="ov-winbar__track">
-            <motion.i className="is-us" animate={{ width: `${p * 100}%` }} transition={{ type: 'spring', stiffness: 120, damping: 22 }} />
+            <i className="is-us" style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, p))})` }} />
           </span>
           <b className="c-bad">{fmtPct(1 - p)}</b>
         </div>
@@ -306,8 +302,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         {s.data?.main.slice(0, 5).map((r, i) => {
           const why = r.terms.find((t) => t.kind === 'comfort') ?? r.terms.find((t) => t.kind !== 'hero') ?? r.terms[0];
           return (
-            <motion.li
-              layout="position"
+            <li
               key={r.hero}
               className={i === 0 ? 'is-best' : ''}
               onClick={() => d.placeIn('ally', r.hero)}
@@ -319,7 +314,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
                 <small>{r.composition || shortWhy(why?.text ?? '', name(r.hero))}</small>
               </span>
               <span className="ov__p">{fmtPct(r.p_win)}</span>
-            </motion.li>
+            </li>
           );
         })}
       </ul>

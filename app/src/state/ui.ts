@@ -109,6 +109,7 @@ interface UiState {
     widgets: Partial<Record<WidgetKind, boolean>>; // small windows over the HUD in a match (lib/widgets.ts widgetOn)
     alerts?: Partial<Record<AlertEventKey, boolean>>; // per-event toggles for the above-skills alert strip (GSI)
     syncDotaBuild?: boolean; // prefer the user's active Dota 2 guide (herobuilds.cfg / .build) over Stratz
+    mediaBar?: boolean; // compact SoundCloud / Windows media track switcher inside the overlay
   };
   go: (page: Page) => void;
   openHero: (id: number) => void;

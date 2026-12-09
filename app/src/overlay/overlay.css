@@ -162,6 +162,17 @@ html.is-overlay body {
   overflow: auto;
   padding: 6px 14px 8px;
   scrollbar-width: thin;
+  contain: layout paint;
+}
+.ov__pane {
+  animation: ov-pane-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+@keyframes ov-pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 .ov__center {
   display: grid;
@@ -290,10 +301,12 @@ html.is-overlay body {
 }
 .ov-winbar__track .is-us {
   display: block;
+  width: 100%;
   height: 100%;
+  transform-origin: left center;
   background: linear-gradient(90deg, #3ac46d, #70eb9b);
-  box-shadow: 0 0 10px rgba(90, 224, 130, 0.55);
-  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 /* the lane line */
@@ -949,16 +962,16 @@ html.is-widget #root {
 .wg-alert.is-urgent {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 0 0 0 1.5px var(--ac, #ffd166),
-    0 0 10px color-mix(in srgb, var(--ac, #ffd166) 42%, transparent);
-  animation: wg-pill-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both, wg-urgent-pulse 1.5s ease-in-out infinite;
+    inset 0 0 0 1.5px var(--ac, #ffd166);
 }
-@keyframes wg-urgent-pulse {
+.wg-alert.is-urgent i {
+  animation: wg-dot-pulse 1.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+@keyframes wg-dot-pulse {
   50% {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.5),
-      inset 0 0 0 1.5px var(--ac, #ffd166),
-      0 0 16px color-mix(in srgb, var(--ac, #ffd166) 65%, transparent);
+    transform: scale(1.38);
+    opacity: 0.65;
   }
 }
 .wg__box {
@@ -1596,4 +1609,117 @@ html.perf .hud-gold.is-ready .hud-fill {
   color: #8bf5b5;
   font-size: 10.5px;
   font-weight: 650;
+}
+
+/* Compact SoundCloud / Windows media track switcher inside the overlay (MediaBar.tsx) */
+.ov-media {
+  margin: 0 12px 6px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.03)),
+    rgba(10, 14, 24, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  flex: none;
+}
+.ov-media.is-playing {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 165, 80, 0.34),
+    inset 0 0 0 1px rgba(255, 130, 60, 0.32);
+}
+.ov-media__eq {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: rgba(255, 115, 40, 0.16);
+  color: #ff9c5a;
+}
+.ov-media__eq i {
+  width: 2.5px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: bottom center;
+  animation: ov-eq 0.9s ease-in-out infinite;
+  will-change: transform;
+}
+.ov-media__eq i:nth-child(2) {
+  animation-delay: -0.32s;
+}
+.ov-media__eq i:nth-child(3) {
+  animation-delay: -0.64s;
+}
+@keyframes ov-eq {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+.ov-media__meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.ov-media__title,
+.ov-media__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-media__title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text);
+}
+.ov-media__sub {
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+.ov-media__btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.ov-media__btn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+}
+.ov-media__btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.06);
+}
+.ov-media__btn:active {
+  transform: scale(0.92);
+}
+.ov-media__btn--play {
+  background: rgba(255, 125, 50, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 210, 170, 0.45), inset 0 0 0 1px rgba(255, 145, 70, 0.45);
+}
+.ov-media__btn--play:hover {
+  background: rgba(255, 125, 50, 0.42);
+}
+html.perf .ov__pane,
+html.perf .wg-alert.is-urgent i,
+html.perf .ov-media__eq i {
+  animation: none;
 }
