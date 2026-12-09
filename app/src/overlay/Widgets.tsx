@@ -7,7 +7,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
-import { waitForBackend } from '../api/client';
 import { useSettingsFromOtherWindow } from '../api/hooks';
 import { useResolvedTheme } from '../lib/theme';
 import { LayoutGrid } from '../components/glyphs';
@@ -34,10 +33,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   useEffect(() => {
-    waitForBackend()
-      .then(startSync)
-      .then(() => setReady(true))
-      .catch(() => {});
+    const stopSync = startSync(() => setReady(true), () => {});
     void widgetsInteractiveNow().then(setEdit);
     void placeOnce(kind);
     // «Расставить заново» clears the saved place: it is put back the next time the widget shows
@@ -45,6 +41,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
     document.addEventListener('visibilitychange', onShow);
     const un = onWidgetsInteractive(setEdit);
     return () => {
+      stopSync();
       document.removeEventListener('visibilitychange', onShow);
       un();
     };

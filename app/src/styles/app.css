@@ -10591,3 +10591,7 @@ tr.is-clickable {
 .dl-card__del {
   margin-left: auto;
 }
+
+.draft-balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; padding: .5rem 1rem; font-size: .86rem; }
+.draft-balance span { white-space: nowrap; }
+.ban-reason { display: block; white-space: normal; font-weight: normal; }

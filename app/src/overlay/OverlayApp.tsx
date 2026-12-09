@@ -13,7 +13,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { api, waitForBackend } from '../api/client';
+import { api } from '../api/client';
 import { useBans, useEvaluate, useHeroes, usePlan, useSettingsFromOtherWindow, useSuggest } from '../api/hooks';
 import type { GamePlan, TopVs } from '../api/types';
 import { Skills } from '../components/BuildView';
@@ -55,12 +55,10 @@ export function OverlayApp() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   useEffect(() => {
-    waitForBackend()
-      .then(startSync)
-      .then(() => setReady(true))
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const stopSync = startSync(() => setReady(true), (e) => setError(e instanceof Error ? e.message : String(e)));
     overlayStatus().then((s) => setCT(s.click_through));
-    return onOverlayStatus((s) => setCT(s.click_through));
+    const unlisten = onOverlayStatus((s) => setCT(s.click_through));
+    return () => { stopSync(); unlisten(); };
   }, []);
   // Acrylic blurs the game behind the window; airy low-alpha tint keeps the Liquid Glass look
   useEffect(() => {
@@ -318,7 +316,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
               <HeroIcon id={r.hero} size="sm" />
               <span className="ov__who">
                 <b>{name(r.hero)}</b>
-                <small>{shortWhy(why?.text ?? '', name(r.hero))}</small>
+                <small>{r.composition || shortWhy(why?.text ?? '', name(r.hero))}</small>
               </span>
               <span className="ov__p">{fmtPct(r.p_win)}</span>
             </motion.li>
@@ -329,7 +327,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         <div className="ov__bans">
           <span className="label">Банить</span>
           {bans.data.bans.slice(0, 4).map((b) => (
-            <span key={b.hero} onClick={() => d.placeIn('ban', b.hero)} title={`${name(b.hero)}: пикают ${fmtPct(b.pick_rate, 0)}`}>
+            <span key={b.hero} onClick={() => d.placeIn('ban', b.hero)} title={`${name(b.hero)}: ${b.reason || fmtPct(b.pick_rate, 0)}`}>
               <HeroIcon id={b.hero} size="sm" />
             </span>
           ))}

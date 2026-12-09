@@ -205,7 +205,7 @@ def _od_trend_for(od_hero: dict | None) -> tuple[list[dict], float | None]:
     pts = [{"day": f"D-{n - i}", "wr": (wins[i] / picks[i]) if picks[i] else None, "games": picks[i]} for i in range(n)]
     half = n // 2
     p1, w1 = sum(picks[:half]), sum(wins[:half])
-    p2, w2 = sum(picks[half:]), sum(wins[half:])
+    p2, w2 = sum(picks[half:n]), sum(wins[half:n])
     delta = (w2 / p2 - w1 / p1) if (p1 and p2) else None
     return pts, delta
 

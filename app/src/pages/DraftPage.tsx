@@ -51,6 +51,7 @@ export function DraftPage() {
         <WinPanel req={req} search={search} taken={taken} />
         <TeamPanel team="enemy" pos={pos} req={req} />
       </div>
+      <Balance allies={req.allies} />
       <div className="dr__bottom">
         <PicksPanel req={req} comfort={comfort} onComfort={d.setComfort} suggest={suggest} />
         <div className="dr__side">
@@ -59,6 +60,21 @@ export function DraftPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function Balance({ allies }: { allies: number[] }) {
+  const heroes = useHeroes().data;
+  const labels = { control: 'Контроль', initiation: 'Инициация', damage: 'Урон', push: 'Пуш', frontline: 'Фронтлайн' };
+  const known = allies.every(h => heroes?.byId.get(h)?.tags);
+  return (
+    <section className="draft-balance" aria-label="Баланс драфта">
+      <b>Баланс драфта</b>
+      {Object.entries(labels).map(([tag, label]) => {
+        const count = allies.filter(h => heroes?.byId.get(h)?.tags?.includes(tag)).length;
+        return <span key={tag} className={count ? 'c-good' : 'muted'}>{label} <b>{known ? count : '—'}</b></span>;
+      })}
+    </section>
   );
 }
 
@@ -229,7 +245,7 @@ function BanAdvice({ req }: { req: DraftRequest }) {
           title={`пикают ${fmtPct(b.pick_rate, 0)}, вред ${fmtSigned((1 / (1 + Math.exp(-b.harm)) - 0.5) * 100)}%\n${b.terms.map((t) => t.text).join('\n')}`}
         >
           <HeroIcon id={b.hero} size="xs" />
-          <span>{heroes?.byId.get(b.hero)?.name}</span>
+          <span>{heroes?.byId.get(b.hero)?.name}{b.reason && <small className="ban-reason">{b.reason}</small>}</span>
         </button>
       ))}
     </div>
@@ -395,11 +411,12 @@ function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero:
               <td>{fmtPct(r.pos_share, 0)}</td>
               <td className="muted">{fmtPct(r.pick_rate, 0)}</td>
               <td className="picks__why">
-                {plus.length ? plus.map((t, k) => (
+                {r.composition && <span className="picks__reason">{r.composition}</span>}
+                {plus.length ? plus.slice(0, r.composition ? 1 : 2).map((t, k) => (
                   <span key={k} className="picks__reason" title={t.text}>
                     {mainReason([t], name)} <small className="c-good">{fmtSigned(t.pct)}%</small>
                   </span>
-                )) : <span className="muted">без явных плюсов в этом драфте</span>}
+                )) : !r.composition && <span className="muted">без явных плюсов в этом драфте</span>}
               </td>
               <td className="picks__acts">
                 <button

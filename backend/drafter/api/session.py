@@ -13,9 +13,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..data import constants
 from .events import bus
-from .merge import merge
-
-MAX_BANS = 16
+from .merge import MAX_BANS, merge
 
 
 class Session(BaseModel):

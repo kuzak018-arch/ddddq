@@ -50,3 +50,10 @@ def test_put_from_an_old_rev_keeps_the_readers_hero(monkeypatch):
     mine = session.Session(allies=[1, None, None, None, None])           # the window adds Anti-Mage from rev `base`
     out = session.put_from(mine, base)
     assert out.allies[0] == 1 and out.enemies[0] == 2
+
+
+
+def test_simultaneous_final_bans_keep_the_board_within_capacity():
+    base = st(bans=range(1, 16))
+    out = merge(base, st(bans=range(1, 17)), st(bans=[*range(1, 16), 17]))
+    assert out["bans"] == [*range(1, 16), 17]

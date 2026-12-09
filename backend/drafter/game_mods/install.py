@@ -228,7 +228,7 @@ def status(account_id: int | None) -> dict:
     m = manifest()
     stashed = m.get("stashed") or {}
     stashed_summary = {
-        "background": bool(stashed.get("background") and (stash_dir() / "background.vpk").is_file()),
+        "background": stashed.get("background") is not None and (stash_dir() / "background.vpk").is_file(),
         "fonts": len(stashed.get("fonts") or {}),
         "packs": len(stashed.get("packs") or []),
     }
@@ -462,7 +462,7 @@ def install_pack(account_id: int | None, data: bytes | Path, name: str) -> dict:
     folder = _language_dir(dota, language)
     folder.mkdir(parents=True, exist_ok=True)
     m = manifest()
-    if any(p["sha256"] == sha and Path(p["path"]).exists() for p in m.get("packs", [])):
+    if any(p["sha256"] == sha and _file_sha(Path(p["path"])) == sha for p in m.get("packs", [])):
         raise ModError("этот VPK уже установлен")
     # the background pack keeps pak02; the user's packs start after it
     target = _free_pak(folder, 3)
@@ -486,7 +486,8 @@ def install_pack(account_id: int | None, data: bytes | Path, name: str) -> dict:
         raise ModError("VPK записался с ошибкой: убрал его, попробуй ещё раз")
     entry = {"id": sha[:12], "name": Path(name).name[:120] or target.name, "path": str(target), "sha256": sha,
              "bytes": size, "files": info["files"], "top": info["top"], "language": language, "time": time.time()}
-    m.setdefault("packs", []).append(entry)
+    # A missing or replaced file may have left an entry with this same content ID.
+    m["packs"] = [p for p in m.get("packs", []) if p["id"] != entry["id"]] + [entry]
     _save_manifest(m)
     return {**entry, "overlaps": overlaps}
 
@@ -523,7 +524,7 @@ def install_zip(account_id: int | None, path: Path, name: str) -> dict:
                     shutil.copyfileobj(src, dst, 1 << 20)
                 label = f"{Path(name).stem} · {Path(i.filename).name}" if len(members) > 1 else Path(name).stem
                 done.append(install_pack(account_id, part, label))
-            except ModError as e:
+            except (ModError, zipfile.BadZipFile, RuntimeError, OSError) as e:
                 errors.append(f"{Path(i.filename).name}: {e}")
             finally:
                 part.unlink(missing_ok=True)
@@ -608,9 +609,9 @@ def enable_safe_mode(account_id: int | None = None) -> dict:
 
     if had_active:
         sdir = stash_dir()
-        shutil.rmtree(sdir, ignore_errors=True)
         sdir.mkdir(parents=True, exist_ok=True)
-        stashed = {"background": None, "fonts": {}, "font_info": None, "packs": []}
+        stashed.setdefault("packs", [])
+        stashed.setdefault("fonts", {})
 
         # 1) Stash and remove menu background VPK
         bg = m.get("background")
@@ -649,6 +650,7 @@ def enable_safe_mode(account_id: int | None = None) -> dict:
                 if pp.is_file() and _file_sha(pp) == entry.get("sha256"):
                     stash_name = f"{entry['id']}.vpk"
                     shutil.copyfile(pp, spdir / stash_name)
+                    stashed["packs"] = [p for p in stashed["packs"] if p["id"] != entry["id"]]
                     stashed["packs"].append({"id": entry["id"], "name": entry["name"], "file": stash_name})
                 _remove_pack_file(entry)
                 removed["packs"] += 1
@@ -686,39 +688,43 @@ def disable_safe_mode(account_id: int | None = None, restore: bool = False) -> d
         sdir = stash_dir()
         # 1) Restore menu background
         bg_file = sdir / "background.vpk"
-        if stashed.get("background") is not None and bg_file.is_file():
+        if stashed.get("background") is not None:
             try:
                 install_background(account_id, bg_file.read_bytes(), stashed.get("background") or {})
                 restored["background"] = True
-            except ModError as e:
+                stashed.pop("background", None)
+            except (ModError, OSError) as e:
                 errors.append(f"Фон: {e}")
 
         # 2) Restore custom fonts
         sfdir = sdir / "fonts"
-        if stashed.get("fonts") and sfdir.is_dir():
-            blobs = {name: (sfdir / name).read_bytes() for name in stashed["fonts"] if (sfdir / name).is_file()}
-            if blobs:
-                try:
-                    install_fonts(blobs, stashed.get("font_info") or {"label": "Шрифт"})
-                    restored["fonts"] = True
-                except ModError as e:
-                    errors.append(f"Шрифт: {e}")
+        if stashed.get("fonts"):
+            try:
+                blobs = {name: (sfdir / name).read_bytes() for name in stashed["fonts"]}
+                install_fonts(blobs, stashed.get("font_info") or {"label": "Шрифт"})
+                restored["fonts"] = True
+                stashed["fonts"] = {}
+            except (ModError, OSError) as e:
+                errors.append(f"Шрифт: {e}")
 
         # 3) Restore custom VPK packs
         spdir = sdir / "packs"
-        for p in stashed.get("packs") or []:
+        for p in list(stashed.get("packs") or []):
             pf = spdir / p["file"]
-            if pf.is_file():
-                try:
-                    install_pack(account_id, pf, p["name"])
-                    restored["packs"] += 1
-                except ModError as e:
-                    errors.append(f"VPK {p['name']}: {e}")
+            try:
+                install_pack(account_id, pf, p["name"])
+                restored["packs"] += 1
+                stashed["packs"].remove(p)
+            except (ModError, OSError) as e:
+                errors.append(f"VPK {p['name']}: {e}")
 
+        m2 = manifest()
+        if errors:
+            m2["stashed"] = stashed
+        else:
+            m2.pop("stashed", None)
+        _save_manifest(m2)
         if not errors:
             shutil.rmtree(sdir, ignore_errors=True)
-            m2 = manifest()
-            m2.pop("stashed", None)
-            _save_manifest(m2)
 
     return {"safe_mode": False, "restored": restored, "errors": errors}

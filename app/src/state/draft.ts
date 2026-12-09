@@ -49,7 +49,7 @@ function without(state: DraftState, hero: number) {
 function nextFocus(team: Team, list: (number | null)[], from: number): Slot {
   const free = list.findIndex((h, i) => h === null && i >= from);
   const anyFree = list.findIndex((h) => h === null);
-  return { team, index: free >= 0 ? free : anyFree >= 0 ? anyFree : from };
+  return { team, index: free >= 0 ? free : anyFree >= 0 ? anyFree : Math.max(0, from - 1) };
 }
 
 export const useDraft = create<DraftState>((set, get) => ({

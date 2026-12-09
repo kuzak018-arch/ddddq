@@ -16,7 +16,7 @@ import numpy as np
 from scipy.special import expit
 
 from ..data import constants, me
-from . import draft, train
+from . import composition, draft, train
 
 MAIN_POS_SHARE = 0.40  # main list: heroes played on this position in >= 40% of their games
 MIN_POS_SHARE = 0.10   # 'off-role' block: 10-40%; below 10% a hero is not suggested at all
@@ -68,6 +68,13 @@ class Predictor:
             self.positions_source = f"Stratz, {bracket}"
         self.heroes = constants.hero_by_id()
         self._grow_to(max(self.heroes, default=0) + 1)
+        self.tags = {}
+        for h, hero in self.heroes.items():
+            try:
+                valve = constants.valve_hero(h)
+            except (OSError, ValueError):
+                valve = None
+            self.tags[h] = composition.tags(hero, valve, self.pos_mat[h, 0])
 
     def _grow_to(self, n: int) -> None:
         """A patch brings a hero the model was trained without (constants are refreshed at once, the
@@ -109,7 +116,7 @@ class Predictor:
                 terms.append(Term("synergy", [a, b], self.cal_a * self.S[a, b]))
         for i, a in enumerate(enemies):
             for b in enemies[i + 1:]:
-                terms.append(Term("synergy", [a, b], -self.cal_a * self.S[a, b]))
+                terms.append(Term("synergy", [a, b], -self.cal_a * self.S[a, b], "enemy"))
         for a in allies:
             for b in enemies:
                 terms.append(Term("counter", [a, b], self.cal_a * self.C[a, b]))
@@ -130,6 +137,8 @@ class Predictor:
                 comfort_weight: float = COMFORT_WEIGHT, offrole_top: int = 3) -> dict[str, list[dict]]:
         """{'main': top heroes that usually play this position, 'offrole': best of the rest (10-40%)}.
         pool=None switches personal comfort off completely."""
+        if len(allies) >= 5:
+            return {"main": [], "offrole": []}
         taken = set(allies) | set(enemies) | set(bans)
         base = self.evaluate(allies, enemies, group, side)
         z_now = float(np.log(base.p_win / (1 - base.p_win)))
@@ -140,6 +149,7 @@ class Predictor:
         q = self.pick_rate[group] * available
         q = q / q.sum() if q.sum() > 0 else q
         out = []
+        ally_tags = [self.tags[a] for a in allies]
         for h in cand:
             ph = (pool or {}).get("heroes", {}).get(h)
             familiar = bool(ph and ph["games"] >= COMFORT_MIN_GAMES)
@@ -168,8 +178,10 @@ class Predictor:
                 terms.append(Term("comfort", [h], comfort_weight * (exp + edge), note))
             dz = sum(t.value for t in terms)
             p_after = float(expit(z_now + dz))
+            bonus, reason = composition.adjustment(self.tags[h], ally_tags, pos)
             out.append({
-                "hero": int(h), "score": dz, "p_win": p_after, "delta": p_after - base.p_win,
+                "hero": int(h), "score": dz + bonus, "composition": reason,
+                "p_win": p_after, "delta": p_after - base.p_win,
                 "pos_share": float(self.pos_mat[h, pos - 1]),
                 "meta_wr": float(expit(self.lw[group, h])),
                 "pick_rate": float(self.pick_rate[group, h]),
@@ -185,12 +197,14 @@ class Predictor:
              pool: dict | None = None, top: int = 5) -> list[dict]:
         """Threat of each hero = P(enemy picks it) * how much it would lower our win chance.
         Before picks, 'our heroes' are the user's comfort heroes for the chosen position."""
+        if len(enemies) >= 5:
+            return []
         taken = set(allies) | set(enemies) | set(bans)
         ours = list(allies)
         if not ours and pool and pool.get("heroes"):
             playable = self.playable(pos)
             ours = [h for h, v in sorted(pool["heroes"].items(), key=lambda kv: -kv[1]["games"])
-                    if playable[h] and v["games"] >= COMFORT_MIN_GAMES][:3]
+                    if h in self.heroes and playable[h] and v["games"] >= COMFORT_MIN_GAMES][:3]
         q = self.pick_rate[group].copy()
         out = []
         for e in self.heroes:
@@ -198,8 +212,21 @@ class Predictor:
                 continue
             terms = [Term("hero", [e], self.cal_a * self.strength(e, group))]
             terms += [Term("counter", [e, a], self.cal_a * self.C[e, a]) for a in ours]
+            terms += [Term("synergy", [e, other], self.cal_a * self.S[e, other]) for other in enemies]
             harm = sum(t.value for t in terms)                    # enemy's gain in log-odds
-            out.append({"hero": e, "threat": float(q[e] * harm), "harm": harm, "pick_rate": float(q[e]),
+            # A committed pick makes a well-supported matchup more important than raw popularity.
+            pairs = [t for t in terms[1:] if t.value >= 0.04 and
+                     (t.kind == "synergy" or allies) and
+                     self.pair_games[int(t.kind == "counter")][e, t.heroes[1]] >= 300]
+            strongest = max(pairs, key=lambda t: t.value, default=None)
+            reason = ""
+            threat = q[e] * harm
+            if strongest:
+                partner = self.heroes[strongest.heroes[1]]["name"]
+                reason = (f"контрит союзника {partner}" if strongest.kind == "counter"
+                          else f"опасная связка с {partner} у врага")
+                threat += 0.10 * strongest.value
+            out.append({"hero": e, "threat": float(threat), "reason": reason, "harm": harm, "pick_rate": float(q[e]),
                         "against": ours, "terms": sorted(terms, key=lambda t: -abs(t.value))})
         out.sort(key=lambda r: -r["threat"])
         return out[:top]

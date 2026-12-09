@@ -6,6 +6,9 @@ so neither side's change is lost. A hero that ends up twice stays where the wind
 from __future__ import annotations
 
 
+MAX_BANS = 16
+
+
 def _field(base, mine, theirs):
     return theirs if mine == base else mine
 
@@ -39,4 +42,5 @@ def merge(base: dict, mine: dict, theirs: dict) -> dict:
             elif h is not None:
                 seen.add(h)
     out["bans"] = [h for h in dict.fromkeys(out["bans"]) if h not in seen]
+    out["bans"] = out["bans"][:MAX_BANS]
     return out

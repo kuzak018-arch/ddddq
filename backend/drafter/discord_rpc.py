@@ -44,7 +44,7 @@ class DiscordRPC:
     def _load_enabled(self) -> bool:
         try:
             raw = json.loads(self._state_path().read_text(encoding="utf-8"))
-            return bool(raw.get("enabled", False))
+            return isinstance(raw, dict) and raw.get("enabled") is True
         except (OSError, ValueError):
             return False
 
@@ -57,8 +57,8 @@ class DiscordRPC:
 
     def set_enabled(self, enabled: bool) -> dict:
         with self._lock:
+            self._save_enabled(enabled)
             self._enabled = bool(enabled)
-            self._save_enabled(self._enabled)
             if not self._enabled:
                 self._clear_and_close()
             else:
@@ -93,19 +93,41 @@ class DiscordRPC:
             raise OSError("pipe closed")
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         header = struct.pack("<II", opcode, len(raw))
-        self._pipe.write(header + raw)
+        if self._pipe.write(header + raw) != len(header) + len(raw):
+            raise OSError("incomplete Discord IPC write")
         self._pipe.flush()
 
     def _read_once(self) -> dict | None:
         if not self._pipe:
             return None
-        hdr = self._pipe.read(8)
+        deadline = time.monotonic() + 1.0
+
+        def read_exact(size):
+            data = bytearray()
+            while len(data) < size and time.monotonic() < deadline and not self._stop.is_set():
+                try:
+                    chunk = self._pipe.read(size - len(data))
+                except BlockingIOError:
+                    chunk = None
+                except OSError as exc:
+                    if exc.winerror != 232:  # ERROR_NO_DATA on a nonblocking Windows pipe
+                        raise
+                    chunk = None
+                if chunk == b"":
+                    break
+                if chunk:
+                    data.extend(chunk)
+                else:
+                    self._stop.wait(0.01)
+            return bytes(data) if len(data) == size else None
+
+        hdr = read_exact(8)
         if not hdr or len(hdr) < 8:
             return None
         _op, length = struct.unpack("<II", hdr)
         if length <= 0 or length > 1 << 20:
             return None
-        body = self._pipe.read(length)
+        body = read_exact(length)
         return json.loads(body.decode("utf-8", errors="replace")) if body else None
 
     def _connect(self) -> bool:
@@ -115,14 +137,16 @@ class DiscordRPC:
         for i in range(10):
             path = rf"\\.\pipe\discord-ipc-{i}"
             try:
-                f = open(path, "r+b", buffering=0)
-                self._pipe = f
+                self._pipe = open(path, "r+b", buffering=0)
+                os.set_blocking(self._pipe.fileno(), False)
                 self._send(0, {"v": 1, "client_id": DEFAULT_APP_ID})
-                self._read_once()
+                reply = self._read_once()
+                if not isinstance(reply, dict) or reply.get("evt") != "READY":
+                    raise OSError("Discord IPC handshake failed")
                 self._connected = True
                 self._last_error = None
                 return True
-            except OSError:
+            except (OSError, ValueError):
                 if self._pipe:
                     try:
                         self._pipe.close()
@@ -165,7 +189,10 @@ class DiscordRPC:
                 except Exception:  # noqa: BLE001
                     hero_name = None
             clock = live.get("clock")
-            mm = f"{max(0, int(clock) // 60)}:{abs(int(clock)) % 60:02d}" if isinstance(clock, (int, float)) else None
+            mm = None
+            if isinstance(clock, (int, float)):
+                minutes, seconds = divmod(abs(int(clock)), 60)
+                mm = f"{'-' if clock < 0 else ''}{minutes}:{seconds:02d}"
             parts = []
             if mm:
                 parts.append(mm)

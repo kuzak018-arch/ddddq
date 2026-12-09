@@ -107,3 +107,20 @@ def test_safe_mode_http_endpoint(mod_env):
     r2 = client.post("/game-mods/safe-mode", json={"enabled": False, "restore": False})
     assert r2.status_code == 200, r2.text
     assert r2.json()["safe_mode"] is False
+
+
+
+def test_partial_restore_retries_only_the_missing_pack(mod_env):
+    first = install.install_pack(None, _tiny_vpk(b"first"), "first")
+    second = install.install_pack(None, _tiny_vpk(b"second"), "second")
+    install.enable_safe_mode()
+    saved = install.stash_dir() / "packs" / (second["id"] + ".vpk")
+    content = saved.read_bytes()
+    saved.unlink()
+    partial = install.disable_safe_mode(restore=True)
+    assert partial["restored"]["packs"] == 1 and partial["errors"]
+    assert [p["id"] for p in install.manifest()["stashed"]["packs"]] == [second["id"]]
+    saved.write_bytes(content)
+    retry = install.disable_safe_mode(restore=True)
+    assert retry["restored"]["packs"] == 1 and not retry["errors"]
+    assert {p["id"] for p in install.manifest()["packs"]} == {first["id"], second["id"]}

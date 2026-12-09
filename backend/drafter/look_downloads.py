@@ -175,9 +175,9 @@ def list_entries(mod_status: dict | None = None) -> list[dict]:
             if changed:
                 _save(items)
 
-        active_packs = {str(p.get("id")): p for p in (mod_status or {}).get("packs") or [] if isinstance(p, dict) and p.get("id")}
-        bg_active = bool((mod_status or {}).get("background"))
-        font_active = bool((mod_status or {}).get("fonts"))
+        active_packs = {str(p.get("id")): p for p in (mod_status or {}).get("packs") or [] if isinstance(p, dict) and p.get("id") and p.get("intact") is not False}
+        bg_active = bool((mod_status or {}).get("background")) and mod_status.get("background_intact") is not False
+        font_active = bool((mod_status or {}).get("fonts")) and mod_status.get("fonts_intact") is not False
         first_font_id = next((it.get("id") for it in items if it.get("kind") == "font"), None)
 
         enriched = []

@@ -1,6 +1,6 @@
 import { Ban, BookOpen, Hammer, HeartHandshake, Percent, Shield, Star, Swords, ThumbsDown, TrendingUp, User, type LucideIcon } from '../components/glyphs';
 import type { CSSProperties } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { asset } from '../api/client';
 import { useBuild, useHeroes, useHeroPage, useProfile } from '../api/hooks';
@@ -25,8 +25,8 @@ export function HeroPage() {
   const page = useHeroPage(id);
   const p = page.data;
   const [myPos] = useMyPos();
-  const [pos, setPos] = useState<number | null>(null);
-  useEffect(() => setPos(null), [id]);
+  const [choice, setChoice] = useState<{ hero: number | null; pos: number } | null>(null);
+  const pos = choice && choice.hero === id ? choice.pos : null;
   const bestPos = p ? p.positions.indexOf(Math.max(...p.positions)) + 1 : 1;
   // my position when the hero is played there, else the hero's own main one
   const auto = p?.builds_for_positions.includes(myPos) ? myPos : p?.builds_for_positions.includes(bestPos) ? bestPos : p?.builds_for_positions[0] ?? bestPos;
@@ -75,7 +75,7 @@ export function HeroPage() {
               <Segmented
                 small
                 value={buildPos}
-                onChange={(v) => setPos(v)}
+                onChange={(pos) => setChoice({ hero: id, pos })}
                 options={[1, 2, 3, 4, 5].map((n) => ({
                   value: n,
                   label: (
@@ -150,7 +150,7 @@ function HeroHeader({ p }: { p: HeroPageData }) {
               }
             />
           )}
-          {p.me && (
+          {p.me && p.me.games > 0 && (
             <Stat icon={User} label="Мои игры" value={`${p.me.games} · ${fmtPct(p.me.wins / p.me.games, 0)}`} good={p.me.wins / p.me.games >= 0.5} />
           )}
         </div>

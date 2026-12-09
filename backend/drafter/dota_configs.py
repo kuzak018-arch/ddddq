@@ -580,6 +580,8 @@ def apply_profile(profile_id: str, account_id: int, categories: list[str] | None
             raise ConfigError("Закрой Dota 2 перед применением конфига — иначе игра перезапишет файлы при выходе.")
         pdir = _profile_dir(profile_id)
         prof = _read_profile(pdir)
+        if not prof:
+            raise ConfigError("не удалось прочитать профиль конфига")
         wanted = set(categories or DEFAULT_CATEGORIES) & CATEGORY_IDS
         specs = [s for s in FILES if s.category in wanted and (pdir / "files" / s.key).is_file()]
         if not specs:
@@ -1044,6 +1046,7 @@ class ConfigAutoSwitcher:
                 return None
             specs = [s for s in FILES if s.category in DEFAULT_CATEGORIES and (pdir / "files" / s.key).is_file()]
             if not specs:
+                self.pending = None
                 return None
             changed = _differs(pdir, acc, specs)
             if not changed:

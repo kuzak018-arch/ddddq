@@ -369,9 +369,10 @@ function ProfileLook({ open, onClose, profile }: { open: boolean; onClose: () =>
     if (!open || b.kind !== 'file') return;
     let url: string | null = null;
     let alive = true;
+    setFileUrl(null);
     loadFile(BANNER_KEY).then((blob) => {
       if (blob && alive) setFileUrl((url = URL.createObjectURL(blob)));
-    });
+    }).catch(() => { if (alive) setFileUrl(null); });
     return () => {
       alive = false;
       if (url) URL.revokeObjectURL(url);
@@ -721,9 +722,10 @@ function Banner({ children }: { children: ReactNode }) {
     if (banner.kind !== 'file') return;
     let url: string | null = null;
     let alive = true;
+    setFileUrl(null);
     loadFile(BANNER_KEY).then((blob) => {
       if (blob && alive) setFileUrl((url = URL.createObjectURL(blob)));
-    });
+    }).catch(() => { if (alive) setFileUrl(null); });
     return () => {
       alive = false;
       if (url) URL.revokeObjectURL(url);

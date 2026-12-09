@@ -141,8 +141,9 @@ def _levels(live: dict, in_order: set[str]) -> Counter:
     """Ability levels by name, a slot that shows a swapped-in ability counting as what it held."""
     have: Counter = Counter()
     with _slots_lock:
-        if _slots["hero"] != live.get("hero_id"):
-            _slots.update(hero=live.get("hero_id"), slots={})
+        identity = (live.get("match_id"), live.get("hero_id"))
+        if _slots["hero"] != identity:
+            _slots.update(hero=identity, slots={})
         mem = _slots["slots"]
         for a in live.get("abilities") or []:
             name, lvl, slot = a["name"], a["level"], a.get("slot")

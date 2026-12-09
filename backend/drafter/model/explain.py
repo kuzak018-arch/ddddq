@@ -21,6 +21,10 @@ def term_text(t, me: int | None = None) -> str:
         return f"сила {name(t.heroes[0])} в мете {pct(t.value)}"
     if t.kind == "synergy":
         a, b = t.heroes
+        if t.note == "enemy":
+            pair = f"{name(a)} + {name(b)}"
+            label = "сильная связка у врага" if t.value < 0 else "слабая связка у врага"
+            return f"{label} {pair} {pct(t.value)}"
         if t.value >= 0:
             return f"синергия {name(a)} + {name(b)} {pct(t.value)}"
         return f"{name(a)} плохо сочетается с {name(b)} {pct(t.value)}"

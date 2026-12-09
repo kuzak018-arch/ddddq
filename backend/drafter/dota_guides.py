@@ -254,8 +254,9 @@ def _resolve_guide_file(hero_key: str, account_id: int | None = None) -> tuple[P
 
     if spec and spec.startswith("cloud:") and steam and acc:
         rel = spec.removeprefix("cloud:").strip().lstrip("/\\")
-        p = steam / "userdata" / str(acc) / "570" / "remote" / rel
-        if p.is_file():
+        remote = steam / "userdata" / str(acc) / "570" / "remote"
+        p = (remote / rel).resolve()
+        if p.is_relative_to((remote / "guides").resolve()) and p.suffix.lower() == ".build" and p.is_file():
             return p, "cloud", spec
 
     if spec and spec.startswith("workshop:"):
@@ -312,7 +313,10 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
     if not hero_key:
         return {"found": False}
 
-    path, source, spec = _resolve_guide_file(hero_key, account_id)
+    try:
+        path, source, spec = _resolve_guide_file(hero_key, account_id)
+    except OSError:
+        return {"found": False}
     if not path:
         return {"found": False, "spec": spec}
     try:
@@ -394,7 +398,7 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
     # Cap core progression to 8 main slots so the overlay stays concise and readable
     extra_core = core[8:]
     core = core[:8]
-    for obj in extra_core:
+    for obj in reversed(extra_core):
         if all(x["key"] != obj["key"] for x in situational):
             situational.insert(0, obj)
 

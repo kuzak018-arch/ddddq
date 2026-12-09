@@ -7,6 +7,7 @@ export interface Hero {
   attr: 'str' | 'agi' | 'int' | 'all';
   attack: 'Melee' | 'Ranged';
   roles: string[];
+  tags?: string[];
   icon: string;
   positions: number[];
   main_pos: number;
@@ -22,6 +23,7 @@ export interface Term {
 }
 
 export interface Suggestion {
+  composition?: string;
   hero: number;
   score: number;
   p_win: number;
@@ -49,6 +51,7 @@ export interface EvaluateResponse {
 }
 
 export interface BanSuggestion {
+  reason?: string;
   hero: number;
   threat: number;
   harm: number;

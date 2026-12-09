@@ -85,7 +85,8 @@ export function useBuildPlan() {
   const found = topVs?.found ? topVs : null;
   // no game against the whole draft: top games against my lane (Axe + Lich against my Anti-Mage)
   const laneVs = !found && topVs?.lane?.found ? topVs.lane : null;
-  const shownVs = dotaGuide ? null : (found ?? laneVs);
+  const guideItems = dotaGuide && (dotaGuide.boots || dotaGuide.core?.length);
+  const shownVs = guideItems ? null : (found ?? laneVs);
   const ab: Record<string, AbilityInfo> = build.data?.build.abilities ?? {};
   const shownBuild = build.data ? (build.data.build.builds[0] ?? build.data.build.approximate) : null;
   const skillOrder =
@@ -103,7 +104,7 @@ export function useBuildPlan() {
         : [];
   // timings: top players' won games on the hero (a good pace) when there are enough, else the build's own
   const tt = useTopTimings(hero, build.data?.build.pos ?? req.pos ?? 1).data;
-  const raw = dotaGuide
+  const raw = guideItems
     ? [...(dotaGuide.boots ? [dotaGuide.boots] : []), ...(dotaGuide.core ?? [])]
     : shownVs
       ? [...(shownVs.boots ? [shownVs.boots] : []), ...(shownVs.core ?? [])]

@@ -275,7 +275,7 @@ def heroes():
     for h in constants.hero_index():
         shares = [round(float(x), 4) for x in pr.pos_mat[h["id"]]]
         out.append({"id": h["id"], "key": h["key"], "name": h["name"], "ru": h["ru"], "alias": h["alias"],
-                    "attr": h["attr"], "attack": h["attack"], "roles": h["roles"],
+                    "attr": h["attr"], "attack": h["attack"], "roles": h["roles"], "tags": sorted(pr.tags[h["id"]]),
                     "icon": f"/icons/heroes/{h['key']}.png", "positions": shares,
                     "main_pos": int(max(range(5), key=lambda i: shares[i])) + 1})
     return {"positions_source": pr.positions_source, "heroes": out}
@@ -409,7 +409,7 @@ def draft_bans(d: DraftIn):
     pr = _pred()
     rank, group = _ctx(d)
     pos = d.pos or user_settings.load().pos
-    res = pr.bans(d.allies, d.enemies, d.bans, pos, group, me.hero_pool())
+    res = pr.bans(d.allies, d.enemies, d.bans, pos, group, _pool(d.use_comfort))
     return {"pos": pos, "bans": [{**{k: v for k, v in r.items() if k != "terms"},
                                    "terms": [_term(t) for t in r["terms"][:4]]} for r in res]}
 

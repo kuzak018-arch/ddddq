@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { waitForBackend } from './api/client';
 import { useSettingsFromOtherWindow } from './api/hooks';
 import { useAfterMatch } from './lib/afterMatch';
 import { SideNav, SlimTopBar, TitleBar, useCalmBackground, Wallpaper } from './components/Chrome';
@@ -136,10 +135,7 @@ export default function App() {
   }, [page, go]);
 
   useEffect(() => {
-    waitForBackend()
-      .then(startSync)
-      .then(() => setReady(true))
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    return startSync(() => setReady(true), (e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
   useEffect(() => {
