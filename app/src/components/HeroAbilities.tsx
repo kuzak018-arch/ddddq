@@ -120,7 +120,10 @@ export function HeroDotaBar({ hero }: { hero: number }) {
         type="button"
         className="d2bar__toggle"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+          setTimeout(() => window.dispatchEvent(new Event('glass-relayout')), 300);
+        }}
         title={open ? 'Свернуть панель атрибутов и ролей' : 'Раскрыть атрибуты, роли, сложность и показатели'}
       >
         <span className="d2bar__toggle-title">

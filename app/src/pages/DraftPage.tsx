@@ -83,12 +83,15 @@ function Balance({ allies }: { allies: number[] }) {
   const coreCovered = rows.slice(0, 5).filter((r) => r.holders.length > 0).length;
 
   return (
-    <Glass as="section" className={`draft-balance ${open ? 'is-open' : ''}`} aria-label="Баланс драфта">
+    <Glass as="section" className={`draft-balance ${open ? 'is-open' : ''}`} refracting aria-label="Баланс драфта">
       <button
         type="button"
         className="draft-balance__toggle"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => !v);
+          setTimeout(() => window.dispatchEvent(new Event('glass-relayout')), 290);
+        }}
         title={open ? 'Свернуть баланс драфта' : 'Раскрыть подробный баланс драфта'}
       >
         <span className="draft-balance__head">

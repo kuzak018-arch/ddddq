@@ -160,7 +160,8 @@ export function refract(el: HTMLElement, lensEl: HTMLElement, opts: RefractOptio
   const scale = opts.scale ?? 42;
   const saturate = opts.saturate ?? 130;
   let lastKey = '';
-  let frame = 0;
+  let posFrame = 0;
+  let mapTimer = 0;
 
   const syncPos = (): void => {
     const r = el.getBoundingClientRect();
@@ -168,8 +169,8 @@ export function refract(el: HTMLElement, lensEl: HTMLElement, opts: RefractOptio
     el.style.setProperty('--ly', `${-Math.round(r.top)}px`);
   };
 
-  const update = (): void => {
-    frame = 0;
+  const rebuildMap = (): void => {
+    mapTimer = 0;
     syncPos();
     const w = el.offsetWidth;
     const h = el.offsetHeight;
@@ -188,24 +189,44 @@ export function refract(el: HTMLElement, lensEl: HTMLElement, opts: RefractOptio
     el.classList.add('is-refracting');
   };
 
-  const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(update);
+  const schedulePos = () => {
+    if (!posFrame) {
+      posFrame = requestAnimationFrame(() => {
+        posFrame = 0;
+        syncPos();
+      });
+    }
   };
 
-  const ro = new ResizeObserver(schedule);
+  // Sync viewport offset on every frame (cheap CSS vars), but debounce the expensive Canvas SDF
+  // PNG rebuild during smooth height/drawer animations so expanding panels stay locked at 60fps.
+  const scheduleResize = () => {
+    schedulePos();
+    if (!lastKey) {
+      rebuildMap();
+      return;
+    }
+    if (mapTimer) window.clearTimeout(mapTimer);
+    mapTimer = window.setTimeout(rebuildMap, 110);
+  };
+
+  const ro = new ResizeObserver(scheduleResize);
   ro.observe(el);
-  window.addEventListener('resize', schedule);
+  window.addEventListener('resize', scheduleResize);
+  window.addEventListener('glass-relayout', schedulePos);
   // Re-sync viewport offset once page/layout entry transitions finish
   const t1 = window.setTimeout(syncPos, 120);
   const t2 = window.setTimeout(syncPos, 420);
-  update();
+  rebuildMap();
 
   return () => {
     ro.disconnect();
-    window.removeEventListener('resize', schedule);
+    window.removeEventListener('resize', scheduleResize);
+    window.removeEventListener('glass-relayout', schedulePos);
     window.clearTimeout(t1);
     window.clearTimeout(t2);
-    cancelAnimationFrame(frame);
+    if (mapTimer) window.clearTimeout(mapTimer);
+    if (posFrame) cancelAnimationFrame(posFrame);
     filter.remove();
     lensEl.style.filter = '';
     el.classList.remove('is-refracting');

@@ -917,7 +917,7 @@ function OverlayCard() {
         {WIDGET_KINDS.map((k) => (
           <Toggle
             key={k}
-            on={widgetOn(ov.widgets, k)}
+            on={k === 'media' && ov.widgets?.media === undefined ? ov.mediaBar !== false : widgetOn(ov.widgets, k)}
             onChange={(v) => setOv({ widgets: { ...ov.widgets, [k]: v } })}
             label={WIDGET_NAMES[k]}
           />

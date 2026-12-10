@@ -243,7 +243,52 @@ def fetch_icon(rel: str, http: httpx.Client | None = None) -> bool:
 
 VALVE_HERO = "https://www.dota2.com/datafeed/herodata?language=russian&hero_id={}"
 VALVE_HERO_LIST = "https://www.dota2.com/datafeed/herolist?language=russian"
+VALVE_ITEM_LIST = "https://www.dota2.com/datafeed/itemlist?language=russian"
 _ATTR_BY_VALVE = {0: "str", 1: "agi", 2: "int", 3: "all"}
+
+
+def enrich_neutral_tiers(http: httpx.Client, items: dict) -> tuple[dict, int]:
+    """Attach official live neutral item tiers (1..4) from Valve's itemlist (OpenDota stopped
+    populating `tier` in patch 7.42). Also adds missing active neutral artifacts and clears
+    stale tiers from retired neutrals."""
+    try:
+        r = http.get(VALVE_ITEM_LIST)
+        if not r.is_success:
+            return items, 0
+        vlist = r.json().get("result", {}).get("data", {}).get("itemabilities") or []
+    except (httpx.HTTPError, ValueError):
+        return items, 0
+    tier_by_key: dict[str, tuple[int, dict]] = {}
+    for vi in vlist:
+        t = vi.get("neutral_item_tier")
+        if isinstance(t, int) and 0 <= t <= 4:
+            key = str(vi.get("name") or "").removeprefix("item_")
+            if key and key not in RETIRED_ITEMS:
+                tier_by_key[key] = (t + 1, vi)
+    if not tier_by_key:
+        return items, 0
+    out: dict = {}
+    for key, it in items.items():
+        if isinstance(it, dict):
+            it = dict(it)
+            if key in tier_by_key:
+                it["tier"] = tier_by_key[key][0]
+            elif it.get("tier") is not None:
+                it["tier"] = None
+        out[key] = it
+    # Synthesize any brand-new neutral artifact that OpenDota hasn't added yet
+    for key, (tier, vi) in tier_by_key.items():
+        if key not in out:
+            out[key] = {
+                "id": vi.get("id"),
+                "dname": vi.get("name_english_loc") or vi.get("name_loc") or key,
+                "cost": 0,
+                "tier": tier,
+                "img": f"/apps/dota2/images/dota_react/items/{key}.png?",
+                "attrib": [],
+                "abilities": [],
+            }
+    return out, len(tier_by_key)
 
 
 def merge_valve_new_heroes(http: httpx.Client, od_heroes: dict) -> dict:
@@ -321,6 +366,12 @@ def refresh(icons: bool = True) -> None:
             if len(merged_heroes) > len(heroes_raw):
                 _save("heroes", merged_heroes)
                 print(f"  ✓ добавлено новых героев из Valve API: {len(merged_heroes) - len(heroes_raw)}")
+        items_raw = raw_loaded.get("items")
+        if isinstance(items_raw, dict):
+            items_enriched, n_neut = enrich_neutral_tiers(http, items_raw)
+            if n_neut:
+                _save("items", items_enriched)
+                print(f"  ✓ тиры нейтральных предметов из Valve API: {n_neut}")
         patches = fetch_patches(http)
         _save("patches", patches)
         last = patches[-1]

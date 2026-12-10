@@ -1748,10 +1748,12 @@ html.perf .hud-gold.is-ready .hud-fill {
   align-items: center;
 }
 .wg-media__meta-in {
-  width: 100%;
+  position: absolute;
+  inset: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
   line-height: 1.2;
   will-change: transform, opacity;

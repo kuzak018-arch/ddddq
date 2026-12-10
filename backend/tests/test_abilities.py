@@ -23,7 +23,7 @@ def test_hero_abilities_and_talent_targets(monkeypatch):
     assert "ману" in ab["antimage_mana_break"]["desc"]  # Russian description from Valve's feed
     assert ab["antimage_persectur"]["innate"] and ab["antimage_persectur"]["icon"] is None
     assert ab["antimage_blink"]["icon"] == "/icons/abilities/antimage_blink.png"
-    assert abilities.talent_ability(1, "special_bonus_unique_antimage_manavoid_aoe") == "antimage_mana_void"
+    assert abilities.talent_ability(1, "special_bonus_unique_antimage_2") == "antimage_mana_void"
     assert abilities.talent_ability(1, "special_bonus_hp_regen_3") is None  # generic talent: no ability
     assert set(abilities.hero_abilities(1, {"antimage_blink"})) == {"antimage_blink"}
 
@@ -45,7 +45,7 @@ def test_build_response_carries_abilities_and_talent_targets():
     from drafter.builds import service
     b = {"skills": [{"level": 1, "key": "antimage_mana_break"}, {"level": 11, "key": "talent"}],
          "talents": [{"level": 10, "options": [{"key": "special_bonus_hp_regen_3"},
-                                               {"key": "special_bonus_unique_antimage_manavoid_aoe"}]}]}
+                                               {"key": "special_bonus_unique_antimage_2"}]}]}
     ab = service._abilities(1, [b], download=False)
     assert set(ab) == {"antimage_mana_break", "antimage_mana_void"}
     assert [o["ability"] for o in b["talents"][0]["options"]] == [None, "antimage_mana_void"]

@@ -29,6 +29,18 @@ function sourceAccent(source: string): string {
   return '#68a4ff';
 }
 
+const artVariants = {
+  enter: (d: number) => ({ opacity: 0, x: d * 18, scale: 0.86 }),
+  center: { opacity: 1, x: 0, scale: 1 },
+  exit: (d: number) => ({ opacity: 0, x: d * -18, scale: 0.86 }),
+};
+
+const metaVariants = {
+  enter: (d: number) => ({ opacity: 0, x: d * 14 }),
+  center: { opacity: 1, x: 0 },
+  exit: (d: number) => ({ opacity: 0, x: d * -14 }),
+};
+
 export function MediaWidget() {
   const qc = useQueryClient();
   const [dir, setDir] = useState<1 | -1>(1);
@@ -84,14 +96,15 @@ export function MediaWidget() {
       <div className="wg-media__glow" aria-hidden />
 
       <div className="wg-media__art">
-        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+        <AnimatePresence initial={false} custom={dir}>
           <motion.div
             key={coverKey}
             custom={dir}
+            variants={artVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
             className="wg-media__art-inner"
-            initial={{ opacity: 0, x: dir * 18, scale: 0.86 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: dir * -18, scale: 0.86 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           >
             {cover ? (
@@ -118,14 +131,15 @@ export function MediaWidget() {
       </div>
 
       <div className="wg-media__meta">
-        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+        <AnimatePresence initial={false} custom={dir}>
           <motion.div
             key={trackKey}
             custom={dir}
+            variants={metaVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
             className="wg-media__meta-in"
-            initial={{ opacity: 0, x: dir * 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: dir * -12 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
             <b className="wg-media__title">{title}</b>

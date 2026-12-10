@@ -372,10 +372,13 @@ export function WidgetsMenu() {
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const on = useUi((s) => s.overlay.widgets);
+  const legacyMediaBar = useUi((s) => s.overlay.mediaBar);
+  const isOn = (k: WidgetKind) => (k === 'media' && on?.media === undefined ? legacyMediaBar !== false : widgetOn(on, k));
 
   const toggle = (k: WidgetKind) => {
     const ui = useUi.getState();
-    ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [k]: !widgetOn(ui.overlay.widgets, k) } } });
+    const cur = k === 'media' && ui.overlay.widgets?.media === undefined ? ui.overlay.mediaBar !== false : widgetOn(ui.overlay.widgets, k);
+    ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [k]: !cur } } });
   };
 
   useEffect(() => {
@@ -431,7 +434,7 @@ export function WidgetsMenu() {
           >
             <span className="ov-wmenu__title">Виджеты поверх игры</span>
             {WIDGET_KINDS.map((k) => {
-              const checked = widgetOn(on, k);
+              const checked = isOn(k);
               return (
                 <label key={k} className={`ov-wmenu__row ${checked ? 'is-on' : ''}`} title={WIDGET_NAMES[k]}>
                   <input type="checkbox" checked={checked} onChange={() => toggle(k)} />
@@ -453,6 +456,7 @@ export function WidgetsController() {
   const phase = useDraft((s) => s.phase);
   const on = useUi((s) => s.overlay.widgets);
   const hints = useUi((s) => s.overlay.hints);
+  const legacyMediaBar = useUi((s) => s.overlay.mediaBar);
   const [ovVisible, setOvVisible] = useState(false);
 
   useEffect(() => {
@@ -462,13 +466,14 @@ export function WidgetsController() {
 
   useEffect(() => {
     for (const k of WIDGET_KINDS) {
+      const enabled = k === 'media' && on?.media === undefined ? legacyMediaBar !== false : widgetOn(on, k);
       const show =
         k === 'media'
-          ? widgetOn(on, k) && (phase === 'game' || phase === 'draft' || ovVisible)
-          : phase === 'game' && hints && widgetOn(on, k);
+          ? enabled && (phase === 'game' || phase === 'draft' || ovVisible)
+          : phase === 'game' && hints && enabled;
       void showWidget(k, show);
     }
-  }, [phase, on, hints, ovVisible]);
+  }, [phase, on, hints, legacyMediaBar, ovVisible]);
 
   useEffect(() => () => WIDGET_KINDS.forEach((k) => void showWidget(k, false)), []);
   return null;
