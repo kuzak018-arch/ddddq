@@ -26,6 +26,8 @@ except Exception:  # pragma: no cover - optional in lightweight test envs
     cv2 = None  # type: ignore[assignment]
     np = None  # type: ignore[assignment]
 
+from . import audio_volume
+
 VK_MEDIA_NEXT_TRACK = 0xB0
 VK_MEDIA_PREV_TRACK = 0xB1
 VK_MEDIA_PLAY_PAUSE = 0xB3
@@ -100,9 +102,15 @@ _cache: dict = {
     "title": "",
     "artist": "",
     "source": "",
+    "app_id": "",
     "cover": "",
     "cover_hash": "",
     "accent": "",
+    "volume": 1.0,
+    "muted": False,
+    "volume_scope": "none",
+    "volume_app": "",
+    "volume_ts": 0.0,
     "ts": 0.0,
 }
 _refreshing = False
@@ -252,11 +260,28 @@ def _probe_gsmtc() -> dict | None:
         "title": title,
         "artist": artist,
         "source": _friendly_source(app, title, artist),
+        "app_id": app,
         "cover": cover,
         "cover_hash": cover_hash,
         "accent": accent,
         "ts": time.time(),
     }
+
+
+def _refresh_volume(app_hint: str) -> dict | None:
+    if os.name != "nt":
+        return None
+    try:
+        v = audio_volume.get_volume(app_hint)
+        return {
+            "volume": v["volume"],
+            "muted": v["muted"],
+            "volume_scope": v["scope"],
+            "volume_app": v["app"],
+            "volume_ts": time.time(),
+        }
+    except Exception:
+        return None
 
 
 def _refresh_bg(delay: float = 0.0) -> None:
@@ -265,26 +290,60 @@ def _refresh_bg(delay: float = 0.0) -> None:
         if delay > 0:
             time.sleep(delay)
         res = _probe_gsmtc()
+        app_hint = str((res or {}).get("app_id") or _cache.get("app_id") or "")
+        vol = _refresh_volume(app_hint)
         with _lock:
             if res is not None:
                 _cache.update(res)
             else:
                 _cache["ts"] = time.time()
+            if vol is not None:
+                _cache.update(vol)
     finally:
         with _lock:
             _refreshing = False
 
 
 def now_playing() -> dict:
-    """Return latest cached track metadata immediately and schedule a background refresh if stale."""
+    """Return latest cached track metadata + audio session volume and refresh lazily in background."""
     global _refreshing
     with _lock:
         snap = dict(_cache)
         stale = (time.time() - snap.get("ts", 0.0)) >= _TTL
+        vol_stale = (time.time() - snap.get("volume_ts", 0.0)) >= 3.0
         if os.name == "nt" and stale and not _refreshing:
             _refreshing = True
             threading.Thread(target=_refresh_bg, name="media-gsmtc", daemon=True).start()
+    if os.name == "nt" and vol_stale and snap.get("volume_scope") == "none":
+        # Fast first read (<25 ms) so the initial slider matches real volume right away
+        vol = _refresh_volume(str(snap.get("app_id") or ""))
+        if vol is not None:
+            with _lock:
+                _cache.update(vol)
+                snap.update(vol)
+    snap.pop("app_id", None)
+    snap.pop("volume_ts", None)
     return snap
+
+
+def set_volume(volume: float | None = None, muted: bool | None = None) -> dict:
+    """Adjust the active music player's WASAPI volume (0..1) or mute state without affecting Dota 2."""
+    with _lock:
+        app_hint = str(_cache.get("app_id") or "")
+    res = audio_volume.set_volume(volume, muted=muted, app_hint=app_hint)
+    with _lock:
+        _cache["volume"] = res["volume"]
+        _cache["muted"] = res["muted"]
+        _cache["volume_scope"] = res["scope"]
+        _cache["volume_app"] = res["app"]
+        _cache["volume_ts"] = time.time()
+    return {
+        "ok": True,
+        "volume": res["volume"],
+        "muted": res["muted"],
+        "volume_scope": res["scope"],
+        "volume_app": res["app"],
+    }
 
 
 def send_action(action: str) -> dict:

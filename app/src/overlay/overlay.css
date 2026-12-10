@@ -918,11 +918,198 @@ html.is-widget #root {
 .wg--alerts {
   align-items: center;
 }
-.wg--alerts:not(.is-edit) .wg__box {
+.wg--alerts:not(.is-edit) .wg__box,
+.wg--timers:not(.is-edit) .wg__box {
   background: transparent;
   box-shadow: none;
   padding: 2px 4px;
   overflow: visible;
+}
+
+/* Native Dota-2 style borderless map timers (DotaTimersHud in HudBits.tsx) */
+.dota-timers {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+}
+.dota-timers__row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 7px;
+}
+.dota-token {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 48px;
+  flex: none;
+}
+.dota-token__disc {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--c, #e6dcc5) 18%, rgba(36, 46, 68, 0.90)) 0%, rgba(10, 14, 24, 0.94) 76%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.88),
+    0 2px 7px rgba(0, 0, 0, 0.78);
+}
+.dota-token__svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dota-token__track {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.62);
+  stroke-width: 3.4;
+}
+.dota-token__fill {
+  fill: none;
+  stroke: color-mix(in srgb, var(--c, #f0e2c4) 48%, #f4ebd4);
+  stroke-width: 3;
+  stroke-linecap: butt;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+  transition: stroke-dashoffset 0.45s linear;
+}
+.dota-token.is-soon .dota-token__disc {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.85),
+    0 0 0 2px color-mix(in srgb, var(--c, #ffd166) 65%, transparent),
+    0 2px 10px color-mix(in srgb, var(--c, #ffd166) 55%, rgba(0, 0, 0, 0.8));
+}
+.dota-token.is-soon .dota-token__fill {
+  stroke: var(--c, #ffd166);
+}
+.dota-token__img {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.85));
+}
+.dota-token__water {
+  position: relative;
+  filter: drop-shadow(0 0 5px rgba(79, 195, 255, 0.65));
+}
+.dota-token__badge {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: #59d7c8;
+  color: #071917;
+  font: 800 10px/15px var(--font-mono);
+  font-style: normal;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.88);
+}
+.dota-token__time {
+  font: 800 11px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #f4f7ff;
+  letter-spacing: -0.01em;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 1),
+    0 0 6px rgba(0, 0, 0, 0.95),
+    1px 0 2px rgba(0, 0, 0, 0.9),
+    -1px 0 2px rgba(0, 0, 0, 0.9);
+}
+.dota-token.is-soon .dota-token__time {
+  color: #ffd666;
+}
+.dota-dn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 1px;
+  font-weight: 800;
+  color: #f6f8ff;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 1),
+    0 0 8px rgba(0, 0, 0, 0.95),
+    1px 0 2px rgba(0, 0, 0, 0.85),
+    -1px 0 2px rgba(0, 0, 0, 0.85);
+}
+.dota-dn__time {
+  font: 800 13.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.dota-dn__lbl {
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.96;
+}
+.dota-dn.is-soon {
+  color: #ffd666;
+}
+.dota-obj {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 1px;
+}
+.dota-obj__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 800 11.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 1),
+    0 0 6px rgba(0, 0, 0, 0.95);
+}
+.dota-obj__item .hud-ring {
+  background: radial-gradient(circle, rgba(24, 30, 44, 0.9) 0%, rgba(10, 14, 22, 0.95) 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 2px 5px rgba(0, 0, 0, 0.72);
+}
+.dota-obj__item.is-alive b {
+  color: #7ee89c;
+}
+.dota-obj__item.is-maybe b {
+  color: #ffd666;
+}
+.dota-obj__item.is-dead b {
+  color: #ff8e8e;
+}
+.dota-obj__aegis {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #ffd76a;
+  font-size: 11px;
+}
+.dota-obj__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(12, 16, 24, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), 0 1px 4px rgba(0, 0, 0, 0.7);
+  color: #f4f7ff;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+.dota-obj__btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: scale(1.1);
 }
 .wg-alerts {
   display: flex;
@@ -1687,11 +1874,17 @@ html.perf .hud-gold.is-ready .hud-fill {
 .wg-media {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 7px;
   min-width: 288px;
   padding: 2px;
   isolation: isolate;
+}
+.wg-media__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 .wg-media__glow {
   position: absolute;
@@ -1846,6 +2039,73 @@ html.perf .hud-gold.is-ready .hud-fill {
 }
 .wg-media__btn--play:hover {
   background: color-mix(in srgb, var(--media-accent, #ff7328) 46%, rgba(255, 255, 255, 0.16));
+}
+.wg-media__vol {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.wg-media__mute {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.wg-media__mute:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text);
+}
+.wg-media__mute.is-muted {
+  color: #ff7b7b;
+  background: rgba(255, 100, 100, 0.14);
+}
+.wg-media__slider {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 99px;
+  background: linear-gradient(
+    90deg,
+    var(--media-accent, #ff7328) 0%,
+    var(--media-accent, #ff7328) var(--vol, 100%),
+    rgba(255, 255, 255, 0.16) var(--vol, 100%),
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  cursor: pointer;
+  outline: none;
+}
+.wg-media__slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--media-accent, #ff7328) 55%, transparent), 0 1px 4px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+.wg-media__slider:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+.wg-media__pct {
+  width: 30px;
+  flex: none;
+  text-align: right;
+  font: 700 10.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
 }
 html.perf .ov__pane,
 html.perf .wg-alert.is-urgent i,

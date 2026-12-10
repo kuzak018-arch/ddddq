@@ -7,6 +7,7 @@ import { api } from '../api/client';
 import { useBuild, useSettings, useTopTimings, useTopVs } from '../api/hooks';
 import type { AbilityInfo, DraftRequest } from '../api/types';
 import { ItemIcon, Mins } from '../components/ui';
+import { orderGuideItems, orderStatBuild } from '../lib/buildOrder';
 import { widgetOn } from '../lib/widgets';
 import { picked, useDraft } from '../state/draft';
 import { useUi } from '../state/ui';
@@ -51,6 +52,7 @@ export interface DotaGuide {
   version?: string | null;
   boots?: { key: string; name: string; cost: number; minute: number | null } | null;
   core?: { key: string; name: string; cost: number; minute: number | null }[];
+  order?: { key: string; name: string; cost: number; minute: number | null }[];
   situational?: { key: string; name: string; cost: number; minute: number | null }[];
   skills?: { level: number; key: string }[];
   updated?: number;
@@ -85,7 +87,7 @@ export function useBuildPlan() {
   const found = topVs?.found ? topVs : null;
   // no game against the whole draft: top games against my lane (Axe + Lich against my Anti-Mage)
   const laneVs = !found && topVs?.lane?.found ? topVs.lane : null;
-  const guideItems = dotaGuide && (dotaGuide.boots || dotaGuide.core?.length);
+  const guideItems = dotaGuide && (dotaGuide.order?.length || dotaGuide.boots || dotaGuide.core?.length);
   const shownVs = guideItems ? null : (found ?? laneVs);
   const ab: Record<string, AbilityInfo> = build.data?.build.abilities ?? {};
   const shownBuild = build.data ? (build.data.build.builds[0] ?? build.data.build.approximate) : null;
@@ -104,17 +106,30 @@ export function useBuildPlan() {
         : [];
   // timings: top players' won games on the hero (a good pace) when there are enough, else the build's own
   const tt = useTopTimings(hero, build.data?.build.pos ?? req.pos ?? 1).data;
-  const raw = guideItems
-    ? [...(dotaGuide.boots ? [dotaGuide.boots] : []), ...(dotaGuide.core ?? [])]
-    : shownVs
-      ? [...(shownVs.boots ? [shownVs.boots] : []), ...(shownVs.core ?? [])]
-      : top
-        ? [...(top.boots ? [top.boots] : []), ...top.core]
-        : [];
-  const plan = raw.map((it) => {
+  const withTiming = <T extends { key: string; name: string; minute: number | null; share?: number }>(it: T) => {
     const t = tt?.items[it.key];
-    return { key: it.key, name: it.name, minute: t?.minute ?? it.minute, top: !!t || !!shownVs };
-  });
+    return { key: it.key, name: it.name, minute: t?.minute ?? it.minute, share: it.share, top: !!t || !!shownVs };
+  };
+  const plan: PlanItem[] = guideItems
+    ? orderGuideItems(
+        (dotaGuide.order?.length
+          ? dotaGuide.order
+          : [...(dotaGuide.boots ? [dotaGuide.boots] : []), ...(dotaGuide.core ?? [])]
+        ).map(withTiming),
+      )
+    : shownVs
+      ? orderStatBuild({
+          early: (top?.early ?? []).map(withTiming),
+          boots: shownVs.boots ? withTiming(shownVs.boots) : null,
+          core: (shownVs.core ?? []).map(withTiming),
+        })
+      : top
+        ? orderStatBuild({
+            early: (top.early ?? []).map(withTiming),
+            boots: top.boots ? withTiming(top.boots) : null,
+            core: (top.core ?? []).map(withTiming),
+          })
+        : [];
   const at = (key: string, fallback: number | null | undefined) => tt?.items[key]?.minute ?? fallback ?? 0;
   const pos = build.data?.build.pos ?? req.pos ?? 1;
   return { d, req, allies, me, hero, build, dotaGuide, syncDotaBuild, top, topVs, found, laneVs, shownVs, plan: plan as PlanItem[], skillOrder, ab, at, pos };

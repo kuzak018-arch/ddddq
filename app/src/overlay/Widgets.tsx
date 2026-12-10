@@ -18,7 +18,7 @@ import { play } from '../lib/sounds';
 import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
 import { alertEventOn, useUi, type AlertEventKey } from '../state/ui';
-import { BuybackHud, CreepsHud, GoldHud, NetworthHud, NeutralHud, NightHud, ObjectivesHud, TimersHud, WinBar } from './HudBits';
+import { BuybackHud, CreepsHud, DotaTimersHud, GoldHud, NetworthHud, NightHud, WinBar } from './HudBits';
 import { SkillAnnounce, useSmoothClock } from './InGame';
 import { useBuildPlan, useGameLive } from './live';
 import { MediaWidget } from './MediaBar';
@@ -30,7 +30,8 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const box = useRef<HTMLDivElement>(null);
   useSettingsFromOtherWindow();
-  useFitToContent(box);
+  const minW = kind === 'timers' ? 300 : kind === 'media' ? 336 : 0;
+  useFitToContent(box, minW);
   useMagneticSnap(kind, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
@@ -51,8 +52,8 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
     };
   }, [kind]);
   const startDrag = (e: React.PointerEvent) => {
-    // drag by any empty part of the widget or header bar while managing (buttons keep their clicks)
-    if (edit && isTauri() && !(e.target as HTMLElement).closest('button')) void getCurrentWindow().startDragging();
+    // drag by any empty part of the widget or header bar while managing (buttons & sliders keep their clicks)
+    if (edit && isTauri() && !(e.target as HTMLElement).closest('button, input')) void getCurrentWindow().startDragging();
   };
   return (
     <div className={`wg wg--${kind} ${edit ? 'is-edit' : ''}`} style={{ opacity }}>
@@ -97,7 +98,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
  * put (over the HUD's top), so longer content never covers the minimap or the gold panel.
  * Reserves fixed top headroom for the floating `.wg__edit` pill so toggling edit mode NEVER
  * resizes or jumps the widget window. */
-function useFitToContent(box: React.RefObject<HTMLDivElement | null>) {
+function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth = 0) {
   useEffect(() => {
     const el = box.current;
     if (!el || !isTauri()) return;
@@ -112,11 +113,13 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>) {
           const h = want;
           want = 0;
           const [size, pos, f] = await Promise.all([w.innerSize(), w.outerPosition(), w.scaleFactor()]);
-          const cur = size.height / f;
-          if (Math.abs(cur - h) < 3) continue;
-          const bottom = pos.y / f + cur;
+          const curH = size.height / f;
+          const curW = Math.ceil(size.width / f);
+          const nextW = minWidth > 0 ? Math.max(curW, minWidth) : curW;
+          if (Math.abs(curH - h) < 3 && nextW === curW) continue;
+          const bottom = pos.y / f + curH;
           const nextY = Math.max(4, Math.round(bottom - h));
-          await w.setSize(new LogicalSize(Math.ceil(size.width / f), h));
+          await w.setSize(new LogicalSize(nextW, h));
           await w.setPosition(new LogicalPosition(Math.round(pos.x / f), nextY));
         }
       } finally {
@@ -143,7 +146,7 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>) {
       ro.disconnect();
       clearTimeout(t1);
     };
-  }, [box]);
+  }, [box, minWidth]);
 }
 
 function TimersWidget() {
@@ -152,15 +155,7 @@ function TimersWidget() {
   const g = q.data;
   const { sub } = useSmoothClock(g?.live?.clock, !!g?.live?.paused);
   if (!g?.live) return null;
-  return (
-    <>
-      <TimersHud g={g} max={6} elapsed={sub} />
-      <div className="hud-line">
-        {g.neutral_tier && <NeutralHud t={g.neutral_tier} hero={hero} pos={pos} held={g.live.neutral ?? null} />}
-        {g.objectives && <ObjectivesHud o={g.objectives} />}
-      </div>
-    </>
-  );
+  return <DotaTimersHud g={g} elapsed={sub} hero={hero} pos={pos} />;
 }
 
 function NowWidget() {

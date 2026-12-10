@@ -238,14 +238,25 @@ def run(max_train: int | None = 4_000_000, seed: int = 0, log=print) -> dict:
         return np.column_stack([hero_part, pf, tier // 10, nvis, team_features(R, D, pos_mat, melee)])
 
     Rm, Dm = draft.mask_drafts(tr.R, tr.D, rng)
-    Xtr = gbm_X(np.vstack([tr.R, Rm]), np.vstack([tr.D, Dm]), np.concatenate([tr.group] * 2), np.concatenate([tr.tier] * 2))
+    Xtr = gbm_X(np.vstack([tr.R, Rm]), np.vstack([tr.D, Dm]), np.concatenate([tr.group] * 2), np.concatenate([tr.tier] * 2)).astype(np.float32)
     ytr = np.concatenate([tr.y, tr.y])
     Rv, Dv = draft.mask_drafts(va.R, va.D, rng)
-    Xva = gbm_X(np.vstack([va.R, Rv]), np.vstack([va.D, Dv]), np.concatenate([va.group] * 2), np.concatenate([va.tier] * 2))
+    Xva = gbm_X(np.vstack([va.R, Rv]), np.vstack([va.D, Dv]), np.concatenate([va.group] * 2), np.concatenate([va.tier] * 2)).astype(np.float32)
     yva = np.concatenate([va.y, va.y])
-    gbm = lgb.LGBMClassifier(n_estimators=2000, learning_rate=0.03, num_leaves=31, min_child_samples=500,
-                             subsample=0.8, subsample_freq=1, colsample_bytree=0.8, verbose=-1)
-    gbm.fit(Xtr, ytr, eval_X=(Xva,), eval_y=(yva,), callbacks=[lgb.early_stopping(100, verbose=False)])
+    gbm_t0 = time.monotonic()
+
+    def _log_progress(env):
+        it = env.iteration + 1
+        if it == 1 or it % 100 == 0:
+            ev = env.evaluation_result_list[0][2] if env.evaluation_result_list else None
+            score = f", val logloss {ev:.5f}" if isinstance(ev, (int, float)) else ""
+            log(f"  бустинг: дерево {it}/{env.end_iteration}{score} ({int(time.monotonic() - gbm_t0)}с)")
+
+    gbm = lgb.LGBMClassifier(n_estimators=1200, learning_rate=0.05, num_leaves=31, max_bin=127,
+                             min_child_samples=500, subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
+                             n_jobs=-1, verbose=-1)
+    gbm.fit(Xtr, ytr, eval_X=(Xva,), eval_y=(yva,),
+            callbacks=[lgb.early_stopping(60, verbose=False), _log_progress])
     log(f"  деревьев: {gbm.best_iteration_}")
 
     # --- calibration on validation (full + masked drafts)

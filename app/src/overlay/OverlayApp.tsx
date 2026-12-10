@@ -24,6 +24,7 @@ import { WidgetsController, WidgetsMenu } from './Widgets';
 import { IconClose } from '../components/Icons';
 import { LaneView } from '../components/LaneView';
 import { fmtPct, fmtSigned, HeroIcon, ItemIcon, plural } from '../components/ui';
+import { orderStatBuild } from '../lib/buildOrder';
 import { onOverlayStatus, overlayStatus, setClickThrough, setOverlayEffect, showOverlay } from '../lib/overlay';
 import { useResolvedTheme } from '../lib/theme';
 import { useDraft } from '../state/draft';
@@ -436,7 +437,7 @@ function LaneMode() {
 function TopVsBuild({ vs, title }: { vs: TopVs; title: React.ReactNode }) {
   const games = vs.games ?? 0;
   const who = Object.entries(vs.sources ?? {}).map(([label, n]) => `${label} ${n}`).join(' · ');
-  const items = [...(vs.boots ? [vs.boots] : []), ...(vs.core ?? [])];
+  const items = orderStatBuild({ boots: vs.boots ?? null, core: vs.core ?? [] });
   return (
     <div className="ov__topvs">
       <span className="kicker">{title}</span>
@@ -446,7 +447,7 @@ function TopVsBuild({ vs, title }: { vs: TopVs; title: React.ReactNode }) {
       </p>
       <div className="ov__items">
         {items.map((it) => (
-          <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(it.minute ?? 0)} мин · ${Math.round(it.share * 100)}% игр`} size={36} />
+          <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(it.minute ?? 0)} мин · ${Math.round((it.share ?? 1) * 100)}% игр`} size={36} />
         ))}
       </div>
     </div>
@@ -494,18 +495,11 @@ function BuildMode() {
             </button>
           </div>
           <div className="ov__items">
-            {dotaGuide.boots && (
-              <ItemIcon
-                k={dotaGuide.boots.key}
-                title={`${dotaGuide.boots.name}${at(dotaGuide.boots.key, null) ? ` ~${Math.round(at(dotaGuide.boots.key, null))} мин` : ''}`}
-                size={34}
-              />
-            )}
-            {(dotaGuide.core ?? []).map((it) => (
+            {plan.map((it) => (
               <ItemIcon
                 key={it.key}
                 k={it.key}
-                title={`${it.name}${at(it.key, null) ? ` ~${Math.round(at(it.key, null))} мин` : ''}`}
+                title={`${it.name}${at(it.key, it.minute) ? ` ~${Math.round(at(it.key, it.minute))} мин` : ''}`}
                 size={34}
               />
             ))}
@@ -564,8 +558,7 @@ function BuildMode() {
                           )}
                         </div>
                         <div className="ov__items">
-                          {b.boots && <ItemIcon k={b.boots.key} title={`${b.boots.name} ~${Math.round(at(b.boots.key, b.boots.minute))} мин`} size={34} />}
-                          {b.core.map((it) => (
+                          {plan.map((it) => (
                             <ItemIcon key={it.key} k={it.key} title={`${it.name} ~${Math.round(at(it.key, it.minute))} мин`} size={34} />
                           ))}
                         </div>

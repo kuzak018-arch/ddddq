@@ -346,8 +346,10 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
     sections_out: list[dict] = []
     boots: dict | None = None
     core: list[dict] = []
+    order: list[dict] = []
     situational: list[dict] = []
     seen_core: set[str] = set()
+    seen_order: set[str] = set()
 
     # Classify sections: prefer core/early/mid sections for main progression, luxury for situational
     for sec in parsed["sections"]:
@@ -369,6 +371,14 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
             continue
 
         if is_start and not is_core:
+            # Many mid guides put Bottle inside "Starting / Старт мид" even though it's bought at ~1:30-2:00 first
+            for obj in valid_items:
+                if obj["key"] == "bottle" and "bottle" not in seen_order:
+                    seen_order.add("bottle")
+                    order.append(obj)
+                    if "bottle" not in seen_core:
+                        seen_core.add("bottle")
+                        core.append(obj)
             continue
 
         for obj in valid_items:
@@ -376,9 +386,15 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
             if k in BOOTS_KEYS:
                 if boots is None:
                     boots = obj
+                if k not in seen_order:
+                    seen_order.add(k)
+                    order.append(obj)
                 continue
             if k in CONSUMABLE_OR_TINY:
                 continue
+            if k not in seen_order:
+                seen_order.add(k)
+                order.append(obj)
             if k not in seen_core:
                 seen_core.add(k)
                 core.append(obj)
@@ -391,15 +407,30 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
                 if k in BOOTS_KEYS:
                     if boots is None:
                         boots = obj
+                    if k not in seen_order:
+                        seen_order.add(k)
+                        order.append(obj)
                     continue
                 if k in CONSUMABLE_OR_TINY or k in seen_core:
                     continue
+                if k not in seen_order:
+                    seen_order.add(k)
+                    order.append(obj)
                 seen_core.add(k)
                 core.append(obj)
+
+    # Ensure Bottle always precedes upgraded boots in progression even if a guide put Boots in a separate top block
+    bottle_idx = next((i for i, x in enumerate(order) if x["key"] == "bottle"), None)
+    if bottle_idx is not None and bottle_idx > 0:
+        first_boot_idx = next((i for i, x in enumerate(order) if x["key"] in BOOTS_KEYS), None)
+        if first_boot_idx is not None and bottle_idx > first_boot_idx:
+            b_obj = order.pop(bottle_idx)
+            order.insert(first_boot_idx, b_obj)
 
     # Cap core progression to 8 main slots so the overlay stays concise and readable
     extra_core = core[8:]
     core = core[:8]
+    order = order[:9]
     for obj in reversed(extra_core):
         if all(x["key"] != obj["key"] for x in situational):
             situational.insert(0, obj)
@@ -411,6 +442,7 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
         "version": parsed["version"] or None,
         "boots": boots,
         "core": core,
+        "order": order,
         "situational": situational[:10],
         "sections": sections_out,
         "skills": parsed["skills"],

@@ -50,7 +50,15 @@ fn sync_widgets(app: &AppHandle) {
     let on = widgets_interactive(app);
     for label in WIDGETS {
         if let Some(w) = app.get_webview_window(label) {
-            let _ = w.set_ignore_cursor_events(!on);
+            if label == "w-media" {
+                // Media player stays directly clickable even while the overlay is hidden/minimised
+                // so the player can skip tracks or tweak music volume mid-game without stealing focus.
+                let _ = w.set_ignore_cursor_events(false);
+                #[cfg(target_os = "windows")]
+                set_widget_noactivate(&w, !on);
+            } else {
+                let _ = w.set_ignore_cursor_events(!on);
+            }
         }
     }
     let _ = app.emit("widgets-interactive", on);
@@ -109,12 +117,12 @@ pub fn set_click_through_inner(app: &AppHandle, on: bool) -> Result<(), String> 
 /// user left it (it restores every new window by its label).
 fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
     let (w, h, x, y) = match label {
-        "w-timers" => (284.0, 184.0, 10.0, 560.0),
+        "w-timers" => (300.0, 156.0, 10.0, 560.0),
         "w-now" => (284.0, 118.0, 10.0, 470.0),
         "w-creeps" => (244.0, 112.0, 1600.0, 520.0),
         "w-networth" => (244.0, 112.0, 1600.0, 430.0),
         "w-alerts" => (468.0, 108.0, 726.0, 730.0),
-        "w-media" => (336.0, 114.0, 10.0, 340.0),
+        "w-media" => (336.0, 142.0, 10.0, 340.0),
         _ => (304.0, 184.0, 1600.0, 620.0),
     };
     let url = tauri::WebviewUrl::App(format!("index.html#widget-{}", &label[2..]).into());
@@ -155,6 +163,39 @@ fn strip_widget_frame(w: &WebviewWindow) {
     }
 }
 
+/// Toggle `WS_EX_NOACTIVATE` on an interactive always-on-top widget (`w-media`) so clicking
+/// Play/Next/Volume never steals keyboard focus from Dota 2 while in normal gameplay mode.
+#[cfg(target_os = "windows")]
+fn set_widget_noactivate(w: &WebviewWindow, noactivate: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_NOACTIVATE,
+    };
+    if let Ok(hwnd) = w.hwnd() {
+        let h = hwnd.0 as _;
+        unsafe {
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let next = if noactivate {
+                ex | (WS_EX_NOACTIVATE as isize)
+            } else {
+                ex & !(WS_EX_NOACTIVATE as isize)
+            };
+            if next != ex {
+                SetWindowLongPtrW(h, GWL_EXSTYLE, next);
+                SetWindowPos(
+                    h,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+}
+
 /// Show or hide one widget window (the overlay page decides: in a match, when the widget is on).
 /// Async on purpose: a synchronous command runs on the main thread, and building a window there
 /// waits for that same thread on Windows — it hung, and no widget ever appeared (1.2.6).
@@ -177,7 +218,14 @@ pub async fn widget_show(app: AppHandle, label: String, show: bool) -> Result<()
     if w.is_visible().unwrap_or(false) {
         return Ok(());
     }
-    let _ = w.set_ignore_cursor_events(!widgets_interactive(&app));
+    let interactive = widgets_interactive(&app);
+    if label == "w-media" {
+        let _ = w.set_ignore_cursor_events(false);
+        #[cfg(target_os = "windows")]
+        set_widget_noactivate(&w, !interactive);
+    } else {
+        let _ = w.set_ignore_cursor_events(!interactive);
+    }
     show_keeping_focus(&w)?;
     let _ = w.set_always_on_top(true);
     Ok(())

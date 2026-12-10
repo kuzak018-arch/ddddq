@@ -115,6 +115,17 @@ async def lifespan(app: FastAPI):
     bus.bind(asyncio.get_running_loop())
     if copied := config.ensure_seed():
         print(f"стартовые данные: скопировано {copied}", flush=True)
+    if config.FROZEN:
+        def _disk_cleanup():
+            time.sleep(8)
+            try:
+                from .. import maintenance
+                res = maintenance.cleanup()
+                if res["freed_bytes"] >= 1_000_000:
+                    print(f"автоочистка: освобождено {res['freed_bytes'] / 1e6:.1f} МБ", flush=True)
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=_disk_cleanup, name="disk-cleanup", daemon=True).start()
     from ..vision import migrate as vmigrate
     if (cleaned := vmigrate.run()) and (cleaned["learned"] or cleaned["calibration"] or cleaned["collected"]):
         print(f"чтение экрана: обучение старой версии сброшено один раз ({cleaned})", flush=True)
@@ -1922,9 +1933,19 @@ def media_now():
     return media_control.now_playing()
 
 
+class MediaVolumeIn(BaseModel):
+    volume: float | None = Field(None, ge=0.0, le=1.0)
+    muted: bool | None = None
+
+
 @app.post("/media/control")
 def media_send_control(body: MediaControlIn):
     return media_control.send_action(body.action)
+
+
+@app.post("/media/volume")
+def media_set_volume(body: MediaVolumeIn):
+    return media_control.set_volume(body.volume, body.muted)
 
 
 class DiscordRpcIn(BaseModel):

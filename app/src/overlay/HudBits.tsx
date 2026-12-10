@@ -97,6 +97,234 @@ function Chip({ children, className = '', title }: { children: React.ReactNode; 
   );
 }
 
+function WaterRuneSvg() {
+  return (
+    <svg className="dota-token__water" width="24" height="24" viewBox="0 0 24 24" aria-hidden>
+      <defs>
+        <linearGradient id="dd-water-g" x1="35%" y1="5%" x2="70%" y2="95%">
+          <stop offset="0%" stopColor="#d8fbff" />
+          <stop offset="42%" stopColor="#43d8ff" />
+          <stop offset="100%" stopColor="#0f78d8" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2.2 17.6 11.4 16.4 18.6 12 21.8 7.6 18.6 6.4 11.4Z"
+        fill="url(#dd-water-g)"
+        stroke="#07223a"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M12 3.6 15.1 11.4 12 19.6 10.6 11.6Z" fill="rgba(255,255,255,0.34)" />
+    </svg>
+  );
+}
+
+/** Crisp Dota-2 native HUD circular timer medallion (matches Dota's borderless map timer bar). */
+function DotaToken({
+  src,
+  customIcon,
+  color,
+  left,
+  period,
+  label,
+  timeText,
+  badge,
+  pulse,
+}: {
+  src?: string;
+  customIcon?: React.ReactNode;
+  color: string;
+  left: number | null;
+  period: number | null;
+  label: string;
+  timeText: string;
+  badge?: string | number | null;
+  pulse?: boolean;
+}) {
+  const size = 46;
+  const r = 19.5;
+  const c = 2 * Math.PI * r;
+  const done = left != null && period ? Math.min(1, Math.max(0, 1 - left / period)) : 1;
+  return (
+    <span className={`dota-token ${pulse ? 'is-soon' : ''}`} style={{ '--c': color } as CSSProperties} title={label}>
+      <span className="dota-token__disc">
+        <svg className="dota-token__svg" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+          <circle cx={size / 2} cy={size / 2} r={r} className="dota-token__track" />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            className="dota-token__fill"
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - done)}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        </svg>
+        {src ? (
+          <img className="dota-token__img" src={src} alt="" draggable={false} />
+        ) : (
+          customIcon
+        )}
+        {badge != null && badge !== '' && <i className="dota-token__badge">{badge}</i>}
+      </span>
+      <b className="dota-token__time">{timeText}</b>
+    </span>
+  );
+}
+
+/** Borderless Dota-2 style timers widget: one clean horizontal row of circular medallions,
+ * bold «MM:SS ДО ЗАКАТА / ДО РАССВЕТА» line right underneath, and sleek Roshan & Tormentor badges. */
+export function DotaTimersHud({
+  g,
+  elapsed = 0,
+  hero,
+  pos,
+}: {
+  g: GameLive;
+  elapsed?: number;
+  hero: number | null;
+  pos: number;
+}) {
+  const qc = useQueryClient();
+  const mark = useMutation({
+    mutationFn: (body: { kind: 'roshan' | 'tormentor'; undo?: boolean }) => api('/game/mark', { body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['game-live'] }),
+  });
+
+  const byKey = new Map(g.timers.map((t) => [t.key, t]));
+  const water = byKey.get('water');
+  const power = byKey.get('power');
+  const bounty = byKey.get('bounty');
+  const wisdom = byKey.get('wisdom');
+  const lotus = byKey.get('lotus');
+  const night = byKey.get('night');
+
+  // Keep a crisp 5-medallion Dota bar: Water (<=4:00) or Power (>4:00), Bounty, Wisdom, Lotus, Neutral tier
+  const runePrimary = water ?? power;
+  const runeItems = [runePrimary, bounty, wisdom, lotus].filter((x): x is NonNullable<typeof x> => !!x);
+
+  const nt = g.neutral_tier;
+  const ntFresh = nt != null && nt.tier != null && nt.ago != null && nt.ago < 120;
+  const ntLeft = nt?.in != null ? Math.max(0, Math.round(nt.in - elapsed)) : null;
+  const ntPeriods: Record<number, number> = { 1: 300, 2: 900, 3: 900, 4: 1200 };
+  const ntTierNum = ntFresh ? nt?.tier : (nt?.next ?? nt?.tier ?? null);
+
+  const nightLeft = night ? Math.max(0, Math.round(night.in - elapsed)) : null;
+  const nightLabel = night ? (night.name === 'Ночь' ? 'ДО ЗАКАТА' : 'ДО РАССВЕТА') : null;
+
+  const obj = g.objectives;
+  const r = obj?.roshan;
+  const t = obj?.tormentor;
+  const objColor = (s: string) => (s === 'alive' ? '#5ad07a' : s === 'maybe' ? '#f2c14e' : '#ff6b6b');
+  const rPeriod = r?.state === 'dead' ? 8 * 60 : r?.state === 'maybe' ? 3 * 60 : null;
+  const rIn = r?.in != null ? Math.max(0, Math.round(r.in - elapsed)) : null;
+  const tIn = t?.in != null ? Math.max(0, Math.round(t.in - elapsed)) : null;
+  const rAegis = r?.aegis != null ? Math.max(0, Math.round(r.aegis - elapsed)) : null;
+  const pit = r?.pit === 'top' ? 'верхнее логово' : r?.pit === 'bottom' ? 'нижнее логово' : '';
+  const rTitle = r
+    ? r.state === 'alive'
+      ? `Рошан жив${pit ? ` · ${pit}` : ''}`
+      : r.state === 'maybe'
+        ? 'Рошан может быть жив'
+        : 'Рошан мёртв'
+    : '';
+  const tSide = t?.side === 'radiant' ? 'Свет' : 'Тьма';
+  void hero;
+  void pos;
+
+  return (
+    <div className="dota-timers">
+      <div className="dota-timers__row">
+        {runeItems.map((it) => {
+          const left = Math.max(0, Math.round(it.in - elapsed));
+          const look = LOOK[it.key] ?? { icon: Clock, color: '#e6dcc5', label: it.name };
+          return (
+            <DotaToken
+              key={it.key}
+              src={look.src}
+              customIcon={it.key === 'water' ? <WaterRuneSvg /> : undefined}
+              color={look.color}
+              left={left}
+              period={it.period ?? null}
+              label={`${it.name} через ${mmss(left)}`}
+              timeText={mmss(left)}
+              pulse={left <= 15}
+            />
+          );
+        })}
+        {nt && (nt.next != null || ntFresh) && (
+          <DotaToken
+            src={HUD('neutral_timer')}
+            color="#59d7c8"
+            left={ntFresh ? 0 : ntLeft}
+            period={nt.next ? (ntPeriods[nt.next] ?? 900) : null}
+            label={ntFresh ? `Открылся тир ${nt.tier}` : `Нейтралки тир ${nt.next} через ${mmss(ntLeft ?? 0)}`}
+            timeText={ntFresh ? 'открыт' : ntLeft != null ? mmss(ntLeft) : '—'}
+            badge={ntTierNum}
+            pulse={ntFresh || (ntLeft != null && ntLeft <= 20)}
+          />
+        )}
+      </div>
+
+      {nightLeft != null && nightLabel && (
+        <div className={`dota-dn ${nightLeft <= 15 ? 'is-soon' : ''}`} title={`Смена времени суток через ${mmss(nightLeft)}`}>
+          <span className="dota-dn__time">{mmss(nightLeft)}</span>
+          <span className="dota-dn__lbl">{nightLabel}</span>
+        </div>
+      )}
+
+      {r && t && (
+        <div className="dota-obj">
+          <span className={`dota-obj__item is-${r.state}`} title={rTitle}>
+            <Ring icon={Skull} src={HUD('roshan')} color={objColor(r.state)} left={rIn} period={rPeriod} label={rTitle} size={24} />
+            <b>{r.state === 'alive' ? (r.pit === 'top' ? 'жив ▲' : r.pit === 'bottom' ? 'жив ▼' : 'жив') : rIn != null ? mmss(rIn) : '?'}</b>
+            {rAegis != null && (
+              <span className="dota-obj__aegis" title={`Аегис ещё ${mmss(rAegis)}`}>
+                <HudImg name="aegis" size={13} />
+                {mmss(rAegis)}
+              </span>
+            )}
+            {r.source !== 'dota' &&
+              (r.source === 'mark' ? (
+                <button className="dota-obj__btn" title="Отменить отметку Рошана" onClick={() => mark.mutate({ kind: 'roshan', undo: true })}>
+                  <X size={11} />
+                </button>
+              ) : (
+                <button className="dota-obj__btn" title="Отметить: Рошана убили сейчас" onClick={() => mark.mutate({ kind: 'roshan' })}>
+                  <Crosshair size={11} />
+                </button>
+              ))}
+          </span>
+
+          <span className={`dota-obj__item is-${t.state}`} title={`Терзатель ${t.state === 'alive' ? 'жив' : `через ${mmss(tIn ?? 0)}`} · сторона ${tSide}`}>
+            <Ring
+              icon={Hexagon}
+              src={HUD(t.side === 'dire' ? 'tormentor_dire' : 'tormentor_radiant')}
+              color={objColor(t.state)}
+              left={tIn}
+              period={t.state === 'dead' ? 10 * 60 : null}
+              label="Терзатель"
+              size={24}
+            />
+            <b>{t.state === 'alive' ? `жив · ${tSide}` : mmss(tIn ?? 0)}</b>
+            {t.source === 'mark' ? (
+              <button className="dota-obj__btn" title="Отменить отметку Терзателя" onClick={() => mark.mutate({ kind: 'tormentor', undo: true })}>
+                <X size={11} />
+              </button>
+            ) : (
+              t.state === 'alive' && (
+                <button className="dota-obj__btn" title="Отметить: Терзателя убили сейчас" onClick={() => mark.mutate({ kind: 'tormentor' })}>
+                  <Crosshair size={11} />
+                </button>
+              )
+            )}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Runes, lotuses, day and night: an icon with a ring, the time under it. */
 export function TimersHud({ g, elapsed = 0, max = 5 }: { g: GameLive; elapsed?: number; max?: number }) {
   return (

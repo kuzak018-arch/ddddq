@@ -6,7 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CSSProperties } from 'react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
 
@@ -19,6 +19,10 @@ interface MediaNow {
   cover?: string;
   cover_hash?: string;
   accent?: string;
+  volume?: number;
+  muted?: boolean;
+  volume_scope?: 'app' | 'system' | 'none';
+  volume_app?: string;
 }
 
 function sourceAccent(source: string): string {
@@ -45,7 +49,11 @@ export function MediaWidget() {
   const qc = useQueryClient();
   const [dir, setDir] = useState<1 | -1>(1);
   const [swapPulse, setSwapPulse] = useState(0);
+  const [localVol, setLocalVol] = useState<number | null>(null);
+  const [localMuted, setLocalMuted] = useState<boolean | null>(null);
   const lastDir = useRef<1 | -1>(1);
+  const volTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const volHoldUntil = useRef(0);
 
   const q = useQuery({
     queryKey: ['media-now'],
@@ -54,6 +62,48 @@ export function MediaWidget() {
     staleTime: 1400,
     retry: false,
   });
+
+  useEffect(() => {
+    if (!q.data || Date.now() < volHoldUntil.current) return;
+    if (typeof q.data.volume === 'number') setLocalVol(Math.round(q.data.volume * 100));
+    if (typeof q.data.muted === 'boolean') setLocalMuted(q.data.muted);
+  }, [q.data?.volume, q.data?.muted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => { if (volTimer.current) clearTimeout(volTimer.current); }, []);
+
+  const pushVolume = (nextVol?: number, nextMuted?: boolean, immediate = false) => {
+    volHoldUntil.current = Date.now() + 900;
+    const send = () => {
+      void api<{ ok: boolean; volume: number; muted: boolean; volume_scope?: 'app' | 'system' | 'none'; volume_app?: string }>(
+        '/media/volume',
+        {
+          method: 'POST',
+          body: {
+            ...(nextVol !== undefined ? { volume: Math.max(0, Math.min(1, nextVol / 100)) } : {}),
+            ...(nextMuted !== undefined ? { muted: nextMuted } : {}),
+          },
+        },
+      ).then((res) => {
+        qc.setQueryData<MediaNow>(['media-now'], (old) =>
+          old
+            ? {
+                ...old,
+                volume: res.volume,
+                muted: res.muted,
+                volume_scope: res.volume_scope ?? old.volume_scope,
+                volume_app: res.volume_app ?? old.volume_app,
+              }
+            : old,
+        );
+      }).catch(() => {});
+    };
+    if (volTimer.current) clearTimeout(volTimer.current);
+    if (immediate) {
+      send();
+    } else {
+      volTimer.current = setTimeout(send, 45);
+    }
+  };
 
   const ctrl = useMutation({
     mutationFn: (action: 'prev' | 'toggle' | 'next') =>
@@ -86,6 +136,13 @@ export function MediaWidget() {
   const accent = m?.accent || sourceAccent(source);
   const trackKey = hasTrack ? `${m?.title ?? ''}|${m?.artist ?? ''}` : `idle-${swapPulse}`;
   const coverKey = cover ? (m?.cover_hash || trackKey) : `art-${trackKey}`;
+  const volPct = localVol ?? Math.round((m?.volume ?? 1) * 100);
+  const muted = localMuted ?? !!m?.muted;
+  const shownVol = muted ? 0 : volPct;
+  const volHint =
+    m?.volume_scope === 'app' && m.volume_app
+      ? `Громкость музыки (${m.volume_app}) — звук Доты не меняется`
+      : 'Громкость музыки';
 
   return (
     <div
@@ -95,129 +152,180 @@ export function MediaWidget() {
     >
       <div className="wg-media__glow" aria-hidden />
 
-      <div className="wg-media__art">
-        <AnimatePresence initial={false} custom={dir}>
-          <motion.div
-            key={coverKey}
-            custom={dir}
-            variants={artVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="wg-media__art-inner"
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {cover ? (
-              <img className="wg-media__cover" src={cover} alt="" draggable={false} />
-            ) : (
-              <div className="wg-media__fallback" aria-hidden>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18V5l12-2v13" />
-                  <circle cx="6" cy="18" r="3" />
-                  <circle cx="18" cy="16" r="3" />
-                </svg>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
-
-        {playing && (
-          <span className="wg-media__eq" aria-hidden>
-            <i />
-            <i />
-            <i />
-          </span>
-        )}
-      </div>
-
-      <div className="wg-media__meta">
-        <AnimatePresence initial={false} custom={dir}>
-          <motion.div
-            key={trackKey}
-            custom={dir}
-            variants={metaVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="wg-media__meta-in"
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <b className="wg-media__title">{title}</b>
-            <span className="wg-media__sub">
-              {artist}
-              {source && source !== 'Медиа' && source !== 'Браузер' && m?.artist && source !== m.artist ? ` · ${source}` : ''}
-            </span>
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      <div className="wg-media__btns">
-        <button
-          type="button"
-          className="wg-media__btn"
-          title="Предыдущий трек"
-          aria-label="Предыдущий трек"
-          disabled={ctrl.isPending}
-          onClick={() => ctrl.mutate('prev')}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className={`wg-media__btn wg-media__btn--play ${playing ? 'is-on' : ''}`}
-          title={playing ? 'Пауза' : 'Воспроизвести'}
-          aria-label={playing ? 'Пауза' : 'Воспроизвести'}
-          disabled={ctrl.isPending}
-          onClick={() => ctrl.mutate('toggle')}
-        >
-          <AnimatePresence initial={false} mode="wait">
-            {playing ? (
-              <motion.svg
-                key="pause"
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden
-                initial={{ opacity: 0, scale: 0.65 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.65 }}
-                transition={{ duration: 0.14 }}
-              >
-                <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
-              </motion.svg>
-            ) : (
-              <motion.svg
-                key="play"
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden
-                initial={{ opacity: 0, scale: 0.65 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.65 }}
-                transition={{ duration: 0.14 }}
-              >
-                <path d="M8 5v14l11-7z" />
-              </motion.svg>
-            )}
+      <div className="wg-media__top">
+        <div className="wg-media__art">
+          <AnimatePresence initial={false} custom={dir}>
+            <motion.div
+              key={coverKey}
+              custom={dir}
+              variants={artVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              className="wg-media__art-inner"
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {cover ? (
+                <img className="wg-media__cover" src={cover} alt="" draggable={false} />
+              ) : (
+                <div className="wg-media__fallback" aria-hidden>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 18V5l12-2v13" />
+                    <circle cx="6" cy="18" r="3" />
+                    <circle cx="18" cy="16" r="3" />
+                  </svg>
+                </div>
+              )}
+            </motion.div>
           </AnimatePresence>
-        </button>
+
+          {playing && (
+            <span className="wg-media__eq" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+        </div>
+
+        <div className="wg-media__meta">
+          <AnimatePresence initial={false} custom={dir}>
+            <motion.div
+              key={trackKey}
+              custom={dir}
+              variants={metaVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              className="wg-media__meta-in"
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <b className="wg-media__title">{title}</b>
+              <span className="wg-media__sub">
+                {artist}
+                {source && source !== 'Медиа' && source !== 'Браузер' && m?.artist && source !== m.artist ? ` · ${source}` : ''}
+              </span>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <div className="wg-media__btns">
+          <button
+            type="button"
+            className="wg-media__btn"
+            title="Предыдущий трек"
+            aria-label="Предыдущий трек"
+            disabled={ctrl.isPending}
+            onClick={() => ctrl.mutate('prev')}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={`wg-media__btn wg-media__btn--play ${playing ? 'is-on' : ''}`}
+            title={playing ? 'Пауза' : 'Воспроизвести'}
+            aria-label={playing ? 'Пауза' : 'Воспроизвести'}
+            disabled={ctrl.isPending}
+            onClick={() => ctrl.mutate('toggle')}
+          >
+            <AnimatePresence initial={false} mode="wait">
+              {playing ? (
+                <motion.svg
+                  key="pause"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden
+                  initial={{ opacity: 0, scale: 0.65 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.65 }}
+                  transition={{ duration: 0.14 }}
+                >
+                  <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+                </motion.svg>
+              ) : (
+                <motion.svg
+                  key="play"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden
+                  initial={{ opacity: 0, scale: 0.65 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.65 }}
+                  transition={{ duration: 0.14 }}
+                >
+                  <path d="M8 5v14l11-7z" />
+                </motion.svg>
+              )}
+            </AnimatePresence>
+          </button>
+          <button
+            type="button"
+            className="wg-media__btn"
+            title="Следующий трек"
+            aria-label="Следующий трек"
+            disabled={ctrl.isPending}
+            onClick={() => ctrl.mutate('next')}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div className="wg-media__vol" title={volHint}>
         <button
           type="button"
-          className="wg-media__btn"
-          title="Следующий трек"
-          aria-label="Следующий трек"
-          disabled={ctrl.isPending}
-          onClick={() => ctrl.mutate('next')}
+          className={`wg-media__mute ${muted || volPct === 0 ? 'is-muted' : ''}`}
+          title={muted ? 'Включить звук музыки' : 'Заглушить музыку'}
+          aria-label={muted ? 'Включить звук музыки' : 'Заглушить музыку'}
+          onClick={() => {
+            const next = !muted;
+            setLocalMuted(next);
+            pushVolume(undefined, next, true);
+          }}
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" />
-          </svg>
+          {muted || volPct === 0 ? (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M11 5 6 9H2v6h4l5 4z" />
+              <path d="m22 9-6 6M16 9l6 6" />
+            </svg>
+          ) : volPct < 50 ? (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M11 5 6 9H2v6h4l5 4z" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            </svg>
+          ) : (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M11 5 6 9H2v6h4l5 4z" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+          )}
         </button>
+        <input
+          type="range"
+          className="wg-media__slider"
+          min={0}
+          max={100}
+          step={1}
+          value={shownVol}
+          aria-label={volHint}
+          style={{ '--vol': `${shownVol}%` } as CSSProperties}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setLocalVol(v);
+            if (muted && v > 0) setLocalMuted(false);
+            pushVolume(v, v === 0 ? true : false);
+          }}
+        />
+        <span className="wg-media__pct">{muted ? 'выкл' : `${volPct}%`}</span>
       </div>
     </div>
   );

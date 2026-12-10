@@ -29,13 +29,13 @@ export const WIDGET_SHORT: Record<WidgetKind, string> = {
 export const widgetOn = (on: Partial<Record<WidgetKind, boolean>> | undefined, k: WidgetKind) => on?.[k] ?? true;
 // window sizes in overlay.rs build_widget (the content sits at the bottom of the window)
 const SIZE: Record<WidgetKind, { w: number; h: number }> = {
-  timers: { w: 284, h: 184 },
+  timers: { w: 300, h: 156 },
   now: { w: 284, h: 118 },
   gold: { w: 304, h: 184 },
   creeps: { w: 244, h: 112 },
   networth: { w: 244, h: 112 },
   alerts: { w: 468, h: 108 },
-  media: { w: 336, h: 114 },
+  media: { w: 336, h: 142 },
 };
 // Dota's HUD at its default scale: the minimap is about 27% of the screen height square in the
 // bottom-left corner; the gold and the shop button are in the bottom-right, the same height
