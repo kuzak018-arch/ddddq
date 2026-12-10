@@ -3,11 +3,13 @@
  * click-through off) they can be dragged and their buttons pressed. */
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
 import { useSettingsFromOtherWindow } from '../api/hooks';
+import { computeAlerts } from '../lib/alerts';
 import { onOverlayStatus, overlayStatus } from '../lib/overlay';
 import { useResolvedTheme } from '../lib/theme';
 import { LayoutGrid } from '../components/glyphs';
@@ -17,7 +19,7 @@ import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
 import { alertEventOn, useUi, type AlertEventKey } from '../state/ui';
 import { BuybackHud, CreepsHud, GoldHud, NetworthHud, NeutralHud, NightHud, ObjectivesHud, TimersHud, WinBar } from './HudBits';
-import { mmss, SkillAnnounce, useElapsed } from './InGame';
+import { SkillAnnounce, useSmoothClock } from './InGame';
 import { useBuildPlan, useGameLive } from './live';
 import { MediaWidget } from './MediaBar';
 
@@ -28,7 +30,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const box = useRef<HTMLDivElement>(null);
   useSettingsFromOtherWindow();
-  useFitToContent(box, edit);
+  useFitToContent(box);
   useMagneticSnap(kind, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
@@ -48,31 +50,28 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
       un();
     };
   }, [kind]);
+  const startDrag = (e: React.PointerEvent) => {
+    // drag by any empty part of the widget or header bar while managing (buttons keep their clicks)
+    if (edit && isTauri() && !(e.target as HTMLElement).closest('button')) void getCurrentWindow().startDragging();
+  };
   return (
     <div className={`wg wg--${kind} ${edit ? 'is-edit' : ''}`} style={{ opacity }}>
-      <div
-        ref={box}
-        className="wg__box"
-        onPointerDown={(e) => {
-          // drag by any empty part of the box while managing (buttons keep their clicks)
-          if (edit && isTauri() && !(e.target as HTMLElement).closest('button')) void getCurrentWindow().startDragging();
-        }}
-      >
-        {edit && (
-          <span className="wg__edit">
-            перетащи · {WIDGET_SHORT[kind].toLowerCase()}
-            <button
-              className="wg__hide"
-              title="Убрать этот виджет (вернуть: «Виджеты» в оверлее или в настройках)"
-              onClick={() => {
-                const ui = useUi.getState();
-                ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [kind]: false } } });
-              }}
-            >
-              ×
-            </button>
-          </span>
-        )}
+      <div className="wg__edit" aria-hidden={!edit} onPointerDown={startDrag}>
+        <span>перетащи · {WIDGET_SHORT[kind].toLowerCase()}</span>
+        <button
+          type="button"
+          className="wg__hide"
+          tabIndex={edit ? 0 : -1}
+          title="Убрать этот виджет (вернуть: «Виджеты» в оверлее или в настройках)"
+          onClick={() => {
+            const ui = useUi.getState();
+            ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [kind]: false } } });
+          }}
+        >
+          ×
+        </button>
+      </div>
+      <div ref={box} className="wg__box" onPointerDown={startDrag}>
         {ready &&
           (kind === 'timers' ? (
             <TimersWidget />
@@ -96,9 +95,9 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
 
 /** The window takes the content's height and grows upward: its bottom edge stays where it was
  * put (over the HUD's top), so longer content never covers the minimap or the gold panel.
- * Uses offsetHeight (immune to CSS transforms) + generous DPI margin and clamps y >= 4 so the
- * top edge never clips off-screen. */
-function useFitToContent(box: React.RefObject<HTMLDivElement | null>, edit: boolean) {
+ * Reserves fixed top headroom for the floating `.wg__edit` pill so toggling edit mode NEVER
+ * resizes or jumps the widget window. */
+function useFitToContent(box: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = box.current;
     if (!el || !isTauri()) return;
@@ -114,7 +113,7 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, edit: bool
           want = 0;
           const [size, pos, f] = await Promise.all([w.innerSize(), w.outerPosition(), w.scaleFactor()]);
           const cur = size.height / f;
-          if (Math.abs(cur - h) < 2) continue;
+          if (Math.abs(cur - h) < 3) continue;
           const bottom = pos.y / f + cur;
           const nextY = Math.max(4, Math.round(bottom - h));
           await w.setSize(new LogicalSize(Math.ceil(size.width / f), h));
@@ -130,34 +129,32 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, edit: bool
       rafId = requestAnimationFrame(() => {
         rafId = 0;
         const h = Math.max(el.offsetHeight, el.scrollHeight);
-        want = Math.max(48, Math.ceil(h) + 18);
+        // 30px top padding (floating edit pill headroom) + 8px bottom padding
+        want = Math.max(76, Math.ceil(h) + 40);
         void fit();
       });
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    // Re-measure right after window-state restore and after edit mode toggles
     measure();
-    const t1 = setTimeout(measure, 120);
-    const t2 = setTimeout(measure, 450);
+    const t1 = setTimeout(measure, 160);
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       clearTimeout(t1);
-      clearTimeout(t2);
     };
-  }, [box, edit]);
+  }, [box]);
 }
 
 function TimersWidget() {
   const { hero, pos } = useBuildPlan();
   const q = useGameLive([], [], pos);
-  const elapsed = useElapsed(q.dataUpdatedAt);
   const g = q.data;
+  const { sub } = useSmoothClock(g?.live?.clock, !!g?.live?.paused);
   if (!g?.live) return null;
   return (
     <>
-      <TimersHud g={g} max={6} elapsed={g.live.paused ? 0 : elapsed} />
+      <TimersHud g={g} max={6} elapsed={sub} />
       <div className="hud-line">
         {g.neutral_tier && <NeutralHud t={g.neutral_tier} hero={hero} pos={pos} held={g.live.neutral ?? null} />}
         {g.objectives && <ObjectivesHud o={g.objectives} />}
@@ -169,15 +166,15 @@ function TimersWidget() {
 function NowWidget() {
   const { req, hero, plan, skillOrder, ab, pos } = useBuildPlan();
   const q = useGameLive(plan, skillOrder, pos);
-  const elapsed = useElapsed(q.dataUpdatedAt);
   const g = q.data;
+  const { sub } = useSmoothClock(g?.live?.clock, !!g?.live?.paused);
   if (!g?.live) return null;
   return (
     <>
       <SkillAnnounce s={g.skill} order={skillOrder} ab={ab} />
       <div className="hud-line">
         <WinBar req={req} />
-        <NightHud g={g} me={hero} enemies={req.enemies} elapsed={g.live.paused ? 0 : elapsed} />
+        <NightHud g={g} me={hero} enemies={req.enemies} elapsed={sub} />
       </div>
     </>
   );
@@ -234,95 +231,33 @@ function useMagneticSnap(kind: WidgetKind, edit: boolean) {
   }, [kind, edit]);
 }
 
-interface AlertPill {
-  id: string;
-  label: string;
-  time: string;
-  color: string;
-  urgent?: boolean;
-}
-
-/** Floating alert strip right above Dota's skill bar: pops up 15-20s before wisdom rune, lotuses,
- * power/bounty runes, tormentor, neutral tier, night, or camp stack window (:45-:53). */
+/** Floating alert strip right above Dota's skill bar: pops up cleanly before water/power/bounty/
+ * wisdom runes, lotuses, tormentor, neutral tiers (2–4), night, and the exact :53–:55 camp stack
+ * pull window using a monotonic GSI clock (zero backwards countdowns or duplicate chimes). */
 function AlertsWidget({ edit }: { edit: boolean }) {
   const { pos } = useBuildPlan();
   const q = useGameLive([], [], pos);
-  const elapsed = useElapsed(q.dataUpdatedAt);
   const sounds = useUi((s) => s.sounds);
   const alertPrefs = useUi((s) => s.overlay.alerts);
   const chimed = useRef<Set<string>>(new Set());
   const g = q.data;
+  const paused = !!g?.live?.paused;
+  const { clock, sub } = useSmoothClock(g?.live?.clock, paused);
   const allow = (k: AlertEventKey) => alertEventOn(alertPrefs, k);
 
-  const alerts: AlertPill[] = [];
-  if (g?.live && !g.live.paused) {
-    const clock = (g.live.clock ?? 0) + elapsed;
-    const colors: Record<string, string> = {
-      wisdom: '#7ee08a',
-      lotus: '#ff8fc8',
-      power: '#c77dff',
-      bounty: '#f2c14e',
-      water: '#4fb3ff',
-      night: '#9db4ff',
-    };
-    const windows: Record<string, number> = {
-      wisdom: 22,
-      lotus: 18,
-      power: 16,
-      bounty: 18,
-      water: 15,
-      night: 15,
-    };
-    for (const t of g.timers ?? []) {
-      if (!allow(t.key as AlertEventKey)) continue;
-      const left = Math.max(0, Math.round(t.in - elapsed));
-      const win = windows[t.key] ?? 15;
-      if (left <= win && left > 0) {
-        alerts.push({
-          id: `${t.key}-${Math.floor((clock + left) / 30)}`,
-          label: t.name,
-          time: mmss(left),
-          color: colors[t.key] ?? '#7aa8ff',
-          urgent: left <= 8,
-        });
+  const tormentor = g?.objectives?.tormentor
+    ? {
+        ...g.objectives.tormentor,
+        in: g.objectives.tormentor.in != null ? Math.max(0, g.objectives.tormentor.in - sub) : null,
       }
-    }
-    if (allow('neutral') && g.neutral_tier) {
-      const nt = g.neutral_tier;
-      if (nt.tier != null && nt.ago != null && nt.ago < 35) {
-        alerts.push({ id: `nt-open-${nt.tier}`, label: `Тир ${nt.tier} нейтралок открыт`, time: 'бери', color: '#59d7c8', urgent: true });
-      } else if (nt.next && nt.in != null && nt.in - elapsed <= 18 && nt.in - elapsed > 0) {
-        alerts.push({ id: `nt-soon-${nt.next}`, label: `Тир ${nt.next} нейтралок`, time: mmss(nt.in - elapsed), color: '#59d7c8' });
-      }
-    }
-    if (allow('tormentor')) {
-      const torm = g.objectives?.tormentor;
-      if (torm && torm.state === 'dead' && torm.in != null) {
-        const left = Math.round(torm.in - elapsed);
-        if (left > 0 && left <= 25) {
-          alerts.push({ id: `torm-${Math.floor((clock + left) / 60)}`, label: 'Терзатель', time: mmss(left), color: '#ff8a8a', urgent: left <= 8 });
-        }
-      } else if (clock >= 14 * 60 + 35 && clock < 15 * 60) {
-        const left = Math.round(15 * 60 - clock);
-        alerts.push({ id: 'torm-first', label: 'Терзатель (15:00)', time: mmss(left), color: '#ff8a8a', urgent: left <= 8 });
-      }
-    }
-    // Camp stacking reminder (:44..:54 each minute from 1:30 to 20:00)
-    if (allow('stack') && clock >= 90 && clock <= 20 * 60) {
-      const sec = Math.floor(clock) % 60;
-      if (sec >= 44 && sec <= 54) {
-        const left = 54 - sec;
-        alerts.push({
-          id: `stack-${Math.floor(clock / 60)}`,
-          label: 'Стак кемпа',
-          time: left > 0 ? `0:${String(left).padStart(2, '0')}` : 'тяни!',
-          color: '#ffd166',
-          urgent: sec >= 51,
-        });
-      }
-    }
-  }
+    : null;
 
+  const alerts =
+    g?.live && clock != null
+      ? computeAlerts({ clock, daytime: g.live.daytime, paused, tormentor }, allow)
+      : [];
+
+  const alertKey = alerts.map((a) => a.id).join(',');
   useEffect(() => {
     if (!sounds.on || !alerts.length) return;
     let ring = false;
@@ -332,34 +267,38 @@ function AlertsWidget({ edit }: { edit: boolean }) {
         ring = true;
       }
     }
-    if (chimed.current.size > 60) chimed.current.clear();
-    if (ring) play('done', sounds.volume * 0.65);
-  }, [alerts.map((a) => a.id).join(','), sounds.on, sounds.volume]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (chimed.current.size > 80) chimed.current.clear();
+    if (ring) play('done', sounds.volume * 0.6);
+  }, [alertKey, sounds.on, sounds.volume]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!alerts.length) {
-    return edit ? (
-      <div className="wg-alerts">
-        <span className="wg-alert" style={{ '--ac': '#7ee08a' } as React.CSSProperties}>
-          <i />
-          <b>Руна мудрости</b>
-          <span>0:15</span>
-        </span>
-      </div>
-    ) : null;
-  }
+  const items = alerts.length
+    ? alerts
+    : edit
+      ? [
+          { id: 'preview-stack', label: 'Стак кемпа', time: 'тяни!', color: '#ffd166', urgent: true, priority: 0 },
+          { id: 'preview-water', label: 'Руна воды', time: '0:12', color: '#4fb3ff', priority: 1 },
+        ]
+      : [];
+
   return (
     <div className="wg-alerts">
-      {alerts.slice(0, 3).map((a) => (
-        <span
-          key={a.id}
-          className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`}
-          style={{ '--ac': a.color } as React.CSSProperties}
-        >
-          <i />
-          <b>{a.label}</b>
-          <span>{a.time}</span>
-        </span>
-      ))}
+      <AnimatePresence initial={false}>
+        {items.map((a) => (
+          <motion.span
+            key={a.id}
+            className={`wg-alert ${a.urgent ? 'is-urgent' : ''}`}
+            style={{ '--ac': a.color } as React.CSSProperties}
+            initial={{ opacity: 0, y: 8, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.92 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <i />
+            <b>{a.label}</b>
+            <span>{a.time}</span>
+          </motion.span>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

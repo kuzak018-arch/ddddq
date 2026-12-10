@@ -132,6 +132,60 @@ def test_download_mod_verifies_sha256(monkeypatch, tmp_path):
         d2pfx.download_mod(mid, tmp_path)
 
 
+def test_preview_video_and_youtube_links(monkeypatch, tmp_path):
+    mods = {
+        "modsData": {
+            "heroes": [
+                {
+                    "name": "SF Void",
+                    "preview": "SF Void.webp",
+                    "file": "SF Void.zip",
+                    "links": [
+                        {"type": "author", "url": "hrdq"},
+                        {"type": "preview", "url": "assets/previews/heroes/SF Void.mp4"},
+                        {"type": "preview", "url": "https://youtu.be/dQw4w9WgXcQ"},
+                    ],
+                    "meta": {"date": 1756539017},
+                },
+            ]
+        }
+    }
+    manifest = {
+        "files": [
+            {
+                "category": "heroes",
+                "name": "SF Void.zip",
+                "size": 1000,
+                "sha256": "c" * 64,
+                "url": "https://github.com/h6rd/Dota2PornFx/releases/download/heroes/SF.Void.zip",
+            }
+        ]
+    }
+    cat = d2pfx._build_catalog(mods, manifest, {})
+    assert cat["v"] == d2pfx.CATALOG_V
+    it = cat["items"][0]
+    assert it["has_preview"] is True
+    assert it["has_video"] is True
+    assert it["preview_video"] == "heroes/SF Void.mp4"
+    assert it["preview_url"] == "https://youtu.be/dQw4w9WgXcQ"
+    pub = d2pfx._public_item(it)
+    assert "preview_video" not in pub and pub["has_video"] is True and pub["preview_url"] == "https://youtu.be/dQw4w9WgXcQ"
+
+    monkeypatch.setattr(d2pfx, "DIR", tmp_path)
+    monkeypatch.setattr(d2pfx, "load_catalog", lambda force=False: cat)
+
+    class FakeResp:
+        status_code = 200
+        content = b"\x00\x00\x00\x18ftypmp42"
+
+    class FakeClient:
+        def get(self, url, timeout=None): return FakeResp()
+
+    monkeypatch.setattr(d2pfx, "_http", lambda: FakeClient())
+    p, mime = d2pfx.preview_video_file(it["id"])
+    assert p.exists() and mime == "video/mp4" and p.read_bytes() == FakeResp.content
+
+
 def test_install_endpoint_requires_accept(monkeypatch):
     monkeypatch.delenv("DRAFTER_TOKEN", raising=False)
     with TestClient(api.app) as c:

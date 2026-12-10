@@ -14,7 +14,10 @@ import { Tip } from '../components/Tip';
 import { fmtPct, HeroIcon, ItemIcon } from '../components/ui';
 import { matchCounterItems, type HeroBrief } from '../lib/counterItems';
 
-export const mmss = (s: number) => `${s < 0 ? '-' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(Math.round(s)) % 60).padStart(2, '0')}`;
+export const mmss = (s: number) => {
+  const total = Math.round(Math.abs(s));
+  return `${s < 0 ? '-' : ''}${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
 
 export interface SkillNext {
   key: string;
@@ -115,6 +118,28 @@ export function useElapsed(updatedAt: number): number {
     return () => clearInterval(t);
   }, []);
   return Math.max(0, Math.min(2, (now - updatedAt) / 1000));
+}
+
+/** Monotonic in-match clock anchored to actual integer changes of Dota GSI's `clock_time`.
+ * Prevents timers from jumping backwards when two 500ms polls report the same integer second. */
+export function useSmoothClock(rawClock: number | null | undefined, paused: boolean): { clock: number | null; sub: number } {
+  const anchor = useRef<{ base: number; at: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (paused) return;
+    const t = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(t);
+  }, [paused]);
+
+  if (rawClock == null) {
+    anchor.current = null;
+    return { clock: null, sub: 0 };
+  }
+  if (!anchor.current || anchor.current.base !== rawClock || paused) {
+    anchor.current = { base: rawClock, at: Date.now() };
+  }
+  const sub = paused ? 0 : Math.max(0, Math.min(0.95, (now - anchor.current.at) / 1000));
+  return { clock: anchor.current.base + sub, sub };
 }
 
 /** The neutral tier: just opened (with the hero's popular items) or when the next one opens. */

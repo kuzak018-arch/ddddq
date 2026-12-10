@@ -5,15 +5,20 @@
  * (supports Russian hero nicknames like «пудж», «сф», «инвокер») and 1-click Hero quick-filter.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   Download,
+  ExternalLink as ExternalIcon,
   FileArchive,
   Flame,
   Layers,
   LayoutGrid,
   Package,
   RefreshCw,
+  ScanEye,
   Search,
   Shield,
   Sparkles,
@@ -22,6 +27,7 @@ import {
   type LucideIcon,
 } from '../glyphs';
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 import { api, asset } from '../../api/client';
 import { useUi } from '../../state/ui';
@@ -70,6 +76,8 @@ interface ModItem {
   sha256: string | null;
   file: string;
   has_preview: boolean;
+  has_video?: boolean;
+  preview_url?: string | null;
   tags: string[];
 }
 
@@ -118,6 +126,7 @@ export function D2PfxCatalog() {
   const [pages, setPages] = useState(1);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<InstallResult | null>(null);
+  const [previewIdx, setPreviewIdx] = useState<number | null>(null);
 
   // Instant debounced live search
   useEffect(() => {
@@ -403,12 +412,18 @@ export function D2PfxCatalog() {
       ) : (
         <>
           <div className="d2pfx__grid">
-            {list.data.items.map((m) => {
+            {list.data.items.map((m, idx) => {
               const done = isInstalled(m);
               const busy = installingId === m.id;
+              const canPreview = m.has_preview || !!m.has_video || !!m.preview_url;
               return (
                 <article key={m.id} className="d2pfx__card glass glass--inset">
-                  <div className="d2pfx__thumb">
+                  <button
+                    type="button"
+                    className={`d2pfx__thumb ${canPreview ? 'is-clickable' : ''}`}
+                    title={canPreview ? 'Открыть предпросмотр' : m.name}
+                    onClick={() => canPreview && setPreviewIdx(idx)}
+                  >
                     {m.has_preview ? (
                       <img src={asset(`/d2pfx-media/${m.id}`)} alt={m.name} loading="lazy" />
                     ) : (
@@ -416,9 +431,16 @@ export function D2PfxCatalog() {
                         <Ti icon={FileArchive} />
                       </div>
                     )}
+                    {m.has_video && <span className="d2pfx__vid-badge">Видео</span>}
+                    {canPreview && (
+                      <span className="d2pfx__thumb-hover" aria-hidden>
+                        <Ti icon={ScanEye} />
+                        Предпросмотр
+                      </span>
+                    )}
                     <span className="d2pfx__cat">{m.group ? `${m.category_label} · ${m.group}` : m.category_label}</span>
                     {m.size > 0 && <span className="d2pfx__size">{fmtSize(m.size)}</span>}
-                  </div>
+                  </button>
                   <div className="d2pfx__body">
                     <b className="d2pfx__name" title={m.name}>{m.name}</b>
                     <div className="d2pfx__meta muted small">
@@ -432,7 +454,19 @@ export function D2PfxCatalog() {
                       </div>
                     )}
                     <div className="d2pfx__actions">
+                      {canPreview && (
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--ghost d2pfx__preview-btn"
+                          title="Открыть предпросмотр мода"
+                          onClick={() => setPreviewIdx(idx)}
+                        >
+                          <Ti icon={ScanEye} />
+                          Превью
+                        </button>
+                      )}
                       <button
+                        type="button"
                         className={`btn btn--sm ${done ? '' : 'btn--accent'}`}
                         disabled={!!block || busy || install.isPending || done}
                         title={block ?? (done ? 'Уже установлен (можно убрать в «Свои VPK»)' : `Скачать и поставить ${m.file}`)}
@@ -454,8 +488,214 @@ export function D2PfxCatalog() {
               </button>
             </div>
           )}
+          <ModPreviewModal
+            items={list.data.items}
+            index={previewIdx}
+            onIndex={setPreviewIdx}
+            isInstalled={isInstalled}
+            installingId={installingId}
+            installPending={install.isPending}
+            block={block}
+            onInstall={(mod) => install.mutate(mod)}
+          />
         </>
       )}
     </div>
+  );
+}
+
+function ModPreviewModal({
+  items,
+  index,
+  onIndex,
+  isInstalled,
+  installingId,
+  installPending,
+  block,
+  onInstall,
+}: {
+  items: ModItem[];
+  index: number | null;
+  onIndex: (next: number | null) => void;
+  isInstalled: (m: ModItem) => boolean;
+  installingId: string | null;
+  installPending: boolean;
+  block: string | null;
+  onInstall: (m: ModItem) => void;
+}) {
+  const mod = index != null && index >= 0 && index < items.length ? items[index]! : null;
+  const [view, setView] = useState<'video' | 'image'>('image');
+  const [zoomed, setZoomed] = useState(false);
+  const [imgErr, setImgErr] = useState(false);
+  const [vidErr, setVidErr] = useState(false);
+
+  useEffect(() => {
+    if (!mod) return;
+    setView(mod.has_video ? 'video' : 'image');
+    setZoomed(false);
+    setImgErr(false);
+    setVidErr(false);
+  }, [mod?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (index == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onIndex(null);
+      else if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1);
+      else if (e.key === 'ArrowRight' && index < items.length - 1) onIndex(index + 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [index, items.length, onIndex]);
+
+  const done = mod ? isInstalled(mod) : false;
+  const busy = mod ? installingId === mod.id : false;
+
+  return createPortal(
+    <AnimatePresence>
+      {mod && index != null && (
+        <motion.div
+          className="d2pfx-lb"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Предпросмотр: ${mod.name}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={() => onIndex(null)}
+        >
+          <motion.div
+            className="d2pfx-lb__card glass glass--strong"
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="d2pfx-lb__head">
+              <div className="d2pfx-lb__title">
+                <b>{mod.name}</b>
+                <span className="muted small">
+                  {mod.group ? `${mod.category_label} · ${mod.group}` : mod.category_label}
+                  {' · '}
+                  {mod.author}
+                  {mod.size > 0 ? ` · ${fmtSize(mod.size)}` : ''}
+                  {' · '}⤓ {mod.downloads.toLocaleString('ru')}
+                </span>
+              </div>
+              <div className="d2pfx-lb__head-r">
+                {mod.has_video && mod.has_preview && (
+                  <Segmented
+                    small
+                    value={view}
+                    onChange={setView}
+                    options={[
+                      { value: 'video', label: 'Видео' },
+                      { value: 'image', label: 'Фото' },
+                    ]}
+                  />
+                )}
+                <span className="muted small mono">
+                  {index + 1} / {items.length}
+                </span>
+                <button
+                  type="button"
+                  className="d2pfx-lb__close"
+                  aria-label="Закрыть предпросмотр"
+                  onClick={() => onIndex(null)}
+                >
+                  <Ti icon={X} />
+                </button>
+              </div>
+            </header>
+
+            <div className="d2pfx-lb__stage">
+              {index > 0 && (
+                <button
+                  type="button"
+                  className="d2pfx-lb__nav d2pfx-lb__nav--prev"
+                  title="Предыдущий мод (←)"
+                  aria-label="Предыдущий мод"
+                  onClick={() => onIndex(index - 1)}
+                >
+                  <Ti icon={ArrowLeft} />
+                </button>
+              )}
+
+              <div className={`d2pfx-lb__media ${zoomed ? 'is-zoomed' : ''}`}>
+                {view === 'video' && mod.has_video && !vidErr ? (
+                  <video
+                    key={`v-${mod.id}`}
+                    src={asset(`/d2pfx-media/${mod.id}?kind=video`)}
+                    poster={mod.has_preview ? asset(`/d2pfx-media/${mod.id}`) : undefined}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    controls
+                    onError={() => {
+                      setVidErr(true);
+                      if (mod.has_preview) setView('image');
+                    }}
+                  />
+                ) : mod.has_preview && !imgErr ? (
+                  <img
+                    key={`i-${mod.id}`}
+                    src={asset(`/d2pfx-media/${mod.id}`)}
+                    alt={mod.name}
+                    title={zoomed ? 'Нажми, чтобы вернуть обычный размер' : 'Нажми, чтобы приблизить'}
+                    onClick={() => setZoomed((z) => !z)}
+                    onError={() => setImgErr(true)}
+                  />
+                ) : (
+                  <div className="d2pfx-lb__empty muted">
+                    <Ti icon={FileArchive} />
+                    <span>У этого мода нет встроенного изображения превью</span>
+                  </div>
+                )}
+              </div>
+
+              {index < items.length - 1 && (
+                <button
+                  type="button"
+                  className="d2pfx-lb__nav d2pfx-lb__nav--next"
+                  title="Следующий мод (→)"
+                  aria-label="Следующий мод"
+                  onClick={() => onIndex(index + 1)}
+                >
+                  <Ti icon={ArrowRight} />
+                </button>
+              )}
+            </div>
+
+            <footer className="d2pfx-lb__foot">
+              <div className="d2pfx-lb__meta">
+                <code>{mod.file}</code>
+                {mod.tags.includes('effects') && <span className="pill">эффекты</span>}
+                {mod.tags.includes('icons') && <span className="pill">иконки</span>}
+                {mod.preview_url && (
+                  <ExternalLink href={mod.preview_url} className="btn btn--sm btn--ghost">
+                    <Ti icon={ExternalIcon} />
+                    Видео на YouTube
+                  </ExternalLink>
+                )}
+              </div>
+              <button
+                type="button"
+                className={`btn ${done ? '' : 'btn--accent'}`}
+                disabled={!!block || busy || installPending || done}
+                title={block ?? (done ? 'Уже установлен' : `Скачать и поставить ${mod.file}`)}
+                onClick={() => onInstall(mod)}
+              >
+                <Ti icon={done ? Check : Download} />
+                {busy ? 'Скачиваю…' : done ? 'Уже установлен' : 'Установить мод'}
+              </button>
+            </footer>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }

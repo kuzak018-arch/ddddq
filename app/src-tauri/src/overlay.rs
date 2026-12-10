@@ -109,13 +109,13 @@ pub fn set_click_through_inner(app: &AppHandle, on: bool) -> Result<(), String> 
 /// user left it (it restores every new window by its label).
 fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
     let (w, h, x, y) = match label {
-        "w-timers" => (284.0, 160.0, 10.0, 560.0),
-        "w-now" => (284.0, 96.0, 10.0, 470.0),
-        "w-creeps" => (244.0, 90.0, 1600.0, 520.0),
-        "w-networth" => (244.0, 90.0, 1600.0, 430.0),
-        "w-alerts" => (384.0, 84.0, 768.0, 740.0),
-        "w-media" => (332.0, 92.0, 10.0, 340.0),
-        _ => (304.0, 160.0, 1600.0, 620.0),
+        "w-timers" => (284.0, 184.0, 10.0, 560.0),
+        "w-now" => (284.0, 118.0, 10.0, 470.0),
+        "w-creeps" => (244.0, 112.0, 1600.0, 520.0),
+        "w-networth" => (244.0, 112.0, 1600.0, 430.0),
+        "w-alerts" => (468.0, 108.0, 726.0, 730.0),
+        "w-media" => (336.0, 114.0, 10.0, 340.0),
+        _ => (304.0, 184.0, 1600.0, 620.0),
     };
     let url = tauri::WebviewUrl::App(format!("index.html#widget-{}", &label[2..]).into());
     let win = tauri::WebviewWindowBuilder::new(app, label, url)

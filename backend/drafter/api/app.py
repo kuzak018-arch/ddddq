@@ -778,10 +778,13 @@ def d2pfx_mods(section: str = "", category: str = "", q: str = "", sort: str = "
 
 
 @app.get("/d2pfx-media/{mod_id}")
-def d2pfx_media(mod_id: str):
-    from fastapi.responses import Response
-    data, kind = _d2pfx(d2pfx.preview, mod_id)
-    return Response(content=data, media_type=kind, headers={"Cache-Control": "public, max-age=604800"})
+def d2pfx_media(mod_id: str, kind: str = "image"):
+    from fastapi.responses import FileResponse, Response
+    if kind == "video":
+        path, mime = _d2pfx(d2pfx.preview_video_file, mod_id)
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "public, max-age=604800"})
+    data, mime = _d2pfx(d2pfx.preview, mod_id)
+    return Response(content=data, media_type=mime, headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.post("/d2pfx/install/{mod_id}")
@@ -832,7 +835,8 @@ def d2pfx_install(mod_id: str, accept: bool = False):
 # sites only (a page can't make the backend open anything else).
 
 LINK_HOSTS = ("stratz.com", "www.dotabuff.com", "dotabuff.com", "www.opendota.com", "opendota.com",
-              "steamcommunity.com", "gridstudio.me", "github.com", "t.me", "h6rd.github.io")
+              "steamcommunity.com", "gridstudio.me", "github.com", "t.me", "h6rd.github.io",
+              "youtube.com", "www.youtube.com", "youtu.be")
 
 
 class OpenUrlIn(BaseModel):

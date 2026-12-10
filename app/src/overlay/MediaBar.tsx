@@ -145,7 +145,7 @@ export function MediaWidget() {
             <b className="wg-media__title">{title}</b>
             <span className="wg-media__sub">
               {artist}
-              {source && m?.artist && source !== m.artist ? ` · ${source}` : ''}
+              {source && source !== 'Медиа' && source !== 'Браузер' && m?.artist && source !== m.artist ? ` · ${source}` : ''}
             </span>
           </motion.div>
         </AnimatePresence>

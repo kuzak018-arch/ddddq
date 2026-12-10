@@ -903,12 +903,13 @@ html.is-widget #root {
   outline: 0 !important;
 }
 .wg {
+  position: relative;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: flex-end; /* the window is taller than the content: it grows upward, off the HUD */
-  padding: 8px;
+  padding: 30px 8px 8px; /* fixed top headroom for the floating .wg__edit bar — zero jumps on edit toggle */
   background: transparent !important;
 }
 .wg--gold {
@@ -917,32 +918,36 @@ html.is-widget #root {
 .wg--alerts {
   align-items: center;
 }
+.wg--alerts:not(.is-edit) .wg__box {
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 4px;
+  overflow: visible;
+}
 .wg-alerts {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
+  min-height: 28px;
 }
 .wg-alert {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 11px;
+  padding: 5px 12px;
   border-radius: 99px;
-  background: color-mix(in srgb, var(--ac, #7aa8ff) 18%, rgba(14, 18, 28, 0.62));
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--ac, #7aa8ff) 20%, rgba(13, 17, 26, 0.88));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 0 0 1px color-mix(in srgb, var(--ac, #7aa8ff) 55%, transparent);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 1px color-mix(in srgb, var(--ac, #7aa8ff) 58%, transparent),
+    0 3px 10px rgba(0, 0, 0, 0.42);
   font-size: 12px;
   white-space: nowrap;
-  animation: wg-pill-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background-color 0.25s ease;
-}
-@keyframes wg-pill-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px) scale(0.92);
-  }
+  will-change: transform, opacity;
+  transition: box-shadow 0.25s ease, background-color 0.25s ease;
 }
 .wg-alert i {
   width: 7px;
@@ -1012,21 +1017,57 @@ html.is-widget #root {
 .hud-line:empty {
   display: none;
 }
-.wg:not(.is-edit) .wg__box:not(:has(> :not(.wg__edit):not(:empty))) {
-  visibility: hidden; /* nothing to show yet: keep the size, hide the glass */
+.wg:not(.is-edit) .wg__box:not(:has(> :not(:empty))) {
+  opacity: 0;
+  pointer-events: none;
 }
 .wg.is-edit .wg__box {
-  min-height: 30px;
+  min-height: 32px;
   min-width: 120px;
   cursor: move;
-  box-shadow: inset 0 0 0 1px var(--gold, #e3b341);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 140, 0.55),
+    inset 0 0 0 1.5px rgba(227, 179, 65, 0.72),
+    0 4px 14px rgba(0, 0, 0, 0.44);
 }
 .wg__edit {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  right: 8px;
+  height: 22px;
+  padding: 0 3px 0 9px;
+  border-radius: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background:
+    linear-gradient(165deg, rgba(255, 225, 140, 0.14), rgba(255, 255, 255, 0.03)),
+    rgba(14, 18, 28, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 140, 0.38),
+    inset 0 0 0 1px rgba(227, 179, 65, 0.52),
+    0 3px 10px rgba(0, 0, 0, 0.38);
   font-size: 10px;
   font-weight: 700;
   color: var(--gold, #e3b341);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  cursor: move;
+  user-select: none;
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+.wg.is-edit .wg__edit {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 .wg .ov__timers {
   gap: 4px;
@@ -1423,12 +1464,6 @@ html.perf .hud-gold.is-ready .hud-fill {
   color: var(--text-2);
 }
 /* the «×» of a widget while arranging: hide it (Widgets.tsx) */
-.wg__edit {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .wg__hide {
   width: 18px;
   height: 18px;

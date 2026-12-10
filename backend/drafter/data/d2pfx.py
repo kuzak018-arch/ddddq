@@ -42,6 +42,7 @@ PREVIEW_BASES = (
 )
 
 DIR = config.DATA / "d2pfx"
+CATALOG_V = 2
 CATALOG_TTL = 30 * 60
 PREVIEW_CACHE_MAX = 200_000_000
 MAX_DOWNLOAD = 1_500_000_000
@@ -176,6 +177,23 @@ def _iter_category_items(raw) -> list[tuple[str | None, dict]]:
     return []
 
 
+def _extract_preview_extras(item: dict) -> tuple[str | None, str | None]:
+    """Return `(relative_mp4_path, external_video_url)` from a mod's `links` array."""
+    rel_video: str | None = None
+    ext_url: str | None = None
+    for link in item.get("links") or []:
+        if not isinstance(link, dict) or link.get("type") != "preview":
+            continue
+        u = str(link.get("url") or "").strip()
+        if not u:
+            continue
+        if u.lower().startswith("assets/previews/") and u.lower().endswith((".mp4", ".webm")) and ".." not in u:
+            rel_video = u[len("assets/previews/"):].lstrip("/")
+        elif u.lower().startswith(("https://www.youtube.com/", "https://youtube.com/", "https://youtu.be/")):
+            ext_url = u
+    return rel_video, ext_url
+
+
 def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -> dict:
     # Index manifest files by (category, name.lower()) and fallback by name.lower()
     by_cat_name: dict[tuple[str, str], dict] = {}
@@ -214,6 +232,10 @@ def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -
             tags_raw = it.get("tags") if isinstance(it.get("tags"), dict) else {}
             tags = [k for k, v in tags_raw.items() if v is True]
             preview = str(it.get("preview") or "").strip() or None
+            rel_video, ext_video_url = _extract_preview_extras(it)
+            if preview and preview.lower().endswith((".mp4", ".webm")):
+                rel_video = rel_video or f"{category}/{preview}"
+                preview = None
             meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
             items.append({
                 "id": mid,
@@ -230,6 +252,9 @@ def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -
                 "file": file_name,
                 "preview": preview,
                 "has_preview": bool(preview),
+                "preview_video": rel_video,
+                "has_video": bool(rel_video),
+                "preview_url": ext_video_url,
                 "tags": tags,
                 "url": str(mf["url"]),
             })
@@ -255,6 +280,7 @@ def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -
                 "categories": sec_cats,
             })
     return {
+        "v": CATALOG_V,
         "fetched": int(time.time()),
         "total": len(items),
         "sections": sections,
@@ -273,9 +299,10 @@ def load_catalog(*, force: bool = False) -> dict:
         if not force and cache_file.exists() and (time.time() - cache_file.stat().st_mtime < CATALOG_TTL):
             try:
                 data = json.loads(cache_file.read_text(encoding="utf-8"))
-                data["by_id"] = {x["id"]: x for x in data.get("items") or []}
-                _catalog_mem = (cache_file.stat().st_mtime, data)
-                return data
+                if data.get("v") == CATALOG_V:
+                    data["by_id"] = {x["id"]: x for x in data.get("items") or []}
+                    _catalog_mem = (cache_file.stat().st_mtime, data)
+                    return data
             except (OSError, ValueError):
                 pass
         if os.environ.get("DRAFTER_NO_NET") == "1":
@@ -362,7 +389,7 @@ def meta(*, force: bool = False) -> dict:
 
 
 def _public_item(it: dict) -> dict:
-    return {k: v for k, v in it.items() if k not in ("url", "preview")}
+    return {k: v for k, v in it.items() if k not in ("url", "preview", "preview_video")}
 
 
 def search(category: str = "", q: str = "", sort: str = "downloads", page: int = 1, limit: int = 24,
@@ -445,6 +472,44 @@ def preview(mod_id: str) -> tuple[bytes, str]:
             except httpx.HTTPError:
                 continue
         raise CatalogError("превью не нашлось")
+
+
+def _preview_video_path(mod_id: str, ext: str = ".mp4") -> Path:
+    return DIR / "previews" / f"{mod_id}{ext}"
+
+
+def preview_video_file(mod_id: str) -> tuple[Path, str]:
+    """Return local cached video preview file path and MIME type for a mod with `.mp4`/`.webm` preview."""
+    if not _SAFE_ID.match(mod_id):
+        raise CatalogError("некорректный идентификатор мода")
+    cat = load_catalog()
+    it = cat["by_id"].get(mod_id)
+    rel_raw = (it or {}).get("preview_video")
+    if not rel_raw:
+        raise CatalogError("у этого мода нет видео-превью")
+    ext = ".webm" if str(rel_raw).lower().endswith(".webm") else ".mp4"
+    mime = "video/webm" if ext == ".webm" else "video/mp4"
+    p = _preview_video_path(mod_id, ext)
+    if p.exists():
+        return p, mime
+    with _client_lock:
+        lk = _preview_locks.setdefault(f"vid-{mod_id}", threading.Lock())
+    with lk:
+        if p.exists():
+            return p, mime
+        rel = quote(str(rel_raw), safe="/")
+        for base in PREVIEW_BASES:
+            try:
+                r = _http().get(base + rel, timeout=45.0)
+                if r.status_code == 200 and r.content and len(r.content) <= 40_000_000:
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = p.with_suffix(".tmp")
+                    tmp.write_bytes(r.content)
+                    os.replace(tmp, p)
+                    return p, mime
+            except httpx.HTTPError:
+                continue
+        raise CatalogError("видео-превью не нашлось")
 
 
 def download_mod(mod_id: str, dest_dir: Path) -> tuple[Path, dict]:

@@ -53,6 +53,10 @@ function Await($WinRtTask, $ResultType) {
 }
 [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime] | Out-Null
 [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
+[Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType=WindowsRuntime] | Out-Null
+$asStream = ([System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1
+})[0]
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 $cur = $mgr.GetCurrentSession()
 $curId = if ($cur) { $cur.SourceAppUserModelId } else { '' }
@@ -62,19 +66,18 @@ foreach ($s in $mgr.GetSessions()) {
         $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
         $pb = $s.GetPlaybackInfo()
         $thumb = ''
-        if ($p.Thumbnail) {
+        if ($p.Thumbnail -and $asStream) {
             try {
                 $rs = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-                $ns = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($rs.GetInputStreamAt(0))
+                $ns = $asStream.Invoke($null, @($rs))
                 $ms = New-Object System.IO.MemoryStream
                 $ns.CopyTo($ms)
                 $bytes = $ms.ToArray()
-                if ($bytes.Length -gt 0 -and $bytes.Length -le 2097152) {
+                if ($bytes.Length -gt 0 -and $bytes.Length -le 6291456) {
                     $thumb = [Convert]::ToBase64String($bytes)
                 }
                 $ms.Dispose()
                 $ns.Dispose()
-                $rs.Dispose()
             } catch {}
         }
         $out += @{
@@ -174,8 +177,8 @@ def _friendly_source(app_id: str, title: str, artist: str) -> str:
         return "Chrome"
     if "msedge" in low or "edge" in low:
         return "Edge"
-    if "firefox" in low or "308046b0af4a39cb" in low:
-        return "Firefox"
+    if "firefox" in low or "308046b0af4a39cb" in low or "8df5d1878565e047" in low:
+        return "Браузер"
     if "brave" in low:
         return "Brave"
     if "opera" in low:
