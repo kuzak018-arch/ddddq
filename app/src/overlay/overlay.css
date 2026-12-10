@@ -85,6 +85,7 @@ html.is-overlay body {
   gap: 4px;
   padding: 12px 10px 6px;
   cursor: grab;
+  z-index: 20;
 }
 .ov-switch {
   flex: 1;
@@ -1444,64 +1445,95 @@ html.perf .hud-gold.is-ready .hud-fill {
   background: rgba(255, 90, 90, 0.5);
 }
 
-/* the «Виджеты» menu in the overlay's head (Widgets.tsx WidgetsMenu) */
+/* the «Виджеты» menu portaled to document.body (Widgets.tsx WidgetsMenu) */
 .ov-wmenu {
   position: relative;
   flex: none;
 }
 .ov-wmenu__list {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 20;
-  width: 208px;
+  position: fixed;
+  z-index: 9999;
+  width: 224px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px;
+  gap: 3px;
+  padding: 9px;
   border-radius: 16px;
+  color: var(--text);
+  pointer-events: auto;
   background:
-    radial-gradient(120% 70% at 15% -20%, rgba(255, 255, 255, 0.16), transparent 60%),
-    rgba(14, 18, 28, 0.94);
+    radial-gradient(120% 70% at 15% -20%, rgba(255, 255, 255, 0.14), transparent 60%),
+    rgba(13, 17, 26, 0.97);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    0 14px 36px rgba(0, 0, 0, 0.52);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 18px 42px rgba(0, 0, 0, 0.62);
   transform-origin: top right;
-  animation: ov-menu-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ov-menu-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes ov-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.96);
+    transform: translateY(-5px) scale(0.96);
   }
 }
 .ov-wmenu__title {
-  padding: 2px 6px 4px;
+  padding: 2px 6px 5px;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--text-2);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-3);
 }
 .ov-wmenu__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border-radius: 8px;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 9px;
   font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
   cursor: pointer;
+  user-select: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.ov-wmenu__row.is-on {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
 }
 .ov-wmenu__row:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+}
+.ov-wmenu__row input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 .ov-wmenu__hint {
-  padding: 4px 6px 0;
+  padding: 6px 6px 1px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
   font-size: 11px;
+  line-height: 1.35;
   color: var(--text-3, rgba(255, 255, 255, 0.6));
 }
 :root[data-theme='light'] .ov-wmenu__list {
-  background: rgba(250, 250, 252, 0.97);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 10px 30px rgba(0, 0, 0, 0.2);
+  background: rgba(250, 251, 254, 0.98);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 14px 36px rgba(0, 0, 0, 0.22);
+}
+:root[data-theme='light'] .ov-wmenu__row.is-on {
+  background: rgba(0, 0, 0, 0.045);
+}
+:root[data-theme='light'] .ov-wmenu__row:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+:root[data-theme='light'] .ov-wmenu__hint {
+  border-top-color: rgba(0, 0, 0, 0.08);
 }
 
 /* «Игра»: the build, the plan and the lane in one column */
@@ -1611,115 +1643,175 @@ html.perf .hud-gold.is-ready .hud-fill {
   font-weight: 650;
 }
 
-/* Compact SoundCloud / Windows media track switcher inside the overlay (MediaBar.tsx) */
-.ov-media {
-  margin: 0 12px 6px;
-  padding: 6px 8px 6px 10px;
-  border-radius: 14px;
+/* Standalone floating Media Player Widget (`w-media`, MediaBar.tsx) */
+.wg--media .wg__box {
+  padding: 8px 10px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.wg-media {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-width: 288px;
+  padding: 2px;
+  isolation: isolate;
+}
+.wg-media__glow {
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 22px;
+  background: radial-gradient(60% 130% at 14% 50%, color-mix(in srgb, var(--media-accent, #ff7328) 26%, transparent), transparent 68%);
+  opacity: 0.55;
+  transition: opacity 0.35s ease, background 0.45s ease;
+}
+.wg-media.is-playing .wg-media__glow {
+  opacity: 1;
+}
+.wg-media__art {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.03)),
-    rgba(10, 14, 24, 0.45);
+    linear-gradient(145deg, color-mix(in srgb, var(--media-accent, #ff7328) 28%, rgba(255, 255, 255, 0.08)), rgba(10, 14, 24, 0.65));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  flex: none;
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 1px color-mix(in srgb, var(--media-accent, #ff7328) 38%, rgba(255, 255, 255, 0.16)),
+    0 6px 16px -6px rgba(0, 0, 0, 0.65);
 }
-.ov-media.is-playing {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 165, 80, 0.34),
-    inset 0 0 0 1px rgba(255, 130, 60, 0.32);
+.wg-media__art-inner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
 }
-.ov-media__eq {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.wg-media__cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wg-media__fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--media-accent, #ff7328) 88%, #fff);
+}
+.wg-media__eq {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: flex-end;
   gap: 2px;
-  background: rgba(255, 115, 40, 0.16);
-  color: #ff9c5a;
+  padding: 3px 4px;
+  border-radius: 6px;
+  background: rgba(10, 14, 22, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  color: var(--media-accent, #ff7328);
 }
-.ov-media__eq i {
+.wg-media__eq i {
   width: 2.5px;
-  height: 12px;
+  height: 10px;
   border-radius: 2px;
   background: currentColor;
   transform-origin: bottom center;
-  animation: ov-eq 0.9s ease-in-out infinite;
+  animation: ov-eq 0.85s ease-in-out infinite;
   will-change: transform;
 }
-.ov-media__eq i:nth-child(2) {
-  animation-delay: -0.32s;
+.wg-media__eq i:nth-child(2) {
+  animation-delay: -0.28s;
 }
-.ov-media__eq i:nth-child(3) {
-  animation-delay: -0.64s;
+.wg-media__eq i:nth-child(3) {
+  animation-delay: -0.56s;
 }
 @keyframes ov-eq {
-  0%, 100% { transform: scaleY(0.3); }
+  0%, 100% { transform: scaleY(0.28); }
   50% { transform: scaleY(1); }
 }
-.ov-media__meta {
+.wg-media__meta {
+  position: relative;
   flex: 1;
+  min-width: 0;
+  height: 36px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+.wg-media__meta-in {
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
   line-height: 1.2;
+  will-change: transform, opacity;
 }
-.ov-media__title,
-.ov-media__sub {
+.wg-media__title,
+.wg-media__sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ov-media__title {
-  font-size: 12px;
-  font-weight: 650;
+.wg-media__title {
+  font-size: 13px;
+  font-weight: 700;
   color: var(--text);
 }
-.ov-media__sub {
-  font-size: 10.5px;
+.wg-media__sub {
+  font-size: 11px;
   color: var(--text-2);
 }
-.ov-media__btns {
+.wg-media__btns {
   display: flex;
   align-items: center;
   gap: 4px;
   flex: none;
 }
-.ov-media__btn {
-  width: 26px;
-  height: 26px;
+.wg-media__btn {
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.09);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   color: var(--text);
   cursor: pointer;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, box-shadow 0.2s ease;
 }
-.ov-media__btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  transform: scale(1.06);
+.wg-media__btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.07);
 }
-.ov-media__btn:active {
+.wg-media__btn:active {
   transform: scale(0.92);
 }
-.ov-media__btn--play {
-  background: rgba(255, 125, 50, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 210, 170, 0.45), inset 0 0 0 1px rgba(255, 145, 70, 0.45);
+.wg-media__btn--play {
+  width: 32px;
+  height: 32px;
+  background: color-mix(in srgb, var(--media-accent, #ff7328) 32%, rgba(255, 255, 255, 0.12));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px color-mix(in srgb, var(--media-accent, #ff7328) 55%, transparent);
 }
-.ov-media__btn--play:hover {
-  background: rgba(255, 125, 50, 0.42);
+.wg-media__btn--play:hover {
+  background: color-mix(in srgb, var(--media-accent, #ff7328) 46%, rgba(255, 255, 255, 0.16));
 }
 html.perf .ov__pane,
 html.perf .wg-alert.is-urgent i,
-html.perf .ov-media__eq i {
+html.perf .wg-media__eq i {
   animation: none;
 }

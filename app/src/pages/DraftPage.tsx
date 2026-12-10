@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useBans, useBuild, useEvaluate, useHeroes, useSettings, useSuggest } from '../api/hooks';
 import type { DraftRequest, Suggestion, Term } from '../api/types';
-import { Panel } from '../components/Glass';
+import { Glass, Panel } from '../components/Glass';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { RoleIcon } from '../components/DotaIcons';
 import { IconReset, Ti } from '../components/Icons';
@@ -63,18 +63,83 @@ export function DraftPage() {
   );
 }
 
+const BALANCE_ROLES: { tag: string; label: string; hint: string }[] = [
+  { tag: 'control', label: 'Контроль', hint: 'Станы и хексы, чтобы ловить коров' },
+  { tag: 'initiation', label: 'Инициация', hint: 'Кто начинает драку первым' },
+  { tag: 'damage', label: 'Урон', hint: 'Достаточно урона для убийства в драке' },
+  { tag: 'push', label: 'Пуш', hint: 'Давление на башни и Рошана' },
+  { tag: 'frontline', label: 'Фронтлайн', hint: 'Кто принимает первый фокус' },
+  { tag: 'save', label: 'Сейв', hint: 'Подхил, щиты и спасение союзников' },
+];
+
 function Balance({ allies }: { allies: number[] }) {
+  const [open, setOpen] = useState(false);
   const heroes = useHeroes().data;
-  const labels = { control: 'Контроль', initiation: 'Инициация', damage: 'Урон', push: 'Пуш', frontline: 'Фронтлайн' };
-  const known = allies.every(h => heroes?.byId.get(h)?.tags);
+  const known = allies.every((h) => heroes?.byId.get(h)?.tags);
+  const rows = BALANCE_ROLES.map((r) => ({
+    ...r,
+    holders: allies.filter((h) => heroes?.byId.get(h)?.tags?.includes(r.tag)),
+  }));
+  const coreCovered = rows.slice(0, 5).filter((r) => r.holders.length > 0).length;
+
   return (
-    <section className="draft-balance" aria-label="Баланс драфта">
-      <b>Баланс драфта</b>
-      {Object.entries(labels).map(([tag, label]) => {
-        const count = allies.filter(h => heroes?.byId.get(h)?.tags?.includes(tag)).length;
-        return <span key={tag} className={count ? 'c-good' : 'muted'}>{label} <b>{known ? count : '—'}</b></span>;
-      })}
-    </section>
+    <Glass as="section" className={`draft-balance ${open ? 'is-open' : ''}`} aria-label="Баланс драфта">
+      <button
+        type="button"
+        className="draft-balance__toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        title={open ? 'Свернуть баланс драфта' : 'Раскрыть подробный баланс драфта'}
+      >
+        <span className="draft-balance__head">
+          <b>Баланс драфта</b>
+          <span className={`draft-balance__badge ${coreCovered >= 4 ? 'is-good' : coreCovered >= 2 ? 'is-mid' : ''}`}>
+            {known ? `${coreCovered}/5` : '—'}
+          </span>
+        </span>
+        <span className="draft-balance__chips" aria-hidden={open}>
+          {rows.slice(0, 5).map((r) => {
+            const count = r.holders.length;
+            return (
+              <span key={r.tag} className={`draft-balance__chip ${count ? 'is-ok' : 'is-miss'}`}>
+                <i />
+                <span>{r.label}</span>
+                <b>{known ? count : '—'}</b>
+              </span>
+            );
+          })}
+        </span>
+        <span className="draft-balance__chev" aria-hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      <div className="draft-balance__drawer" aria-hidden={!open}>
+        <div className="draft-balance__drawer-in">
+          <div className="draft-balance__grid">
+            {rows.map((r) => {
+              const count = r.holders.length;
+              return (
+                <div key={r.tag} className={`draft-balance__card ${count ? 'is-ok' : 'is-miss'}`} title={r.hint}>
+                  <div className="draft-balance__card-top">
+                    <span>{r.label}</span>
+                    <b>{known ? count : '—'}</b>
+                  </div>
+                  <div className="draft-balance__holders">
+                    {r.holders.length > 0 ? (
+                      r.holders.map((hid) => <HeroIcon key={hid} id={hid} size="xs" />)
+                    ) : (
+                      <small className="muted">{allies.length ? 'не хватает' : 'выбери героев'}</small>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </Glass>
   );
 }
 

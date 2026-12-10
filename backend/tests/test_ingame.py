@@ -96,9 +96,9 @@ def test_next_skill_follows_the_order_and_sees_a_free_point():
 
 
 def test_neutral_tiers():
-    assert ingame.neutral_tier(120) == {"tier": None, "ago": None, "next": 1, "in": 180}
-    assert ingame.neutral_tier(16 * 60) == {"tier": 2, "ago": 60, "next": 3, "in": 540}
-    assert ingame.neutral_tier(61 * 60)["next"] is None
+    assert ingame.neutral_tier(-30) == {"tier": None, "ago": None, "next": 1, "in": 30}
+    assert ingame.neutral_tier(16 * 60) == {"tier": 2, "ago": 60, "next": 3, "in": 14 * 60}
+    assert ingame.neutral_tier(51 * 60)["next"] is None
 
 
 def test_roshan_and_tormentor_marks():

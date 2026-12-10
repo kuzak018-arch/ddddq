@@ -81,7 +81,7 @@ export const COUNTER_RULES: CounterRule[] = [
     heroes: [
       'skywrath_mage', 'zuus', 'invoker', 'lion', 'shadow_shaman',
       'storm_spirit', 'leshrac', 'jakiro', 'earthshaker', 'sand_king',
-      'disruptor', 'puck', 'tinker', 'lina', 'queenofpain', 'rubick', 'venomancer',
+      'disruptor', 'puck', 'tinker', 'lina', 'queenofpain', 'rubick', 'venomancer', 'bex',
     ],
   },
   {
@@ -152,7 +152,7 @@ export const COUNTER_RULES: CounterRule[] = [
     roles: [3, 4, 5],
     heroes: [
       'zuus', 'leshrac', 'venomancer', 'sand_king', 'jakiro',
-      'invoker', 'skywrath_mage', 'tinker', 'earthshaker', 'phoenix', 'disruptor',
+      'invoker', 'skywrath_mage', 'tinker', 'earthshaker', 'phoenix', 'disruptor', 'bex',
     ],
   },
 ];

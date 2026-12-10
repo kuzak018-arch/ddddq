@@ -1,8 +1,12 @@
 /**
- * Compact in-game overlay media bar: shows the current track from SoundCloud (or any Windows media
- * player / browser) via GSMTC and switches tracks (Prev / Play-Pause / Next) with zero focus loss.
+ * Standalone overlay media player widget (`w-media`): shows real track cover art (from Windows
+ * GSMTC), smooth directional cover/track swap animations, ambient rim tint matching the cover,
+ * and zero-focus-loss track controls (Prev / Play-Pause / Next).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'motion/react';
+import type { CSSProperties } from 'react';
+import { useRef, useState } from 'react';
 
 import { api } from '../api/client';
 
@@ -12,61 +16,131 @@ interface MediaNow {
   title: string;
   artist: string;
   source: string;
+  cover?: string;
+  cover_hash?: string;
+  accent?: string;
 }
 
-export function MediaBar() {
+function sourceAccent(source: string): string {
+  const s = source.toLowerCase();
+  if (s.includes('soundcloud')) return '#ff7328';
+  if (s.includes('spotify')) return '#26d468';
+  if (s.includes('яндекс') || s.includes('yandex')) return '#ffcc38';
+  return '#68a4ff';
+}
+
+export function MediaWidget() {
   const qc = useQueryClient();
+  const [dir, setDir] = useState<1 | -1>(1);
+  const [swapPulse, setSwapPulse] = useState(0);
+  const lastDir = useRef<1 | -1>(1);
+
   const q = useQuery({
     queryKey: ['media-now'],
     queryFn: () => api<MediaNow>('/media/now'),
-    refetchInterval: 3500,
-    staleTime: 2000,
+    refetchInterval: 2200,
+    staleTime: 1400,
     retry: false,
   });
+
   const ctrl = useMutation({
     mutationFn: (action: 'prev' | 'toggle' | 'next') =>
       api<{ ok: boolean; playing: boolean }>('/media/control', { method: 'POST', body: { action } }),
+    onMutate: (action) => {
+      if (action === 'next' || action === 'prev') {
+        const d: 1 | -1 = action === 'next' ? 1 : -1;
+        lastDir.current = d;
+        setDir(d);
+        setSwapPulse((n) => n + 1);
+      }
+    },
     onSuccess: (res, action) => {
       if (action === 'toggle') {
         qc.setQueryData<MediaNow>(['media-now'], (old) => (old ? { ...old, playing: res.playing } : old));
       }
-      setTimeout(() => void qc.invalidateQueries({ queryKey: ['media-now'] }), 550);
+      // Refresh promptly twice so cover art and title arrive right after the player switches tracks
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['media-now'] }), 420);
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['media-now'] }), 1100);
     },
   });
 
   const m = q.data;
   const playing = !!m?.playing;
+  const hasTrack = !!(m?.title?.trim() || m?.artist?.trim());
   const title = m?.title?.trim() || 'SoundCloud / Музыка';
-  const artist = m?.artist?.trim() || (m?.source ? m.source : 'Управление треками');
+  const artist = m?.artist?.trim() || (m?.source ? m.source : 'Включи трек в браузере');
+  const source = m?.source?.trim() || '';
+  const cover = m?.cover || '';
+  const accent = m?.accent || sourceAccent(source);
+  const trackKey = hasTrack ? `${m?.title ?? ''}|${m?.artist ?? ''}` : `idle-${swapPulse}`;
+  const coverKey = cover ? (m?.cover_hash || trackKey) : `art-${trackKey}`;
 
   return (
-    <div className={`ov-media ${playing ? 'is-playing' : ''}`} title={`${title}${artist ? ` — ${artist}` : ''}`}>
-      <div className="ov-media__eq" aria-hidden>
-        {playing ? (
-          <>
+    <div
+      className={`wg-media ${playing ? 'is-playing' : ''} ${cover ? 'has-cover' : ''}`}
+      style={{ '--media-accent': accent } as CSSProperties}
+      title={`${title}${artist ? ` — ${artist}` : ''}`}
+    >
+      <div className="wg-media__glow" aria-hidden />
+
+      <div className="wg-media__art">
+        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+          <motion.div
+            key={coverKey}
+            custom={dir}
+            className="wg-media__art-inner"
+            initial={{ opacity: 0, x: dir * 18, scale: 0.86 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: dir * -18, scale: 0.86 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {cover ? (
+              <img className="wg-media__cover" src={cover} alt="" draggable={false} />
+            ) : (
+              <div className="wg-media__fallback" aria-hidden>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+
+        {playing && (
+          <span className="wg-media__eq" aria-hidden>
             <i />
             <i />
             <i />
-          </>
-        ) : (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 18V5l12-2v13" />
-            <circle cx="6" cy="18" r="3" />
-            <circle cx="18" cy="16" r="3" />
-          </svg>
+          </span>
         )}
       </div>
-      <div className="ov-media__meta">
-        <b className="ov-media__title">{title}</b>
-        <span className="ov-media__sub">
-          {artist}
-          {m?.source && m.artist && m.source !== m.artist ? ` · ${m.source}` : ''}
-        </span>
+
+      <div className="wg-media__meta">
+        <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+          <motion.div
+            key={trackKey}
+            custom={dir}
+            className="wg-media__meta-in"
+            initial={{ opacity: 0, x: dir * 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: dir * -12 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <b className="wg-media__title">{title}</b>
+            <span className="wg-media__sub">
+              {artist}
+              {source && m?.artist && source !== m.artist ? ` · ${source}` : ''}
+            </span>
+          </motion.div>
+        </AnimatePresence>
       </div>
-      <div className="ov-media__btns">
+
+      <div className="wg-media__btns">
         <button
           type="button"
-          className="ov-media__btn"
+          className="wg-media__btn"
           title="Предыдущий трек"
           aria-label="Предыдущий трек"
           disabled={ctrl.isPending}
@@ -78,25 +152,49 @@ export function MediaBar() {
         </button>
         <button
           type="button"
-          className="ov-media__btn ov-media__btn--play"
+          className={`wg-media__btn wg-media__btn--play ${playing ? 'is-on' : ''}`}
           title={playing ? 'Пауза' : 'Воспроизвести'}
           aria-label={playing ? 'Пауза' : 'Воспроизвести'}
           disabled={ctrl.isPending}
           onClick={() => ctrl.mutate('toggle')}
         >
-          {playing ? (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
-            </svg>
-          ) : (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          )}
+          <AnimatePresence initial={false} mode="wait">
+            {playing ? (
+              <motion.svg
+                key="pause"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden
+                initial={{ opacity: 0, scale: 0.65 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.65 }}
+                transition={{ duration: 0.14 }}
+              >
+                <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+              </motion.svg>
+            ) : (
+              <motion.svg
+                key="play"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden
+                initial={{ opacity: 0, scale: 0.65 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.65 }}
+                transition={{ duration: 0.14 }}
+              >
+                <path d="M8 5v14l11-7z" />
+              </motion.svg>
+            )}
+          </AnimatePresence>
         </button>
         <button
           type="button"
-          className="ov-media__btn"
+          className="wg-media__btn"
           title="Следующий трек"
           aria-label="Следующий трек"
           disabled={ctrl.isPending}

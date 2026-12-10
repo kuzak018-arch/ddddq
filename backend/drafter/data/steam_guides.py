@@ -438,8 +438,16 @@ def for_hero(hero_id: int, refresh: bool = False, now: float | None = None, http
     day cache."""
     out = _for_hero(hero_id, refresh, now, http)
     items = constants._load("items")
-    keys = {k for g in out["guides"] for c in g["items"] for k in c["items"]}
-    return {**out, "item_names": {k: (items.get(k) or {}).get("dname") or k for k in keys}}
+    cleaned_guides = []
+    for g in out.get("guides") or []:
+        cats = []
+        for c in g.get("items") or []:
+            kept = [k for k in (c.get("items") or []) if k not in constants.RETIRED_ITEMS]
+            if kept:
+                cats.append({**c, "items": kept})
+        cleaned_guides.append({**g, "items": cats})
+    keys = {k for g in cleaned_guides for c in g["items"] for k in c["items"]}
+    return {**out, "guides": cleaned_guides, "item_names": {k: (items.get(k) or {}).get("dname") or k for k in keys}}
 
 
 def _for_hero(hero_id: int, refresh: bool, now: float | None, http: httpx.Client | None) -> dict:

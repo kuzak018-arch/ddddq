@@ -20,7 +20,6 @@ import { Skills } from '../components/BuildView';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
 import { LiveHints, useBuildPlan, useDraftRequest, useMe } from './live';
-import { MediaBar } from './MediaBar';
 import { WidgetsController, WidgetsMenu } from './Widgets';
 import { IconClose } from '../components/Icons';
 import { LaneView } from '../components/LaneView';
@@ -162,7 +161,6 @@ export function OverlayApp() {
           </div>
         </div>
       )}
-      {ready && ov.mediaBar !== false && <MediaBar />}
       <footer className="ov__foot">
         <span className="ov__key" title={`${ov.toggle} — скрыть / показать оверлей`}>{ov.toggle}</span>
         <input

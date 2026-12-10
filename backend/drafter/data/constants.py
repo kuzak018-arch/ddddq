@@ -17,10 +17,68 @@ DIR = config.DATA / "constants"
 ICONS = config.DATA / "icons"
 CDN = "https://cdn.cloudflare.steamstatic.com"
 RAW = ("heroes", "items", "abilities", "hero_abilities", "item_ids", "ability_ids")
-# Items taken out of the game. They stay in the constants (old matches still show them), but are never
-# recommended: not in «what to build against this draft», not in builds from cached older matches,
-# not in the aggregated build. Add a key here when a patch removes an item.
-RETIRED_ITEMS = frozenset({"eternal_shroud"})
+# Items taken out of the game. Purged from the local item database on refresh AND skipped everywhere
+# (recommendations, builds, guides, neutrals, /items) so removed items never show up in the app.
+RETIRED_ITEMS = frozenset({
+    # Removed in 7.41–7.42
+    "eternal_shroud",
+    "javelin",
+    "angels_demise",
+    "khanda",
+    "helm_of_the_overlord",
+    "cornucopia",
+    "whisper_of_the_dread",
+    # Removed in earlier patches (still present in OpenDota constants with legacy cost)
+    "wraith_pact",
+    "necronomicon",
+    "necronomicon_2",
+    "necronomicon_3",
+    "diffusal_blade_2",
+    "stout_shield",
+    "tome_of_knowledge",
+    "trident",
+    "hood_of_defiance",
+    "medallion_of_courage",
+    "ring_of_aquila",
+    "poor_mans_shield",
+    "iron_talon",
+    "pocket_roshan",
+    "royale_with_cheese",
+    "courier",
+    "flying_courier",
+})
+
+
+def sanitize_items(raw: dict) -> dict:
+    """Drop retired items and their recipes from the items constant table."""
+    retired_recipes = {f"recipe_{k}" for k in RETIRED_ITEMS}
+    out = {}
+    for key, it in raw.items():
+        if key in RETIRED_ITEMS or key in retired_recipes:
+            continue
+        if isinstance(it, dict) and isinstance(it.get("components"), list):
+            comps = [c for c in it["components"] if c and c not in RETIRED_ITEMS]
+            it = {**it, "components": comps}
+        out[key] = it
+    return out
+
+
+def purge_retired_icons() -> int:
+    """Delete cached PNG icons for retired items so they do not linger on disk or in seed packs."""
+    removed = 0
+    items_dir = ICONS / "items"
+    if not items_dir.is_dir():
+        return 0
+    for key in RETIRED_ITEMS:
+        for name in (f"{key}.png", f"recipe_{key}.png"):
+            p = items_dir / name
+            if p.is_file():
+                try:
+                    p.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+    return removed
 
 
 def _save(name: str, data) -> None:
@@ -52,10 +110,17 @@ def build_hero_index() -> list[dict]:
         if names is None:
             missing.append(h["localized_name"])
         a = abil.get(full, {})
+        vh = valve_hero(h["id"])
+        display_name = h["localized_name"]
+        if vh:
+            en_loc = (vh.get("name_english_loc") or vh.get("name_loc") or "").strip()
+            # Prefer Valve's full official name when OpenDota shortens a dual/new hero (e.g. "Bex" -> "Bex & Bogg")
+            if en_loc and en_loc.lower().startswith(display_name.lower()) and len(en_loc) > len(display_name):
+                display_name = en_loc
         out.append({
             "id": h["id"],
             "key": key,
-            "name": h["localized_name"],
+            "name": display_name,
             "ru": (names or {}).get("ru", []),
             "alias": (names or {}).get("alias", []),
             "attr": h["primary_attr"],
@@ -177,6 +242,41 @@ def fetch_icon(rel: str, http: httpx.Client | None = None) -> bool:
 
 
 VALVE_HERO = "https://www.dota2.com/datafeed/herodata?language=russian&hero_id={}"
+VALVE_HERO_LIST = "https://www.dota2.com/datafeed/herolist?language=russian"
+_ATTR_BY_VALVE = {0: "str", 1: "agi", 2: "int", 3: "all"}
+
+
+def merge_valve_new_heroes(http: httpx.Client, od_heroes: dict) -> dict:
+    """If Valve released a brand-new hero that OpenDota hasn't added to /constants/heroes yet,
+    synthesize a minimal OpenDota-shaped record from dota2.com so the hero appears on patch day."""
+    try:
+        r = http.get(VALVE_HERO_LIST)
+        if not r.is_success:
+            return od_heroes
+        vlist = r.json().get("result", {}).get("data", {}).get("heroes") or []
+    except (httpx.HTTPError, ValueError):
+        return od_heroes
+    known_ids = {int(h["id"]) for h in od_heroes.values() if isinstance(h, dict) and "id" in h}
+    merged = dict(od_heroes)
+    for vh in vlist:
+        hid = int(vh.get("id") or 0)
+        if not hid or hid in known_ids:
+            continue
+        npc = str(vh.get("name") or "")
+        key = npc.removeprefix("npc_dota_hero_")
+        if not key:
+            continue
+        merged[str(hid)] = {
+            "id": hid,
+            "name": npc,
+            "localized_name": (vh.get("name_english_loc") or vh.get("name_loc") or key),
+            "primary_attr": _ATTR_BY_VALVE.get(int(vh.get("primary_attr") or 0), "all"),
+            "attack_type": "Ranged",
+            "roles": [],
+            "img": f"/apps/dota2/images/dota_react/heroes/{key}.png?",
+            "icon": f"/apps/dota2/images/dota_react/heroes/icons/{key}.png?",
+        }
+    return merged
 
 
 def fetch_valve_heroes(http: httpx.Client) -> int:
@@ -203,21 +303,35 @@ def valve_hero(hero_id: int) -> dict | None:
 
 def refresh(icons: bool = True) -> None:
     od = OpenDota()
+    raw_loaded: dict[str, object] = {}
     try:
         for name in RAW:
-            _save(name, od.get(f"/constants/{name}"))
+            data = od.get(f"/constants/{name}")
+            if name == "items" and isinstance(data, dict):
+                data = sanitize_items(data)
+            raw_loaded[name] = data
+            _save(name, data)
             print(f"  ✓ {name}")
     finally:
         od.close()
     with httpx.Client(timeout=30, headers={"User-Agent": config.USER_AGENT}) as http:
+        heroes_raw = raw_loaded.get("heroes")
+        if isinstance(heroes_raw, dict):
+            merged_heroes = merge_valve_new_heroes(http, heroes_raw)
+            if len(merged_heroes) > len(heroes_raw):
+                _save("heroes", merged_heroes)
+                print(f"  ✓ добавлено новых героев из Valve API: {len(merged_heroes) - len(heroes_raw)}")
         patches = fetch_patches(http)
         _save("patches", patches)
         last = patches[-1]
         print(f"  ✓ патч {last['name']} от {datetime.fromtimestamp(last['ts'], timezone.utc):%Y-%m-%d}")
+        print(f"  ✓ описания Valve на русском: {fetch_valve_heroes(http)}")
         index = build_hero_index()
         _save("hero_index", index)
         print(f"  ✓ героев: {len(index)}")
-        print(f"  ✓ описания Valve на русском: {fetch_valve_heroes(http)}")
+        purged = purge_retired_icons()
+        if purged:
+            print(f"  ✓ удалено устаревших иконок предметов: {purged}")
         if icons:
             print(f"  ✓ иконок скачано: {download_icons(http)}")
             print(f"  ✓ арт героев обновлён: {refresh_hero_art(http, force=True)}")
@@ -225,6 +339,16 @@ def refresh(icons: bool = True) -> None:
             abilities._hero.cache_clear()
             print(f"  ✓ иконок способностей: {len(abilities.ensure_icons(abilities.all_ability_keys()))}")
     hero_index.cache_clear()
+    # Clear cached item/build lookup tables so retired items cannot survive in memory after refresh
+    try:
+        from ..builds import neutrals, sequences, standard
+        sequences._items.cache_clear()
+        sequences._abilities.cache_clear()
+        sequences._parents.cache_clear()
+        standard._maps.cache_clear()
+        neutrals.catalog.cache_clear()
+    except Exception:
+        pass
 
 
 @cache

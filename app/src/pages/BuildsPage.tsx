@@ -97,7 +97,7 @@ export function BuildsPage() {
           </section>
         )}
       </Panel>
-      <Panel className="builds__result">
+      <Panel className="builds__result" refracting>
         {!buildHero && <Empty>Выбери героя и позицию. Враги подтянутся из драфта, а билд подстроится под них.</Empty>}
         {buildHero && (
           <div className="panel__head">

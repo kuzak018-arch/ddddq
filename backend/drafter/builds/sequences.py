@@ -36,12 +36,13 @@ BOOTS_UPGRADES = {"travel_boots", "travel_boots_2", "guardian_greaves", "boots_o
 SHARD = "aghanims_shard"
 # Intermediate items that are components of finished core items and should never appear as standalone core/situational
 PURE_INTERMEDIATES = {"sange", "yasha", "kaya", "lesser_crit", "pers", "oblivion_staff", "soul_booster",
-                      "cornucopia", "tiara_of_selemene", "diadem", "helm_of_iron_will", "ring_of_health",
+                      "tiara_of_selemene", "diadem", "helm_of_iron_will", "ring_of_health",
                       "void_stone", "point_booster", "vitality_booster", "energy_booster", "morbid_mask",
-                      "voodoo_mask", "shadow_amulet", "mithril_hammer", "javelin", "claymore", "broadsword",
+                      "voodoo_mask", "shadow_amulet", "mithril_hammer", "claymore", "broadsword",
                       "blitz_knuckles", "talisman_of_evasion", "ogre_axe", "blade_of_alacrity",
                       "staff_of_wizardry", "ultimate_orb", "hyperstone", "reaver", "eagle", "mystic_staff",
-                      "relic", "demon_edge", "platemail", "lifesteal", "cloak", "ring_of_basilius"}
+                      "relic", "demon_edge", "platemail", "lifesteal", "cloak", "ring_of_basilius",
+                      "quarterstaff", "shawl", "splintmail"}
 # Items with no recipe components that are genuine standalone core/situational purchases
 STANDALONE_CORE = {"blink", "aghanims_shard", "ghost"}
 # Mid-game core items that stay in core if held for >= 10 min before being upgraded late-game

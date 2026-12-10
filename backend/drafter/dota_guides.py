@@ -332,6 +332,8 @@ def active_guide(hero_id: int, account_id: int | None = None) -> dict:
         items_db = {}
 
     def item_obj(k: str) -> dict | None:
+        if k in constants.RETIRED_ITEMS:
+            return None
         info = items_db.get(k)
         if not info:
             return None

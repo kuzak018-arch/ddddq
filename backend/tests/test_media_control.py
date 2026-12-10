@@ -44,3 +44,21 @@ def test_media_http_endpoints(monkeypatch):
 
     r_bad = client.post("/media/control", json={"action": "explode"})
     assert r_bad.status_code == 422
+
+
+def test_process_cover_normalizes_and_extracts_accent():
+    import base64
+    import cv2
+    import numpy as np
+
+    # Create a 200x120 bright orange test cover (like a SoundCloud artwork)
+    img = np.zeros((120, 200, 3), dtype=np.uint8)
+    img[:, :] = (30, 120, 245)  # BGR orange
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+    raw_b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+
+    digest, data_url, accent = media_control._process_cover(raw_b64)
+    assert len(digest) == 12
+    assert data_url.startswith("data:image/jpeg;base64,")
+    assert accent.startswith("#") and len(accent) == 7

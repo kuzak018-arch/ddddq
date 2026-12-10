@@ -20,9 +20,14 @@ def test_health_and_heroes(client):
     h = client.get("/health").json()
     assert h["ok"] and h["patch"]
     heroes = client.get("/heroes").json()["heroes"]
-    assert len(heroes) == 127
+    assert len(heroes) >= 128
+    bex = next((x for x in heroes if x["id"] == 150), None)
+    assert bex is not None and bex["key"] == "bex" and "Bex" in bex["name"]
     am = next(x for x in heroes if x["id"] == AM)
     assert am["main_pos"] == 1 and abs(sum(am["positions"]) - 1) < 0.01
+    items = client.get("/items").json()
+    item_keys = {it["key"] for it in items}
+    assert not (item_keys & {"eternal_shroud", "javelin", "angels_demise", "helm_of_the_overlord", "cornucopia"})
 
 
 def test_search_slang(client):

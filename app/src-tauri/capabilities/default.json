@@ -10,7 +10,8 @@
     "w-gold",
     "w-creeps",
     "w-networth",
-    "w-alerts"
+    "w-alerts",
+    "w-media"
   ],
   "permissions": [
     "core:default",

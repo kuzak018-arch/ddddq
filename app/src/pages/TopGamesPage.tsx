@@ -77,7 +77,7 @@ export function TopGamesPage() {
 
   return (
     <div className="top">
-      <Panel className="top__head">
+      <Panel className="top__head" refracting>
         <div className="top__bar">
           <HeroModeSwitch />
           <div className="top__hero">
@@ -171,7 +171,7 @@ export function TopGamesPage() {
       </Panel>
 
       {hero && (
-        <Panel className="top__list">
+        <Panel className="top__list" refracting>
           <div className="panel__head">
             <h2>
               <Ti icon={Trophy} />

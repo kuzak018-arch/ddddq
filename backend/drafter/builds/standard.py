@@ -36,7 +36,7 @@ def _item(item_id: int) -> dict | None:
     key = item_ids.get(item_id)
     if not key or key not in items or key in constants.RETIRED_ITEMS:
         return None
-    return {"key": key, "name": items[key]["dname"], "cost": items[key].get("cost") or 0}
+    return {"key": key, "name": items[key].get("dname") or key, "cost": items[key].get("cost") or 0}
 
 
 def _wr(w, n):

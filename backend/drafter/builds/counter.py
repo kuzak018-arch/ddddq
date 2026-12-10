@@ -57,7 +57,7 @@ def against(enemies: list[int], pos: int, pos_mat=None, hero_items: dict[str, fl
             rec = found.get(key)
             reason = {"tag": rule["tag"], "text": rule["why"].format(heroes=heroes), "score": round(score, 2)}
             if rec is None:
-                found[key] = {"item": key, "name": items[key]["dname"], "cost": items[key].get("cost"),
+                found[key] = {"item": key, "name": items[key].get("dname") or key, "cost": items[key].get("cost"),
                               "score": score, "hero_share": share, "reasons": [reason]}
             else:
                 rec["score"] += 0.5 * score   # several threats answered by one item

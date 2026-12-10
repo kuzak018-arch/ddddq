@@ -38,7 +38,7 @@ TIMERS = [
 ]
 TIMER_NAMES = {"power": "Руна силы", "water": "Руна воды", "bounty": "Руны богатства", "wisdom": "Руны мудрости", "lotus": "Лотосы"}
 DAY_NIGHT = 5 * 60
-NEUTRAL_TIERS = {1: 5 * 60, 2: 15 * 60, 3: 25 * 60, 4: 35 * 60, 5: 60 * 60}
+NEUTRAL_TIERS = {1: 0, 2: 15 * 60, 3: 30 * 60, 4: 50 * 60}
 ROSHAN_MIN, ROSHAN_MAX, AEGIS = 8 * 60, 11 * 60, 5 * 60
 TORMENTOR_FIRST, TORMENTOR_RESPAWN = 15 * 60, 10 * 60
 WANDERING_FROM = 15 * 60      # Roshan follows day and night from here on
@@ -341,7 +341,7 @@ def hints(live: dict | None, targets: list[str], skills: list[str] | None = None
     passed: list[dict] = []
     if live.get("has_items"):
         skipped = set(_marked(live).get("skip") or [])
-        known = [t for t in targets if t in items]
+        known = [t for t in targets if t in items and t not in constants.RETIRED_ITEMS]
         key, passed = next_target(known, owned, items, skipped)
         nxt = item_progress(key, owned, live.get("gold"), items) if key else None
         names = lambda k: (items.get(k) or {}).get("dname") or k  # noqa: E731

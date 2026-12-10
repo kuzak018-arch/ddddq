@@ -4,9 +4,11 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
 import { useSettingsFromOtherWindow } from '../api/hooks';
+import { onOverlayStatus, overlayStatus } from '../lib/overlay';
 import { useResolvedTheme } from '../lib/theme';
 import { LayoutGrid } from '../components/glyphs';
 import { onWidgetsInteractive, placeOnce, showWidget, snapWidget, WIDGET_KINDS, WIDGET_NAMES, WIDGET_SHORT, widgetOn, widgetsInteractiveNow, type WidgetKind } from '../lib/widgets';
@@ -17,6 +19,7 @@ import { alertEventOn, useUi, type AlertEventKey } from '../state/ui';
 import { BuybackHud, CreepsHud, GoldHud, NetworthHud, NeutralHud, NightHud, ObjectivesHud, TimersHud, WinBar } from './HudBits';
 import { mmss, SkillAnnounce, useElapsed } from './InGame';
 import { useBuildPlan, useGameLive } from './live';
+import { MediaWidget } from './MediaBar';
 
 export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const [ready, setReady] = useState(false);
@@ -81,6 +84,8 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
             <NetworthWidget edit={edit} />
           ) : kind === 'alerts' ? (
             <AlertsWidget edit={edit} />
+          ) : kind === 'media' ? (
+            <MediaWidget />
           ) : (
             <GoldWidget />
           ))}
@@ -359,43 +364,112 @@ function AlertsWidget({ edit }: { edit: boolean }) {
   );
 }
 
-/** The overlay's «Виджеты» button: turn each widget on or off right in the game. */
+/** The overlay's «Виджеты» button: turn each widget on or off right in the game.
+ * Rendered via portal to document.body so it sits cleanly above `.ov__body` and receives every click. */
 export function WidgetsMenu() {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; right: number }>({ top: 52, right: 12 });
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const on = useUi((s) => s.overlay.widgets);
+
   const toggle = (k: WidgetKind) => {
     const ui = useUi.getState();
     ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [k]: !widgetOn(ui.overlay.widgets, k) } } });
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = btnRef.current?.getBoundingClientRect();
+      if (!r) return;
+      setCoords({
+        top: Math.round(r.bottom + 8),
+        right: Math.max(8, Math.round(window.innerWidth - r.right)),
+      });
+    };
+    place();
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (!t) return;
+      if (menuRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', place);
+    };
+  }, [open]);
+
   return (
     <div className="ov-wmenu">
-      <button className={`ov-round ${open ? 'is-on' : ''}`} title="Виджеты поверх игры: добавить или убрать" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        ref={btnRef}
+        type="button"
+        className={`ov-round ${open ? 'is-on' : ''}`}
+        title="Виджеты поверх игры: добавить или убрать"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((v) => !v)}
+      >
         <LayoutGrid size={15} />
       </button>
-      {open && (
-        <div className="ov-wmenu__list" role="menu">
-          <span className="ov-wmenu__title">Виджеты в матче</span>
-          {WIDGET_KINDS.map((k) => (
-            <label key={k} className="ov-wmenu__row" title={WIDGET_NAMES[k]}>
-              <input type="checkbox" checked={widgetOn(on, k)} onChange={() => toggle(k)} />
-              {WIDGET_SHORT[k]}
-            </label>
-          ))}
-          <span className="ov-wmenu__hint">Передвинуть: выключи сквозные клики и тяни виджет мышью.</span>
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="ov-wmenu__list"
+            role="menu"
+            style={{ top: coords.top, right: coords.right }}
+          >
+            <span className="ov-wmenu__title">Виджеты поверх игры</span>
+            {WIDGET_KINDS.map((k) => {
+              const checked = widgetOn(on, k);
+              return (
+                <label key={k} className={`ov-wmenu__row ${checked ? 'is-on' : ''}`} title={WIDGET_NAMES[k]}>
+                  <input type="checkbox" checked={checked} onChange={() => toggle(k)} />
+                  <span>{WIDGET_SHORT[k]}</span>
+                </label>
+              );
+            })}
+            <span className="ov-wmenu__hint">Передвинуть: выключи сквозные клики и тяни виджет мышью.</span>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
 
-/** In the overlay page (always loaded, even hidden): shows the enabled widgets while a match runs. */
+/** In the overlay page (always loaded, even hidden): shows the enabled widgets while a match runs
+ * (and keeps the standalone «Плеер» widget up whenever the overlay is open or during draft/match). */
 export function WidgetsController() {
   const phase = useDraft((s) => s.phase);
   const on = useUi((s) => s.overlay.widgets);
   const hints = useUi((s) => s.overlay.hints);
+  const [ovVisible, setOvVisible] = useState(false);
+
   useEffect(() => {
-    for (const k of WIDGET_KINDS) void showWidget(k, phase === 'game' && hints && widgetOn(on, k));
-  }, [phase, on, hints]);
+    void overlayStatus().then((s) => setOvVisible(s.visible));
+    return onOverlayStatus((s) => setOvVisible(s.visible));
+  }, []);
+
+  useEffect(() => {
+    for (const k of WIDGET_KINDS) {
+      const show =
+        k === 'media'
+          ? widgetOn(on, k) && (phase === 'game' || phase === 'draft' || ovVisible)
+          : phase === 'game' && hints && widgetOn(on, k);
+      void showWidget(k, show);
+    }
+  }, [phase, on, hints, ovVisible]);
+
   useEffect(() => () => WIDGET_KINDS.forEach((k) => void showWidget(k, false)), []);
   return null;
 }

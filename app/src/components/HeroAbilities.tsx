@@ -100,11 +100,13 @@ function assignHotkeys(abilities: AbilityFull[]): Map<string, string> {
 }
 
 /**
- * Full-width dota2.com-inspired 3-column Hero Bar (Liquid Glass):
+ * Full-width dota2.com-inspired 3-column Hero Bar (Liquid Glass, smoothly collapsible):
+ * Compact header shows quick vitals + complexity; expands into:
  * [АТРИБУТЫ: portrait + HP/Mana + STR/AGI/INT] | [РОЛИ: 3×3 progress bars + Complexity] | [ПОКАЗАТЕЛИ: Attack/Defense/Mobility]
  */
 export function HeroDotaBar({ hero }: { hero: number }) {
   const { data: d } = useHeroDetails(hero);
+  const [open, setOpen] = useState(false);
   if (!d?.stats) return null;
   const s = d.stats;
   const attrs: { id: 'str' | 'agi' | 'int'; label: string; base: number; gain: number }[] = [
@@ -113,44 +115,35 @@ export function HeroDotaBar({ hero }: { hero: number }) {
     { id: 'int', label: 'Интеллект', base: s.int, gain: s.int_gain },
   ];
   return (
-    <div className="d2bar glass glass--inset">
-      {/* Column 1: Attributes + Portrait + HP/Mana */}
-      <div className="d2bar__col d2bar__attrs-col">
-        <div className="d2bar__col-title">Атрибуты</div>
-        <div className="d2bar__attr-split">
-          <div className="d2bar__vitals">
-            <HeroIcon id={hero} size="lg" />
-            <div className="dstats__bar dstats__bar--hp" title="Здоровье на 1-м уровне">
-              <b>{s.hp}</b>
-              <span>+{s.hp_regen}</span>
-            </div>
-            <div className="dstats__bar dstats__bar--mp" title="Мана на 1-м уровне">
-              <b>{s.mana}</b>
-              <span>+{s.mana_regen}</span>
-            </div>
-          </div>
-          <div className="d2bar__attr-list">
-            {attrs.map((at) => {
-              const prim = s.primary_attr === at.id || s.primary_attr === 'all';
-              return (
-                <div key={at.id} className={`dstats__attr dstats__attr--${at.id} ${prim ? 'is-primary' : ''}`} title={`${at.label}: ${at.base} (+${at.gain} за уровень)`}>
-                  <AttrIcon attr={at.id} size={22} />
-                  <b>{at.base}</b>
-                  <small>+{at.gain}</small>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Column 2: Roles 3x3 Grid + Complexity Diamonds */}
-      <div className="d2bar__col d2bar__roles-col">
-        <div className="d2bar__col-head">
-          <span className="d2bar__col-title">Роли</span>
+    <div className={`d2bar-wrap glass glass--inset ${open ? 'is-open' : ''}`}>
+      <button
+        type="button"
+        className="d2bar__toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        title={open ? 'Свернуть панель атрибутов и ролей' : 'Раскрыть атрибуты, роли, сложность и показатели'}
+      >
+        <span className="d2bar__toggle-title">
+          <HeroIcon id={hero} size="xs" />
+          <b>Атрибуты · Роли · Показатели</b>
+        </span>
+        <span className="d2bar__summary">
+          <span className="d2bar__pill d2bar__pill--hp" title="Здоровье">{s.hp} HP</span>
+          <span className="d2bar__pill d2bar__pill--mp" title="Мана">{s.mana} MP</span>
+          <span className="d2bar__pill" title="Урон">
+            <Ti icon={Swords} />
+            {s.dmg_min}–{s.dmg_max}
+          </span>
+          <span className="d2bar__pill" title="Броня">
+            <Ti icon={Shield} />
+            {s.armor}
+          </span>
+          <span className="d2bar__pill" title="Скорость передвижения">
+            <Ti icon={Footprints} />
+            {s.ms}
+          </span>
           {d.complexity != null && (
-            <span className="d2bar__complex" title={`Сложность героя в Dota 2: ${d.complexity} из 3`}>
-              <small>Сложность</small>
+            <span className="d2bar__complex d2bar__complex--mini" title={`Сложность: ${d.complexity} из 3`}>
               <span className="dhud__diamonds" aria-hidden>
                 {[1, 2, 3].map((n) => (
                   <i key={n} className={n <= d.complexity! ? 'is-on' : ''} />
@@ -158,47 +151,105 @@ export function HeroDotaBar({ hero }: { hero: number }) {
               </span>
             </span>
           )}
-        </div>
-        <div className="d2bar__roles">
-          {(d.role_levels ?? []).map((r) => (
-            <div key={r.key} className={`d2bar__role ${r.level > 0 ? 'is-lit' : ''}`}>
-              <span>{r.label}</span>
-              <span className="d2bar__rtrack" aria-label={`${r.level} из 3`}>
-                <i style={{ width: `${Math.round((r.level / 3) * 100)}%` }} />
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+        </span>
+        <span className="d2bar__chev" aria-hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
 
-      {/* Column 3: Stats (Attack / Defense / Mobility) */}
-      <div className="d2bar__col d2bar__stats-col">
-        <div className="d2bar__col-title">Показатели</div>
-        <div className="dstats__grid">
-          <div className="dstats__col">
-            <span className="dstats__col-h">
-              <Ti icon={Swords} />
-              Атака
-            </span>
-            <div><span>Урон</span><b>{s.dmg_min}–{s.dmg_max}</b></div>
-            <div><span>Интервал</span><b>{s.attack_rate} с</b></div>
-            <div><span>Дальность</span><b>{s.attack_range}</b></div>
-          </div>
-          <div className="dstats__col">
-            <span className="dstats__col-h">
-              <Ti icon={Shield} />
-              Защита
-            </span>
-            <div><span>Броня</span><b>{s.armor}</b></div>
-            <div><span>Сопр. магии</span><b>{s.mr}%</b></div>
-          </div>
-          <div className="dstats__col">
-            <span className="dstats__col-h">
-              <Ti icon={Footprints} />
-              Мобильность
-            </span>
-            <div><span>Скорость</span><b>{s.ms}</b></div>
-            <div><span>Обзор</span><b>{s.vision_day}/{s.vision_night}</b></div>
+      <div className="d2bar__drawer" aria-hidden={!open}>
+        <div className="d2bar__drawer-in">
+          <div className="d2bar">
+            {/* Column 1: Attributes + Portrait + HP/Mana */}
+            <div className="d2bar__col d2bar__attrs-col">
+              <div className="d2bar__col-title">Атрибуты</div>
+              <div className="d2bar__attr-split">
+                <div className="d2bar__vitals">
+                  <HeroIcon id={hero} size="lg" />
+                  <div className="dstats__bar dstats__bar--hp" title="Здоровье на 1-м уровне">
+                    <b>{s.hp}</b>
+                    <span>+{s.hp_regen}</span>
+                  </div>
+                  <div className="dstats__bar dstats__bar--mp" title="Мана на 1-м уровне">
+                    <b>{s.mana}</b>
+                    <span>+{s.mana_regen}</span>
+                  </div>
+                </div>
+                <div className="d2bar__attr-list">
+                  {attrs.map((at) => {
+                    const prim = s.primary_attr === at.id || s.primary_attr === 'all';
+                    return (
+                      <div key={at.id} className={`dstats__attr dstats__attr--${at.id} ${prim ? 'is-primary' : ''}`} title={`${at.label}: ${at.base} (+${at.gain} за уровень)`}>
+                        <AttrIcon attr={at.id} size={22} />
+                        <b>{at.base}</b>
+                        <small>+{at.gain}</small>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Column 2: Roles 3x3 Grid + Complexity Diamonds */}
+            <div className="d2bar__col d2bar__roles-col">
+              <div className="d2bar__col-head">
+                <span className="d2bar__col-title">Роли</span>
+                {d.complexity != null && (
+                  <span className="d2bar__complex" title={`Сложность героя в Dota 2: ${d.complexity} из 3`}>
+                    <small>Сложность</small>
+                    <span className="dhud__diamonds" aria-hidden>
+                      {[1, 2, 3].map((n) => (
+                        <i key={n} className={n <= d.complexity! ? 'is-on' : ''} />
+                      ))}
+                    </span>
+                  </span>
+                )}
+              </div>
+              <div className="d2bar__roles">
+                {(d.role_levels ?? []).map((r) => (
+                  <div key={r.key} className={`d2bar__role ${r.level > 0 ? 'is-lit' : ''}`}>
+                    <span>{r.label}</span>
+                    <span className="d2bar__rtrack" aria-label={`${r.level} из 3`}>
+                      <i style={{ width: `${Math.round((r.level / 3) * 100)}%` }} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Column 3: Stats (Attack / Defense / Mobility) */}
+            <div className="d2bar__col d2bar__stats-col">
+              <div className="d2bar__col-title">Показатели</div>
+              <div className="dstats__grid">
+                <div className="dstats__col">
+                  <span className="dstats__col-h">
+                    <Ti icon={Swords} />
+                    Атака
+                  </span>
+                  <div><span>Урон</span><b>{s.dmg_min}–{s.dmg_max}</b></div>
+                  <div><span>Интервал</span><b>{s.attack_rate} с</b></div>
+                  <div><span>Дальность</span><b>{s.attack_range}</b></div>
+                </div>
+                <div className="dstats__col">
+                  <span className="dstats__col-h">
+                    <Ti icon={Shield} />
+                    Защита
+                  </span>
+                  <div><span>Броня</span><b>{s.armor}</b></div>
+                  <div><span>Сопр. магии</span><b>{s.mr}%</b></div>
+                </div>
+                <div className="dstats__col">
+                  <span className="dstats__col-h">
+                    <Ti icon={Footprints} />
+                    Мобильность
+                  </span>
+                  <div><span>Скорость</span><b>{s.ms}</b></div>
+                  <div><span>Обзор</span><b>{s.vision_day}/{s.vision_night}</b></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

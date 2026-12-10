@@ -8,7 +8,23 @@ ITEMS = {"black_king_bar": {"dname": "Black King Bar", "cost": 4050}, "pipe": {"
 
 
 def test_shroud_is_retired():
-    assert "eternal_shroud" in constants.RETIRED_ITEMS and "black_king_bar" not in constants.RETIRED_ITEMS
+    for key in ("eternal_shroud", "javelin", "angels_demise", "helm_of_the_overlord", "cornucopia"):
+        assert key in constants.RETIRED_ITEMS
+    assert "black_king_bar" not in constants.RETIRED_ITEMS
+
+
+def test_sanitize_items_purges_retired_items_and_recipes():
+    raw = {
+        "black_king_bar": {"dname": "Black King Bar", "cost": 4050, "components": ["mithril_hammer", "ogre_axe"]},
+        "eternal_shroud": {"dname": "Eternal Shroud", "cost": 3900},
+        "recipe_eternal_shroud": {"dname": "Recipe", "cost": 600},
+        "javelin": {"dname": "Javelin", "cost": 900},
+        "angels_demise": {"dname": "Khanda", "cost": 5600},
+        "basher": {"dname": "Skull Basher", "cost": 2875, "components": ["javelin", "belt_of_strength"]},
+    }
+    clean = constants.sanitize_items(raw)
+    assert set(clean) == {"black_king_bar", "basher"}
+    assert clean["basher"]["components"] == ["belt_of_strength"]
 
 
 def test_counter_never_recommends_a_retired_item(monkeypatch):
@@ -26,8 +42,10 @@ def test_the_shipped_rules_do_not_mention_it():
 
 
 def test_purchases_of_a_retired_item_are_dropped_from_builds(monkeypatch):
+    monkeypatch.setattr(sq, "_items", lambda: ITEMS)
     monkeypatch.setattr(sq, "_parents", lambda: {})
     monkeypatch.setattr(sq, "_is_finished_item", lambda k: True)
+    monkeypatch.setattr(sq, "_is_core_candidate", lambda k: True)
     monkeypatch.setattr(sq, "_cost", lambda k: 3000)
     monkeypatch.setattr(sq, "_abilities", lambda: {})
     rec = {"w": True, "pos": 3, "items": [[900, "pipe"], [1100, "eternal_shroud"], [1500, "black_king_bar"]], "skills": []}

@@ -13,7 +13,7 @@ pub const LABEL: &str = "overlay";
 /// Small widget windows over the game (tauri.conf): timers and «now» above the minimap, gold above
 /// the gold panel. Clicks go through them into the game unless the overlay is open and managed
 /// (visible and not click-through): then they can be dragged and their buttons pressed.
-pub const WIDGETS: [&str; 6] = ["w-timers", "w-now", "w-gold", "w-creeps", "w-networth", "w-alerts"];
+pub const WIDGETS: [&str; 7] = ["w-timers", "w-now", "w-gold", "w-creeps", "w-networth", "w-alerts", "w-media"];
 
 #[derive(Default)]
 pub struct OverlayState {
@@ -114,6 +114,7 @@ fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         "w-creeps" => (244.0, 90.0, 1600.0, 520.0),
         "w-networth" => (244.0, 90.0, 1600.0, 430.0),
         "w-alerts" => (384.0, 84.0, 768.0, 740.0),
+        "w-media" => (332.0, 92.0, 10.0, 340.0),
         _ => (304.0, 160.0, 1600.0, 620.0),
     };
     let url = tauri::WebviewUrl::App(format!("index.html#widget-{}", &label[2..]).into());

@@ -290,7 +290,9 @@ def hero_search(q: str = Query(..., min_length=1, max_length=40)):
 def items():
     out = []
     for key, it in constants._load("items").items():
-        if it.get("cost") and it.get("img"):
+        if key in constants.RETIRED_ITEMS or key.startswith("recipe_"):
+            continue
+        if it.get("cost") and it.get("img") and it.get("dname"):
             out.append({"key": key, "name": it["dname"], "cost": it["cost"], "icon": f"/icons/items/{key}.png"})
     return out
 

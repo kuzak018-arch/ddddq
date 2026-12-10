@@ -53,7 +53,7 @@ export function HeroPage() {
 
       {p && (
         <>
-          <Panel className="hero-page__matchups">
+          <Panel className="hero-page__matchups" refracting>
             <section className="hero-page__dota">
               <h3 className="section-title">
                 <Ti icon={Swords} />
@@ -66,7 +66,7 @@ export function HeroPage() {
             <MatchupList icon={HeartHandshake} title="Лучшие союзники" rows={p.matchups.synergy} />
             <MatchupList icon={ThumbsDown} title="Плохо сочетается" rows={p.matchups.anti_synergy} />
           </Panel>
-          <Panel className="hero-page__build">
+          <Panel className="hero-page__build" refracting>
             <div className="panel__head">
               <h2>
                 <Ti icon={Hammer} />

@@ -22,8 +22,8 @@ from .. import config
 from ..data import constants, stratz, stratz_matches
 
 TIERS = (1, 2, 3, 4, 5)
-# minute the tier opens (current patch: a Madstone tier every ten minutes, the last one late)
-TIER_MINUTE = {1: 5, 2: 15, 3: 25, 4: 35, 5: 60}
+# minute the tier opens (patch 7.42: 4 tiers at 0, 15, 30, 50 min)
+TIER_MINUTE = {1: 0, 2: 15, 3: 30, 4: 50, 5: 65}
 TOP_PER_TIER = 3
 MIN_TIER_GAMES = 5         # below this a tier's shares are not shown as data
 

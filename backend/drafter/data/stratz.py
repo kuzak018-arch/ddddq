@@ -190,13 +190,13 @@ def fetch_hero(bracket: str, hero_id: int, pos_list: list[str] | None = None, *,
         by_pos: dict[str, dict] = dict((existing or {}).get("positions") or {})
         for key, rows in data.items():
             p, kind = key.rsplit("_", 1)
-            by_pos.setdefault(p, {})[kind] = rows
+            by_pos.setdefault(p, {})[kind] = rows or []
         for p in missing:
             if p in by_pos:
                 by_pos[p].setdefault(
                     "matches",
-                    max([*(r["matchCount"] for r in by_pos[p].get("start", []) if r.get("instance") == 0),
-                         *(r["matchCount"] for r in by_pos[p].get("boots", [])), 0]),
+                    max([*(r["matchCount"] for r in (by_pos[p].get("start") or []) if r.get("instance") == 0),
+                         *(r["matchCount"] for r in (by_pos[p].get("boots") or [])), 0]),
                 )
         out = {"week": (existing or {}).get("week") or int(time.time() // 604800), "fetched": int(time.time()), "positions": by_pos}
         _save(DIR / bracket / "heroes" / f"{hero_id}.json", out)
