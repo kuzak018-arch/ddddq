@@ -10,7 +10,7 @@ import { BuildView } from '../components/BuildView';
 import { HeroModel, useHeroModel } from '../components/HeroModel';
 import { Panel } from '../components/Glass';
 import { AttrIcon, RoleIcon } from '../components/DotaIcons';
-import { HeroAbilities, HeroDotaBar } from '../components/HeroAbilities';
+import { HeroAbilities, HeroSidebarStats } from '../components/HeroAbilities';
 import { HeroModeSwitch } from '../components/HeroModeSwitch';
 import { Ti } from '../components/Icons';
 import { HeroSearch } from '../components/HeroSearch';
@@ -35,7 +35,7 @@ export function HeroPage() {
 
   return (
     <div className={`hero-page ${id ? '' : 'is-empty'}`}>
-      <Panel className={`hero-page__head ${p ? 'has-hero' : ''}`} refracting>
+      <Panel className={`hero-page__head ${p ? 'is-compact-bar' : ''}`} refracting>
         <div className="hero-page__bar">
           <HeroModeSwitch />
           <HeroSearch placeholder="Найти героя…" onPick={(h) => openHero(h.id)} compact />
@@ -43,16 +43,13 @@ export function HeroPage() {
         {!id && <HeroPicks onPick={openHero} />}
         {id && page.isPending && <Loading>Загружаю героя…</Loading>}
         {page.error && <ErrorBox error={page.error} />}
-        {p && (
-          <>
-            <HeroHeader p={p} />
-            <HeroDotaBar hero={p.hero.id} />
-          </>
-        )}
       </Panel>
 
       {p && (
         <>
+          <Panel className="hero-page__aside" refracting>
+            <HeroSidebar p={p} />
+          </Panel>
           <Panel className="hero-page__matchups" refracting>
             <section className="hero-page__dota">
               <h3 className="section-title">
@@ -111,59 +108,65 @@ const ROLES_RU: Record<string, string> = {
 };
 const ATTR_RU: Record<string, string> = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект', all: 'Универсальный' };
 
-/** The hero's header across the page: the model over its scene in the hero's colour, the name,
- * the roles, the numbers and the positions, and shortcuts to its builds and top players' games. */
-function HeroHeader({ p }: { p: HeroPageData }) {
+/** Compact vertical hero card in the left column of the 3-column Liquid Glass HeroPage:
+ * animated 3D hero art, name & aliases, roles, meta KPIs, base vitals + collapsible full stats, and positions. */
+function HeroSidebar({ p }: { p: HeroPageData }) {
   const color = useHeroModel(p.hero.key).color;
   const best = p.positions.indexOf(Math.max(...p.positions)) + 1;
   return (
-    <div className="hero-hdr" style={{ '--glow': color ?? 'var(--accent)' } as CSSProperties}>
-      <div className="hero-hdr__scene" style={{ backgroundImage: `url("${heroArt(p.hero.key)}")` }} aria-hidden />
-      <div className="hero-hdr__tint" aria-hidden />
-      <HeroModel className="hero-hdr__art" heroKey={p.hero.key} heroId={p.hero.id} fallback={asset(p.hero.icon)} animated />
-      <div className="hero-hdr__info">
-        <p className="hero-hdr__kicker">
-          <AttrIcon attr={p.hero.attr} size={18} />
-          {ATTR_RU[p.hero.attr]} · {p.hero.attack === 'Melee' ? 'ближний бой' : 'дальний бой'}
-        </p>
-        <h1 className="hero-hdr__name">{p.hero.name}</h1>
-        <p className="muted">{p.hero.ru.slice(0, 3).join(' · ')}</p>
-        <div className="hero-hdr__roles">
-          {p.hero.roles.map((r) => (
-            <span key={r} className="hero-hdr__role">
-              {ROLES_RU[r] ?? r}
-            </span>
-          ))}
-        </div>
-        <div className="stats hero-hdr__stats">
-          <Stat icon={Percent} label="Винрейт в мете" value={fmtPct(p.meta_wr)} good={p.meta_wr >= 0.5} />
-          <Stat icon={TrendingUp} label="Пикрейт" value={fmtPct(p.pick_rate)} />
-          {p.bans && (
-            <Stat
-              icon={Ban}
-              label="Доля банов"
-              value={`${fmtPct(p.bans.share)}${p.bans.place ? ` · ${p.bans.place}-й` : ''}`}
-              title={
-                p.bans.place
-                  ? `${p.bans.place}-й по банам из ${p.bans.of} героев на твоём ранге (Stratz). Доля от всех банов, а не процент матчей.`
-                  : 'Этого героя на твоём ранге не банят (Stratz)'
-              }
-            />
-          )}
-          {p.me && p.me.games > 0 && (
-            <Stat icon={User} label="Мои игры" value={`${p.me.games} · ${fmtPct(p.me.wins / p.me.games, 0)}`} good={p.me.wins / p.me.games >= 0.5} />
-          )}
-        </div>
+    <div className="hero-side" style={{ '--glow': color ?? 'var(--accent)' } as CSSProperties}>
+      <div className="hero-side__art-wrap">
+        <div className="hero-hdr__scene" style={{ backgroundImage: `url("${heroArt(p.hero.key)}")` }} aria-hidden />
+        <div className="hero-hdr__tint" aria-hidden />
+        <HeroModel className="hero-side__art" heroKey={p.hero.key} heroId={p.hero.id} fallback={asset(p.hero.icon)} animated />
       </div>
-      <div className="hero-hdr__side">
+
+      <p className="hero-hdr__kicker">
+        <AttrIcon attr={p.hero.attr} size={16} />
+        {ATTR_RU[p.hero.attr]} · {p.hero.attack === 'Melee' ? 'ближний бой' : 'дальний бой'}
+      </p>
+      <h1 className="hero-side__name">{p.hero.name}</h1>
+      <p className="hero-side__ru muted small">{p.hero.ru.slice(0, 3).join(' · ')}</p>
+
+      <div className="hero-hdr__roles">
+        {p.hero.roles.map((r) => (
+          <span key={r} className="hero-hdr__role">
+            {ROLES_RU[r] ?? r}
+          </span>
+        ))}
+      </div>
+
+      <div className="hero-side__kpis">
+        <Stat icon={Percent} label="Винрейт" value={fmtPct(p.meta_wr)} good={p.meta_wr >= 0.5} />
+        <Stat icon={TrendingUp} label="Пикрейт" value={fmtPct(p.pick_rate)} />
+        {p.bans && (
+          <Stat
+            icon={Ban}
+            label="Баны"
+            value={`${fmtPct(p.bans.share)}`}
+            title={
+              p.bans.place
+                ? `${p.bans.place}-й по банам из ${p.bans.of} героев на твоём ранге (Stratz)`
+                : 'Этого героя на твоём ранге почти не банят (Stratz)'
+            }
+          />
+        )}
+        {p.me && p.me.games > 0 && (
+          <Stat icon={User} label="Мои игры" value={`${p.me.games} · ${fmtPct(p.me.wins / p.me.games, 0)}`} good={p.me.wins / p.me.games >= 0.5} />
+        )}
+      </div>
+
+      <HeroSidebarStats hero={p.hero.id} />
+
+      <div className="hero-side__pos">
         <span className="label">Позиции</span>
-        <div className="posbars">
+        <div className="posbars hero-side__posbars">
           {p.positions.map((s, i) => (
             <div key={i} className={`posbar ${i + 1 === best ? 'is-best' : ''}`} title={`Позиция ${i + 1}: ${fmtPct(s)} игр`}>
               <small>{Math.round(s * 100)}%</small>
               <div className="posbar__fill" style={{ height: `${Math.max(4, s * 100)}%` }} />
               <span>
-                <RoleIcon pos={i + 1} size={15} />
+                <RoleIcon pos={i + 1} size={14} />
               </span>
             </div>
           ))}

@@ -9,6 +9,7 @@ import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
+import { useUi } from '../state/ui';
 
 interface MediaNow {
   available: boolean;
@@ -47,6 +48,8 @@ const metaVariants = {
 
 export function MediaWidget() {
   const qc = useQueryClient();
+  const compact = useUi((s) => !!s.overlay.mediaCompact);
+  const [hovered, setHovered] = useState(false);
   const [dir, setDir] = useState<1 | -1>(1);
   const [swapPulse, setSwapPulse] = useState(0);
   const [localVol, setLocalVol] = useState<number | null>(null);
@@ -141,19 +144,43 @@ export function MediaWidget() {
   const shownVol = muted ? 0 : volPct;
   const volHint =
     m?.volume_scope === 'app' && m.volume_app
-      ? `Громкость музыки (${m.volume_app}) — звук Доты не меняется`
-      : 'Громкость музыки';
+      ? `Громкость музыки (${m.volume_app}) — звук Доты не меняется (можно крутить колёсиком мыши)`
+      : 'Громкость музыки (можно крутить колёсиком мыши)';
+
+  const onWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 5 : -5;
+    const base = muted ? 0 : volPct;
+    const next = Math.max(0, Math.min(100, base + step));
+    setLocalVol(next);
+    setLocalMuted(next === 0);
+    pushVolume(next, next === 0);
+  };
+
+  const toggleCompact = () => {
+    const ui = useUi.getState();
+    ui.set({ overlay: { ...ui.overlay, mediaCompact: !ui.overlay.mediaCompact } });
+  };
+
+  const collapsedNow = compact && !hovered;
 
   return (
     <div
-      className={`wg-media ${playing ? 'is-playing' : ''} ${cover ? 'has-cover' : ''}`}
+      className={`wg-media ${playing ? 'is-playing' : ''} ${cover ? 'has-cover' : ''} ${collapsedNow ? 'is-compact' : ''}`}
       style={{ '--media-accent': accent } as CSSProperties}
-      title={`${title}${artist ? ` — ${artist}` : ''}`}
+      title={`${title}${artist ? ` — ${artist}` : ''} · Колёсико: громкость`}
+      onWheel={onWheel}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
       <div className="wg-media__glow" aria-hidden />
 
       <div className="wg-media__top">
-        <div className="wg-media__art">
+        <div
+          className="wg-media__art"
+          onClick={collapsedNow ? toggleCompact : undefined}
+          title={collapsedNow ? `${title} — наведи или кликни, чтобы раскрыть` : undefined}
+        >
           <AnimatePresence initial={false} custom={dir}>
             <motion.div
               key={coverKey}
@@ -326,6 +353,17 @@ export function MediaWidget() {
           }}
         />
         <span className="wg-media__pct">{muted ? 'выкл' : `${volPct}%`}</span>
+        <button
+          type="button"
+          className={`wg-media__compact-btn ${compact ? 'is-on' : ''}`}
+          title={compact ? 'Всегда держать раскрытым' : 'Компактный режим: сворачивать в обложку до наведения'}
+          aria-label={compact ? 'Всегда держать раскрытым' : 'Компактный режим'}
+          onClick={toggleCompact}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            {compact ? <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /> : <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />}
+          </svg>
+        </button>
       </div>
     </div>
   );

@@ -13,6 +13,8 @@ import { NeutralTip } from '../components/NeutralItems';
 import { Tip } from '../components/Tip';
 import { fmtPct, HeroIcon, ItemIcon } from '../components/ui';
 import { matchCounterItems, type HeroBrief } from '../lib/counterItems';
+import { useUi } from '../state/ui';
+import { togglePinnedItem } from './live';
 
 export const mmss = (s: number) => {
   const total = Math.round(Math.abs(s));
@@ -290,6 +292,7 @@ export function NightNote({ night, nightIn, me, enemies }: { night: boolean; nig
 /** «Что купить именно в этой катке»: 2–3 главных контр-предмета под текущий пик врагов. */
 export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: number[]; pos: number; compact?: boolean }) {
   const heroes = useHeroes().data;
+  const pinned = useUi((s) => s.overlay.pinnedItems ?? []);
   if (!enemies.length || !heroes) return null;
   const briefs: HeroBrief[] = enemies
     .map((id) => heroes.byId.get(id))
@@ -301,24 +304,37 @@ export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: 
     <section className={`ov-card ov-counters ${compact ? 'ov-counters--compact' : ''}`}>
       <span className="kicker">Что купить в этой катке</span>
       <ul className="ov-counters__list">
-        {picks.map((p) => (
-          <li key={p.item} className="ov-counters__row">
-            <ItemIcon k={p.item} title={p.name} size={compact ? 26 : 30} />
-            <div className="ov-counters__body">
-              <div className="ov-counters__head">
-                <b>{p.name}</b>
-                <span className="ov-counters__targets">
-                  {p.targets.map((t) => (
-                    <HeroIcon key={t.id} id={t.id} size="xs" />
-                  ))}
+        {picks.map((p) => {
+          const isPinned = pinned.some((x) => x.key === p.item);
+          return (
+            <li key={p.item} className="ov-counters__row">
+              <ItemIcon k={p.item} title={p.name} size={compact ? 26 : 30} />
+              <div className="ov-counters__body">
+                <div className="ov-counters__head">
+                  <b>{p.name}</b>
+                  <span className="ov-counters__right">
+                    <span className="ov-counters__targets">
+                      {p.targets.map((t) => (
+                        <HeroIcon key={t.id} id={t.id} size="xs" />
+                      ))}
+                    </span>
+                    <button
+                      type="button"
+                      className={`ov-pin ${isPinned ? 'is-on' : ''}`}
+                      title={isPinned ? 'Убрать из очереди виджета «Золото»' : 'Поставить следующей целью в виджет «Золото»'}
+                      onClick={() => togglePinnedItem(p.item, p.name)}
+                    >
+                      {isPinned ? '✓ В плане' : '+ В план'}
+                    </button>
+                  </span>
+                </div>
+                <span className="small muted">
+                  {p.why} ({p.targets.map((t) => t.name).join(', ')})
                 </span>
               </div>
-              <span className="small muted">
-                {p.why} ({p.targets.map((t) => t.name).join(', ')})
-              </span>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

@@ -19,7 +19,7 @@ import type { GamePlan, TopVs } from '../api/types';
 import { Skills } from '../components/BuildView';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
-import { LiveHints, useBuildPlan, useDraftRequest, useMe } from './live';
+import { LiveHints, togglePinnedItem, useBuildPlan, useDraftRequest, useMe } from './live';
 import { WidgetsController, WidgetsMenu } from './Widgets';
 import { IconClose } from '../components/Icons';
 import { LaneView } from '../components/LaneView';
@@ -111,15 +111,15 @@ export function OverlayApp() {
 
   const auto: Mode = ov.mode === 'auto' ? (phase === 'game' ? 'game' : 'draft') : ov.mode === 'build' ? 'game' : 'draft';
   const shown = mode ?? auto;
-  if (collapsed)
-    return (
-      <div className={`ov ov--${effectInUse} ov--pill ${clickThrough ? 'is-through' : ''}`} style={{ opacity: ov.opacity }}>
-        {ready ? <Pill onOpen={() => toggleCollapsed(false)} /> : <span className="muted">Подключаюсь…</span>}
-        <WidgetsController />
-      </div>
-    );
   return (
-    <div className={`ov ov--${effectInUse} ${clickThrough ? 'is-through' : ''}`} style={{ opacity: ov.opacity }}>
+    <>
+      <WidgetsController />
+      {collapsed ? (
+        <div className={`ov ov--${effectInUse} ov--pill ${clickThrough ? 'is-through' : ''}`} style={{ opacity: ov.opacity }}>
+          {ready ? <Pill onOpen={() => toggleCollapsed(false)} /> : <span className="muted">Подключаюсь…</span>}
+        </div>
+      ) : (
+        <div className={`ov ov--${effectInUse} ${clickThrough ? 'is-through' : ''}`} style={{ opacity: ov.opacity }}>
       <header className="ov__head" data-tauri-drag-region>
         <div className="ov-switch" role="tablist">
           {(['draft', 'game', 'enemies'] as Mode[]).map((m) => (
@@ -149,7 +149,6 @@ export function OverlayApp() {
       ) : (
         <div className="ov__body">
           <DisplayWarning />
-          <WidgetsController />
           {shown !== 'draft' && <WinStripHere />}
           <div key={shown} className="ov__pane">
             {shown === 'draft' ? (
@@ -178,7 +177,9 @@ export function OverlayApp() {
         <ReadStatus />
         <span className="ov__grip" onPointerDown={() => getCurrentWindow().startResizeDragging('SouthEast')} title="Размер" />
       </footer>
-    </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -457,6 +458,7 @@ function TopVsBuild({ vs, title }: { vs: TopVs; title: React.ReactNode }) {
 function BuildMode() {
   const { d, req, allies, hero, build, dotaGuide, syncDotaBuild, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
   const hints = useUi((s) => s.overlay.hints);
+  const pinned = useUi((s) => s.overlay.pinnedItems ?? []);
   const toggleDotaSync = () => {
     const ov = useUi.getState().overlay;
     useUi.getState().set({ overlay: { ...ov, syncDotaBuild: !syncDotaBuild } });
@@ -580,14 +582,25 @@ function BuildMode() {
               <section className="ov-card">
                 <span className="kicker">Ситуативка против врагов</span>
                 <ul className="ov__vs">
-                  {build.data.vs.slice(0, 4).map((v) => (
-                    <li key={v.item} className={v.rare_on_hero ? 'is-rare' : ''}>
-                      <ItemIcon k={v.item} title={v.name} size={28} />
-                      <span>
-                        <b>{v.name}</b> {v.reasons[0]?.text}
-                      </span>
-                    </li>
-                  ))}
+                  {build.data.vs.slice(0, 4).map((v) => {
+                    const isPinned = pinned.some((x) => x.key === v.item);
+                    return (
+                      <li key={v.item} className={v.rare_on_hero ? 'is-rare' : ''}>
+                        <ItemIcon k={v.item} title={v.name} size={28} />
+                        <span className="ov__vs-body">
+                          <b>{v.name}</b> {v.reasons[0]?.text}
+                        </span>
+                        <button
+                          type="button"
+                          className={`ov-pin ${isPinned ? 'is-on' : ''}`}
+                          title={isPinned ? 'Убрать из очереди виджета «Золото»' : 'Поставить следующей целью в виджет «Золото»'}
+                          onClick={() => togglePinnedItem(v.item, v.name)}
+                        >
+                          {isPinned ? '✓ В плане' : '+ В план'}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             )}

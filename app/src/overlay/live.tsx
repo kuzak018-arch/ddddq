@@ -69,12 +69,22 @@ export function useDotaGuide(hero: number | null, enabled: boolean) {
   });
 }
 
+export function togglePinnedItem(key: string, name: string): void {
+  const ui = useUi.getState();
+  const cur = ui.overlay.pinnedItems ?? [];
+  const exists = cur.some((x) => x.key === key);
+  const next = exists ? cur.filter((x) => x.key !== key) : [{ key, name }, ...cur];
+  ui.set({ overlay: { ...ui.overlay, pinnedItems: next } });
+}
+
 /** The build the overlay follows: the user's active Dota 2 guide when sync is enabled and a guide
- * exists for this hero, else top players' games against this draft/lane, else the hero's build. */
+ * exists for this hero, else top players' games against this draft/lane, else the hero's build.
+ * Any counter/situational item pinned via «+ В план» jumps to the front so Gold tracks it next. */
 export function useBuildPlan() {
   const d = useDraft();
   const req = useDraftRequest();
   const syncDotaBuild = useUi((s) => s.overlay.syncDotaBuild !== false);
+  const pinnedItems = useUi((s) => s.overlay.pinnedItems ?? []);
   const allies = picked(d.allies);
   const me = useMe(req);
   const hero = me ?? allies[0] ?? null;
@@ -110,7 +120,7 @@ export function useBuildPlan() {
     const t = tt?.items[it.key];
     return { key: it.key, name: it.name, minute: t?.minute ?? it.minute, share: it.share, top: !!t || !!shownVs };
   };
-  const plan: PlanItem[] = guideItems
+  const basePlan: PlanItem[] = guideItems
     ? orderGuideItems(
         (dotaGuide.order?.length
           ? dotaGuide.order
@@ -130,6 +140,14 @@ export function useBuildPlan() {
             core: (top.core ?? []).map(withTiming),
           })
         : [];
+  const pinnedKeys = new Set(pinnedItems.map((p) => p.key));
+  const plan: PlanItem[] = [
+    ...pinnedItems.map((p) => {
+      const t = tt?.items[p.key];
+      return { key: p.key, name: p.name, minute: t?.minute ?? null, top: !!t };
+    }),
+    ...basePlan.filter((it) => !pinnedKeys.has(it.key)),
+  ];
   const at = (key: string, fallback: number | null | undefined) => tt?.items[key]?.minute ?? fallback ?? 0;
   const pos = build.data?.build.pos ?? req.pos ?? 1;
   return { d, req, allies, me, hero, build, dotaGuide, syncDotaBuild, top, topVs, found, laneVs, shownVs, plan: plan as PlanItem[], skillOrder, ab, at, pos };

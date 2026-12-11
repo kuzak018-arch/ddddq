@@ -4,7 +4,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
@@ -13,25 +13,81 @@ import { computeAlerts } from '../lib/alerts';
 import { onOverlayStatus, overlayStatus } from '../lib/overlay';
 import { useResolvedTheme } from '../lib/theme';
 import { LayoutGrid } from '../components/glyphs';
-import { onWidgetsInteractive, placeOnce, showWidget, snapWidget, WIDGET_KINDS, WIDGET_NAMES, WIDGET_SHORT, widgetOn, widgetsInteractiveNow, type WidgetKind } from '../lib/widgets';
+import {
+  clampWidgetScale,
+  onWidgetsInteractive,
+  placeOnce,
+  setWidgetTestMode,
+  showWidget,
+  snapWidget,
+  WIDGET_KINDS,
+  WIDGET_NAMES,
+  WIDGET_PRESETS,
+  WIDGET_SHORT,
+  widgetOn,
+  widgetScaleOf,
+  widgetsInteractiveNow,
+  type WidgetKind,
+} from '../lib/widgets';
 import { play } from '../lib/sounds';
 import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
 import { alertEventOn, useUi, type AlertEventKey } from '../state/ui';
 import { BuybackHud, CreepsHud, DotaTimersHud, GoldHud, NetworthHud, NightHud, WinBar } from './HudBits';
 import { SkillAnnounce, useSmoothClock } from './InGame';
-import { useBuildPlan, useGameLive } from './live';
+import { useBuildPlan, useGameLive, type GameLive, type PlanItem } from './live';
 import { MediaWidget } from './MediaBar';
+
+/** Realistic sample GSI payload used in «Тестовый режим HUD» so widgets can be arranged & scaled outside a match. */
+const MOCK_LIVE: GameLive = {
+  live: {
+    clock: 85,
+    gold: 435,
+    gpm: 540,
+    daytime: true,
+    paused: false,
+    has_items: true,
+    has_abilities: true,
+    neutral: null,
+    alive: true,
+    respawn: 0,
+  },
+  timers: [
+    { key: 'water', name: 'Руна воды', in: 35, period: 120 },
+    { key: 'bounty', name: 'Руны богатства', in: 95, period: 180 },
+    { key: 'lotus', name: 'Лотосы', in: 95, period: 180 },
+    { key: 'night', name: 'Ночь', in: 215, period: 300 },
+    { key: 'wisdom', name: 'Руны мудрости', in: 335, period: 420 },
+  ],
+  neutral_tier: { tier: 1, ago: 85, next: 2, in: 815 },
+  objectives: {
+    roshan: { source: 'none', state: 'alive', in: null, aegis: null, pit: 'bottom' },
+    tormentor: { source: 'none', state: 'dead', in: 815, side: 'dire' },
+    night: false,
+  },
+  next: { key: 'bottle', name: 'Bottle', cost: 675, left: 675, missing: 240, ready: false, have: [] },
+  buyback: { cost: 420, enough: true, missing: 0, cooldown: 0 },
+  pace: {
+    last_hits: { minute: 10, last_hits: 58, per_min: 5.8, median: 51, expected: 51, percentile: 0.72, few: false },
+    networth: { minute: 10, now: 4850, top: 4430, diff: 420, ratio: 1.09, games: 40, estimated: false, verdict: 'good' },
+  },
+};
+
+const MOCK_PLAN: PlanItem[] = [{ key: 'bottle', name: 'Bottle', minute: 2.0, top: true }];
 
 export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const [ready, setReady] = useState(false);
   const [edit, setEdit] = useState(false);
-  const opacity = useUi((s) => s.overlay.opacity);
+  const ov = useUi((s) => s.overlay);
+  const opacity = ov.opacity;
+  const testMode = !!ov.testWidgets;
+  const scale = widgetScaleOf(ov, kind);
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const box = useRef<HTMLDivElement>(null);
   useSettingsFromOtherWindow();
-  const minW = kind === 'timers' ? 300 : kind === 'media' ? 336 : 0;
-  useFitToContent(box, minW);
+  const baseMinW = kind === 'timers' ? 296 : kind === 'media' ? 332 : 0;
+  const baseMinH = kind === 'media' && ov.mediaCompact ? Math.round(104 * scale) : 0;
+  useFitToContent(box, Math.round(baseMinW * scale), scale, baseMinH);
   useMagneticSnap(kind, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
@@ -55,71 +111,99 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
     // drag by any empty part of the widget or header bar while managing (buttons & sliders keep their clicks)
     if (edit && isTauri() && !(e.target as HTMLElement).closest('button, input')) void getCurrentWindow().startDragging();
   };
+  const stepScale = (delta: number | null) => {
+    const ui = useUi.getState();
+    const cur = widgetScaleOf(ui.overlay, kind);
+    const nextScales = { ...(ui.overlay.widgetScales ?? {}) };
+    if (delta === null) {
+      delete nextScales[kind];
+    } else {
+      nextScales[kind] = clampWidgetScale(cur + delta);
+    }
+    ui.set({ overlay: { ...ui.overlay, widgetScales: nextScales } });
+  };
   return (
     <div className={`wg wg--${kind} ${edit ? 'is-edit' : ''}`} style={{ opacity }}>
       <div className="wg__edit" aria-hidden={!edit} onPointerDown={startDrag}>
-        <span>перетащи · {WIDGET_SHORT[kind].toLowerCase()}</span>
-        <button
-          type="button"
-          className="wg__hide"
-          tabIndex={edit ? 0 : -1}
-          title="Убрать этот виджет (вернуть: «Виджеты» в оверлее или в настройках)"
-          onClick={() => {
-            const ui = useUi.getState();
-            ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [kind]: false } } });
-          }}
-        >
-          ×
-        </button>
+        <span className="wg__edit-lbl">тяни · {WIDGET_SHORT[kind].toLowerCase()}</span>
+        <span className="wg__edit-r">
+          <button type="button" className="wg__sc" tabIndex={edit ? 0 : -1} title="Уменьшить виджет" onClick={() => stepScale(-0.05)}>
+            −
+          </button>
+          <button
+            type="button"
+            className="wg__sc wg__sc--val"
+            tabIndex={edit ? 0 : -1}
+            title="Сбросить масштаб этого виджета"
+            onClick={() => stepScale(null)}
+          >
+            {Math.round(scale * 100)}%
+          </button>
+          <button type="button" className="wg__sc" tabIndex={edit ? 0 : -1} title="Увеличить виджет" onClick={() => stepScale(0.05)}>
+            +
+          </button>
+          <button
+            type="button"
+            className="wg__hide"
+            tabIndex={edit ? 0 : -1}
+            title="Убрать этот виджет (вернуть: «Виджеты» в оверлее или в настройках)"
+            onClick={() => {
+              const ui = useUi.getState();
+              ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [kind]: false } } });
+            }}
+          >
+            ×
+          </button>
+        </span>
       </div>
-      <div ref={box} className="wg__box" onPointerDown={startDrag}>
-        {ready &&
+      <div ref={box} className="wg__box" style={{ zoom: scale } as CSSProperties} onPointerDown={startDrag}>
+        {(ready || testMode) &&
           (kind === 'timers' ? (
-            <TimersWidget />
+            <TimersWidget testMode={testMode} />
           ) : kind === 'now' ? (
-            <NowWidget />
+            <NowWidget testMode={testMode} />
           ) : kind === 'creeps' ? (
-            <CreepsWidget edit={edit} />
+            <CreepsWidget edit={edit} testMode={testMode} />
           ) : kind === 'networth' ? (
-            <NetworthWidget edit={edit} />
+            <NetworthWidget edit={edit} testMode={testMode} />
           ) : kind === 'alerts' ? (
-            <AlertsWidget edit={edit} />
+            <AlertsWidget edit={edit || testMode} />
           ) : kind === 'media' ? (
             <MediaWidget />
           ) : (
-            <GoldWidget />
+            <GoldWidget testMode={testMode} />
           ))}
       </div>
     </div>
   );
 }
 
-/** The window takes the content's height and grows upward: its bottom edge stays where it was
+/** The window takes the content's scaled height and grows upward: its bottom edge stays where it was
  * put (over the HUD's top), so longer content never covers the minimap or the gold panel.
  * Reserves fixed top headroom for the floating `.wg__edit` pill so toggling edit mode NEVER
  * resizes or jumps the widget window. */
-function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth = 0) {
+function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth = 0, scale = 1, minHeight = 0) {
   useEffect(() => {
     const el = box.current;
     if (!el || !isTauri()) return;
     const w = getCurrentWindow();
     let busy = false;
-    let want = 0;
+    let want: { w: number; h: number } | null = null;
     const fit = async () => {
       if (busy) return;
       busy = true;
       try {
         while (want) {
-          const h = want;
-          want = 0;
+          const target = want;
+          want = null;
           const [size, pos, f] = await Promise.all([w.innerSize(), w.outerPosition(), w.scaleFactor()]);
           const curH = size.height / f;
           const curW = Math.ceil(size.width / f);
-          const nextW = minWidth > 0 ? Math.max(curW, minWidth) : curW;
-          if (Math.abs(curH - h) < 3 && nextW === curW) continue;
+          const nextW = target.w > 0 ? Math.max(target.w, 196) : curW;
+          if (Math.abs(curH - target.h) < 3 && Math.abs(curW - nextW) < 4) continue;
           const bottom = pos.y / f + curH;
-          const nextY = Math.max(4, Math.round(bottom - h));
-          await w.setSize(new LogicalSize(nextW, h));
+          const nextY = Math.max(4, Math.round(bottom - target.h));
+          await w.setSize(new LogicalSize(nextW, target.h));
           await w.setPosition(new LogicalPosition(Math.round(pos.x / f), nextY));
         }
       } finally {
@@ -131,9 +215,11 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth =
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         rafId = 0;
-        const h = Math.max(el.offsetHeight, el.scrollHeight);
+        const rect = el.getBoundingClientRect();
+        const h = Math.max(rect.height, el.scrollHeight * scale, minHeight);
+        const bw = minWidth > 0 ? Math.max(Math.ceil(rect.width) + 20, minWidth + 16) : 0;
         // 30px top padding (floating edit pill headroom) + 8px bottom padding
-        want = Math.max(76, Math.ceil(h) + 40);
+        want = { w: bw, h: Math.max(76, Math.ceil(h) + 40) };
         void fit();
       });
     };
@@ -146,42 +232,43 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth =
       ro.disconnect();
       clearTimeout(t1);
     };
-  }, [box, minWidth]);
+  }, [box, minWidth, scale, minHeight]);
 }
 
-function TimersWidget() {
+function TimersWidget({ testMode }: { testMode: boolean }) {
   const { hero, pos } = useBuildPlan();
   const q = useGameLive([], [], pos);
-  const g = q.data;
-  const { sub } = useSmoothClock(g?.live?.clock, !!g?.live?.paused);
+  const g = q.data?.live ? q.data : testMode ? MOCK_LIVE : null;
+  const { sub } = useSmoothClock(q.data?.live?.clock, !!q.data?.live?.paused);
   if (!g?.live) return null;
-  return <DotaTimersHud g={g} elapsed={sub} hero={hero} pos={pos} />;
+  return <DotaTimersHud g={g} elapsed={q.data?.live ? sub : 0} hero={hero} pos={pos} />;
 }
 
-function NowWidget() {
+function NowWidget({ testMode }: { testMode: boolean }) {
   const { req, hero, plan, skillOrder, ab, pos } = useBuildPlan();
   const q = useGameLive(plan, skillOrder, pos);
-  const g = q.data;
-  const { sub } = useSmoothClock(g?.live?.clock, !!g?.live?.paused);
+  const g = q.data?.live ? q.data : testMode ? MOCK_LIVE : null;
+  const { sub } = useSmoothClock(q.data?.live?.clock, !!q.data?.live?.paused);
   if (!g?.live) return null;
   return (
     <>
       <SkillAnnounce s={g.skill} order={skillOrder} ab={ab} />
       <div className="hud-line">
         <WinBar req={req} />
-        <NightHud g={g} me={hero} enemies={req.enemies} elapsed={sub} />
+        <NightHud g={g} me={hero} enemies={req.enemies} elapsed={q.data?.live ? sub : 0} />
       </div>
     </>
   );
 }
 
-function GoldWidget() {
+function GoldWidget({ testMode }: { testMode: boolean }) {
   const { plan, skillOrder, pos } = useBuildPlan();
-  const g = useGameLive(plan, skillOrder, pos).data;
+  const live = useGameLive(plan, skillOrder, pos).data;
+  const g = live?.live ? live : testMode ? MOCK_LIVE : null;
   if (!g?.live) return null;
   return (
     <>
-      <GoldHud g={g} plan={plan} />
+      <GoldHud g={g} plan={live?.live ? plan : MOCK_PLAN} />
       <div className="hud-line">
         <BuybackHud g={g} />
       </div>
@@ -190,18 +277,20 @@ function GoldWidget() {
 }
 
 /** Last hits now against what is usual on the hero at this minute (OpenDota benchmarks, pace.py). */
-function CreepsWidget({ edit }: { edit: boolean }) {
+function CreepsWidget({ edit, testMode }: { edit: boolean; testMode: boolean }) {
   const { plan, skillOrder, pos } = useBuildPlan();
   const g = useGameLive(plan, skillOrder, pos).data;
-  if (g?.live && g.pace?.last_hits) return <CreepsHud lh={g.pace.last_hits} />;
+  const lh = g?.live ? g.pace?.last_hits : testMode ? MOCK_LIVE.pace?.last_hits : null;
+  if (lh) return <CreepsHud lh={lh} />;
   return edit ? <span className="small muted">{pos > 3 ? 'для кор-ролей (1–3)' : 'появится с 4-й мин'}</span> : null;
 }
 
 /** Net worth now against the top players of the hero at this minute (pace.py). */
-function NetworthWidget({ edit }: { edit: boolean }) {
+function NetworthWidget({ edit, testMode }: { edit: boolean; testMode: boolean }) {
   const { plan, skillOrder, pos } = useBuildPlan();
   const g = useGameLive(plan, skillOrder, pos).data;
-  if (g?.live && g.pace?.networth) return <NetworthHud nw={g.pace.networth} />;
+  const nw = g?.live ? g.pace?.networth : testMode ? MOCK_LIVE.pace?.networth : null;
+  if (nw) return <NetworthHud nw={nw} />;
   return edit ? <span className="small muted">появится с 4-й мин</span> : null;
 }
 
@@ -307,12 +396,34 @@ export function WidgetsMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
   const on = useUi((s) => s.overlay.widgets);
   const legacyMediaBar = useUi((s) => s.overlay.mediaBar);
+  const testWidgets = useUi((s) => !!s.overlay.testWidgets);
+  const globalScale = useUi((s) => s.overlay.widgetScale ?? 0.9);
   const isOn = (k: WidgetKind) => (k === 'media' && on?.media === undefined ? legacyMediaBar !== false : widgetOn(on, k));
 
   const toggle = (k: WidgetKind) => {
     const ui = useUi.getState();
     const cur = k === 'media' && ui.overlay.widgets?.media === undefined ? ui.overlay.mediaBar !== false : widgetOn(ui.overlay.widgets, k);
     ui.set({ overlay: { ...ui.overlay, widgets: { ...ui.overlay.widgets, [k]: !cur } } });
+  };
+  const setTest = (next: boolean) => {
+    const ui = useUi.getState();
+    ui.set({ overlay: { ...ui.overlay, testWidgets: next } });
+  };
+  const setScale = (val: number) => {
+    const ui = useUi.getState();
+    ui.set({ overlay: { ...ui.overlay, widgetScale: clampWidgetScale(val), widgetScales: {} } });
+  };
+  const applyPreset = (p: (typeof WIDGET_PRESETS)[number]) => {
+    const ui = useUi.getState();
+    ui.set({
+      overlay: {
+        ...ui.overlay,
+        widgets: { ...p.widgets },
+        widgetScale: p.widgetScale,
+        widgetScales: {},
+        mediaCompact: p.mediaCompact,
+      },
+    });
   };
 
   useEffect(() => {
@@ -376,7 +487,35 @@ export function WidgetsMenu() {
                 </label>
               );
             })}
-            <span className="ov-wmenu__hint">Передвинуть: выключи сквозные клики и тяни виджет мышью.</span>
+            <div className="ov-wmenu__sec">
+              <div className="ov-wmenu__scale">
+                <span>Размер</span>
+                <input
+                  type="range"
+                  min={65}
+                  max={125}
+                  step={5}
+                  value={Math.round(globalScale * 100)}
+                  onChange={(e) => setScale(Number(e.target.value) / 100)}
+                />
+                <b>{Math.round(globalScale * 100)}%</b>
+              </div>
+              <div className="ov-wmenu__presets">
+                {WIDGET_PRESETS.map((p) => (
+                  <button key={p.id} type="button" className="ov-wmenu__pill" title={p.hint} onClick={() => applyPreset(p)}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`ov-wmenu__test ${testWidgets ? 'is-on' : ''}`}
+                onClick={() => setTest(!testWidgets)}
+              >
+                {testWidgets ? '✓ Выключить тест HUD' : 'Расставить вне матча (тест)'}
+              </button>
+            </div>
+            <span className="ov-wmenu__hint">Тяни виджет за верхнюю полоску; масштаб каждого меняется кнопками − / +.</span>
           </div>,
           document.body,
         )}
@@ -384,31 +523,60 @@ export function WidgetsMenu() {
   );
 }
 
-/** In the overlay page (always loaded, even hidden): shows the enabled widgets while a match runs
- * (and keeps the standalone «Плеер» widget up whenever the overlay is open or during draft/match). */
+/** In the overlay page (mounted ONCE at top-level, even hidden): shows the enabled widgets
+ * while a match runs (or during «Тестовый режим HUD»), deduplicated so rapid state flips never
+ * spawn duplicate widget windows. */
 export function WidgetsController() {
   const phase = useDraft((s) => s.phase);
   const on = useUi((s) => s.overlay.widgets);
   const hints = useUi((s) => s.overlay.hints);
   const legacyMediaBar = useUi((s) => s.overlay.mediaBar);
+  const testWidgets = useUi((s) => !!s.overlay.testWidgets);
   const [ovVisible, setOvVisible] = useState(false);
+  const lastShown = useRef<Partial<Record<WidgetKind, boolean>>>({});
 
   useEffect(() => {
     void overlayStatus().then((s) => setOvVisible(s.visible));
     return onOverlayStatus((s) => setOvVisible(s.visible));
   }, []);
 
+  // Automatically turn off Test HUD preview when a real match starts, and clear old match item pins on new draft
+  useEffect(() => {
+    const ui = useUi.getState();
+    if (phase === 'game' && testWidgets) {
+      ui.set({ overlay: { ...ui.overlay, testWidgets: false } });
+    }
+    if (phase === 'draft' && ui.overlay.pinnedItems?.length) {
+      ui.set({ overlay: { ...ui.overlay, pinnedItems: [] } });
+    }
+  }, [phase, testWidgets]);
+
+  useEffect(() => {
+    void setWidgetTestMode(testWidgets && phase !== 'game');
+  }, [testWidgets, phase]);
+
   useEffect(() => {
     for (const k of WIDGET_KINDS) {
       const enabled = k === 'media' && on?.media === undefined ? legacyMediaBar !== false : widgetOn(on, k);
       const show =
         k === 'media'
-          ? enabled && (phase === 'game' || phase === 'draft' || ovVisible)
-          : phase === 'game' && hints && enabled;
+          ? enabled && (testWidgets || phase === 'game' || phase === 'draft' || ovVisible)
+          : enabled && (testWidgets || (phase === 'game' && hints));
+      if (lastShown.current[k] === show) continue;
+      lastShown.current[k] = show;
       void showWidget(k, show);
     }
-  }, [phase, on, hints, legacyMediaBar, ovVisible]);
+  }, [phase, on, hints, legacyMediaBar, ovVisible, testWidgets]);
 
-  useEffect(() => () => WIDGET_KINDS.forEach((k) => void showWidget(k, false)), []);
+  useEffect(
+    () => () => {
+      void setWidgetTestMode(false);
+      WIDGET_KINDS.forEach((k) => {
+        lastShown.current[k] = false;
+        void showWidget(k, false);
+      });
+    },
+    [],
+  );
   return null;
 }

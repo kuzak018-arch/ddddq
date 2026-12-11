@@ -184,3 +184,40 @@ def test_dota_guide_preserves_bottle_before_arcane_boots(monkeypatch, tmp_path):
         "veil_of_discord",
         "witch_blade",
     ]
+
+
+def test_terrain_vpk_installs_into_language_maps_folder_and_safe_mode_handles_it(monkeypatch, tmp_path):
+    import zipfile
+    from drafter.game_mods import install as gm_install, vpk
+
+    dota = tmp_path / "dota 2 beta"
+    (dota / "game" / "dota" / "cfg").mkdir(parents=True)
+    (dota / "game" / "dota" / "cfg" / "boot.vcfg").write_text('"AudioLanguage" "russian"\n', encoding="utf-8")
+    (dota / "game" / "dota_russian").mkdir(parents=True)
+
+    monkeypatch.setattr(gm_install, "root", lambda: tmp_path / "mods_data")
+    monkeypatch.setattr(gm_install.dota_paths, "dota_path", lambda: dota)
+    monkeypatch.setattr(gm_install.hero_grid, "dota_running", lambda: False)
+
+    # Build a synthetic Source 2 terrain VPK containing maps/dota.vmap_c inside a ZIP at maps/dota.vpk
+    terrain_vpk = vpk.build_vpk([("maps/dota.vmap_c", b"fake-vmap-terrain-winter")])
+    zpath = tmp_path / "Winter.zip"
+    with zipfile.ZipFile(zpath, "w") as z:
+        z.writestr("maps/dota.vpk", terrain_vpk)
+
+    res = gm_install.install_zip(None, zpath, "Dota+ Winter.zip")
+    installed_path = Path(res["path"])
+    assert installed_path == dota / "game" / "dota_russian" / "maps" / "dota.vpk"
+    assert installed_path.is_file()
+    assert res["kind"] == "map"
+
+    # Safe Mode removes maps/dota.vpk cleanly and marks Dota clean
+    sm = gm_install.enable_safe_mode()
+    assert sm["dota_clean"] is True
+    assert not installed_path.exists()
+
+    # Disabling Safe Mode with restore puts maps/dota.vpk right back into game/dota_russian/maps/dota.vpk
+    restored = gm_install.disable_safe_mode(restore=True)
+    assert restored["restored"]["packs"] == 1
+    assert installed_path.is_file()
+

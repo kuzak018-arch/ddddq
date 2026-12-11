@@ -121,6 +121,7 @@ pub fn run() {
             overlay::overlay_set_effect,
             overlay::overlay_set_hotkeys,
             overlay::widget_show,
+            overlay::widget_set_test_mode,
             overlay::widgets_interactive_now,
             overlay::widget_snap,
             tray::set_close_to_tray,

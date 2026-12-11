@@ -99,6 +99,104 @@ function assignHotkeys(abilities: AbilityFull[]): Map<string, string> {
   return out;
 }
 
+/** Compact vital stats + collapsible full Attributes/Roles/Stats block for the HeroPage left sidebar. */
+export function HeroSidebarStats({ hero }: { hero: number }) {
+  const { data: d } = useHeroDetails(hero);
+  const [open, setOpen] = useState(false);
+  if (!d?.stats) return null;
+  const s = d.stats;
+  const attrs: { id: 'str' | 'agi' | 'int'; label: string; base: number; gain: number }[] = [
+    { id: 'str', label: 'Сила', base: s.str, gain: s.str_gain },
+    { id: 'agi', label: 'Ловкость', base: s.agi, gain: s.agi_gain },
+    { id: 'int', label: 'Интеллект', base: s.int, gain: s.int_gain },
+  ];
+  return (
+    <div className="hero-side__vitals">
+      <div className="hero-side__kv">
+        <span className="hero-side__hp" title={`Здоровье: ${s.hp} (+${s.hp_regen}/с)`}>
+          <b>{s.hp}</b> HP
+        </span>
+        <span className="hero-side__mp" title={`Мана: ${s.mana} (+${s.mana_regen}/с)`}>
+          <b>{s.mana}</b> MP
+        </span>
+        <span title="Урон">
+          <Ti icon={Swords} />
+          <b>{s.dmg_min}–{s.dmg_max}</b>
+        </span>
+        <span title="Броня">
+          <Ti icon={Shield} />
+          <b>{s.armor}</b>
+        </span>
+        <span title="Скорость передвижения">
+          <Ti icon={Footprints} />
+          <b>{s.ms}</b>
+        </span>
+        {d.complexity != null && (
+          <span className="hero-side__cmplx" title={`Сложность: ${d.complexity} из 3`}>
+            <span className="dhud__diamonds" aria-hidden>
+              {[1, 2, 3].map((n) => (
+                <i key={n} className={n <= d.complexity! ? 'is-on' : ''} />
+              ))}
+            </span>
+          </span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className={`hero-side__more ${open ? 'is-open' : ''}`}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((v) => !v);
+          setTimeout(() => window.dispatchEvent(new Event('glass-relayout')), 280);
+        }}
+      >
+        <span>Атрибуты, роли и статы</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+
+      <div className={`d2bar__drawer ${open ? 'is-open' : ''}`} aria-hidden={!open}>
+        <div className="d2bar__drawer-in">
+          <div className="hero-side__drawer-body">
+            <div className="hero-side__attrs">
+              {attrs.map((at) => {
+                const prim = s.primary_attr === at.id || s.primary_attr === 'all';
+                return (
+                  <div key={at.id} className={`dstats__attr dstats__attr--${at.id} ${prim ? 'is-primary' : ''}`} title={`${at.label}: ${at.base} (+${at.gain})`}>
+                    <AttrIcon attr={at.id} size={18} />
+                    <b>{at.base}</b>
+                    <small>+{at.gain}</small>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hero-side__substats">
+              <span>Интервал атаки <b>{s.attack_rate} с</b></span>
+              <span>Дальность <b>{s.attack_range}</b></span>
+              <span>Сопр. магии <b>{s.mr}%</b></span>
+              <span>Обзор <b>{s.vision_day}/{s.vision_night}</b></span>
+            </div>
+            {d.role_levels && d.role_levels.length > 0 && (
+              <div className="hero-side__roles-grid">
+                {d.role_levels.filter((r) => r.level > 0).map((r) => (
+                  <div key={r.key} className="d2bar__role is-lit">
+                    <span>{r.label}</span>
+                    <span className="d2bar__rtrack" aria-label={`${r.level} из 3`}>
+                      <i style={{ width: `${Math.round((r.level / 3) * 100)}%` }} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Full-width dota2.com-inspired 3-column Hero Bar (Liquid Glass, smoothly collapsible):
  * Compact header shows quick vitals + complexity; expands into:
@@ -424,21 +522,23 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
   return (
     <article className={`dtip glass glass--inset ${a.ultimate ? 'is-ult' : ''} ${a.innate ? 'is-innate' : ''}`}>
       <header className="dtip__head">
-        <AbilityIcon info={a as unknown as AbilityInfo} name={a.name} size={52} />
-        <div className="dtip__title">
-          <div className="dtip__name-row">
-            {hotkey && <kbd className="dtip__key">{hotkey}</kbd>}
-            <b>{a.name}</b>
+        <div className="dtip__head-main">
+          <AbilityIcon info={a as unknown as AbilityInfo} name={a.name} size={46} />
+          <div className="dtip__title">
+            <div className="dtip__name-row">
+              {hotkey && <kbd className="dtip__key">{hotkey}</kbd>}
+              <b>{a.name}</b>
+            </div>
+            <span className="dtip__type">
+              {a.innate ? 'Врождённая способность' : a.ultimate ? 'Ультимейт' : a.behavior ?? 'Способность'}
+            </span>
           </div>
-          <span className="dtip__type">
-            {a.innate ? 'Врождённая способность' : a.ultimate ? 'Ультимейт' : a.behavior ?? 'Способность'}
-          </span>
         </div>
         {(a.cooldown || a.mana) && (
           <div className="dtip__res-top">
             {a.mana && (
               <span className="dtip__mana" title="Расход маны">
-                <svg width="15" height="18" viewBox="0 0 16 20" fill="none" aria-hidden="true"><path d="M8 1 14 10 12 16 8 19 3 16 2 10Z" fill="currentColor"/><path d="m8 2-2 9 2 6 3-7Z" fill="#dcf7ff"/><path d="M3 10 6 11 8 17 4 15Z" fill="#277cb7"/></svg>
+                <svg width="13" height="16" viewBox="0 0 16 20" fill="none" aria-hidden="true"><path d="M8 1 14 10 12 16 8 19 3 16 2 10Z" fill="currentColor"/><path d="m8 2-2 9 2 6 3-7Z" fill="#dcf7ff"/><path d="M3 10 6 11 8 17 4 15Z" fill="#277cb7"/></svg>
                 {a.mana}
               </span>
             )}

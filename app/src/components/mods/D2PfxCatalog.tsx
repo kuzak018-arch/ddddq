@@ -631,7 +631,6 @@ function ModPreviewModal({
                     poster={mod.has_preview ? asset(`/d2pfx-media/${mod.id}`) : undefined}
                     autoPlay
                     loop
-                    muted
                     playsInline
                     controls
                     onError={() => {

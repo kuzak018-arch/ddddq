@@ -209,18 +209,24 @@ def _free_pak(folder: Path, start: int = 3) -> Path:
 
 
 def _scan_other_packs_all(dota: Path, ours: set[str | None]) -> list[dict]:
-    """Scan all game/dota_* language folders for non-Valve pak*_dir.vpk files not owned by us."""
+    """Scan all game/dota_* language folders for non-Valve pak*_dir.vpk and maps/*.vpk files not owned by us."""
     game = dota / "game"
     if not game.is_dir():
         return []
     found = []
     for folder in sorted(game.glob("dota_*")):
-        if not folder.is_dir():
+        if not folder.is_dir() or folder.name in ("dota_addons", "dota_core", "dota_lv"):
             continue
         for p in sorted(folder.glob("pak*_dir.vpk")):
             if p.name == "pak01_dir.vpk" or str(p) in ours:
                 continue
             found.append({"folder": folder.name, "name": p.name, "path": str(p)})
+        maps_dir = folder / "maps"
+        if maps_dir.is_dir():
+            for p in sorted(maps_dir.glob("*.vpk")):
+                if str(p) in ours:
+                    continue
+                found.append({"folder": folder.name, "name": f"maps/{p.name}", "path": str(p)})
     return found
 
 
@@ -435,10 +441,33 @@ def _pack_paths(path: Path) -> set[str]:
         return set()
 
 
+_MAP_VMAP_RE = re.compile(r"^maps/([a-z0-9_]+)\.vmap_c$", re.I)
+
+
+def _detect_map_vpk(paths: list[str], source_hint: str = "") -> str | None:
+    """Detect Source 2 terrain/map VPKs (e.g. `maps/dota.vpk` containing `maps/dota.vmap_c`).
+
+    Dota 2 only loads map replacements from `game/dota_<language>/maps/<map>.vpk`, NOT from
+    `pakNN_dir.vpk`. Returns the target map filename (e.g. `"dota.vpk"`) or `None` for normal packs.
+    """
+    hint_norm = source_hint.replace("\\", "/").strip().lower()
+    if hint_norm.startswith("maps/") and hint_norm.endswith(".vpk"):
+        base = Path(hint_norm).name
+        if re.fullmatch(r"[a-z0-9_]+\.vpk", base):
+            return base
+    for p in paths:
+        m = _MAP_VMAP_RE.match(p.replace("\\", "/"))
+        if m:
+            return f"{m.group(1).lower()}.vpk"
+    return None
+
+
 @_locked
-def install_pack(account_id: int | None, data: bytes | Path, name: str) -> dict:
-    """Puts a VPK of the user's (its bytes, or a file the upload was streamed to) into the voice
-    language folder under a free pakNN_dir.vpk."""
+def install_pack(account_id: int | None, data: bytes | Path, name: str, *, source_hint: str = "") -> dict:
+    """Puts a VPK of the user's into the voice language folder:
+      - Normal asset/skin/shader mods -> free `game/dota_<lang>/pakNN_dir.vpk`
+      - Terrain / map VPKs (`maps/dota.vmap_c` or `maps/*.vpk`) -> `game/dota_<lang>/maps/<map>.vpk`
+        (where Source 2 actually mounts terrain overrides without touching Valve's `game/dota/maps`)."""
     _require_not_safe_mode()
     src = Path(data) if isinstance(data, (str, Path)) else None
     size = src.stat().st_size if src else len(data)
@@ -464,17 +493,38 @@ def install_pack(account_id: int | None, data: bytes | Path, name: str) -> dict:
     m = manifest()
     if any(p["sha256"] == sha and _file_sha(Path(p["path"])) == sha for p in m.get("packs", [])):
         raise ModError("этот VPK уже установлен")
-    # the background pack keeps pak02; the user's packs start after it
-    target = _free_pak(folder, 3)
-    # which files another pack in the folder also changes: Dota uses one of them, not both
+
+    map_name = _detect_map_vpk(info["paths"], source_hint or name)
     mine = set(info["paths"])
     overlaps = []
-    for other in sorted(folder.glob("pak*_dir.vpk")):
-        if other.name == "pak01_dir.vpk":
-            continue  # Valve's own pack of the language (voices)
-        common = mine & _pack_paths(other)
-        if common:
-            overlaps.append({"pack": other.name, "files": len(common), "example": sorted(common)[0]})
+    replaced_ids: set[str] = set()
+
+    if map_name:
+        maps_dir = folder / "maps"
+        maps_dir.mkdir(parents=True, exist_ok=True)
+        target = maps_dir / map_name
+        # If another managed terrain pack occupies this map slot, replace it cleanly;
+        # if an unmanaged file is there, back it up first so removal restores it.
+        prev_managed = [p for p in m.get("packs", []) if Path(p["path"]) == target]
+        for p in prev_managed:
+            replaced_ids.add(p["id"])
+            overlaps.append({"pack": p["name"], "files": len(mine), "example": f"maps/{map_name}"})
+        if target.exists() and not prev_managed:
+            backup_dir().mkdir(parents=True, exist_ok=True)
+            saved = backup_dir() / f"{folder.name}__maps__{map_name}"
+            if not saved.exists():
+                shutil.copy2(target, saved)
+    else:
+        # the background pack keeps pak02; the user's packs start after it
+        target = _free_pak(folder, 3)
+        # which files another pack in the folder also changes: Dota uses one of them, not both
+        for other in sorted(folder.glob("pak*_dir.vpk")):
+            if other.name == "pak01_dir.vpk":
+                continue  # Valve's own pack of the language (voices)
+            common = mine & _pack_paths(other)
+            if common:
+                overlaps.append({"pack": other.name, "files": len(common), "example": sorted(common)[0]})
+
     tmp = target.with_name(target.name + ".drafter-tmp")
     if src:
         shutil.copyfile(src, tmp)
@@ -486,8 +536,11 @@ def install_pack(account_id: int | None, data: bytes | Path, name: str) -> dict:
         raise ModError("VPK записался с ошибкой: убрал его, попробуй ещё раз")
     entry = {"id": sha[:12], "name": Path(name).name[:120] or target.name, "path": str(target), "sha256": sha,
              "bytes": size, "files": info["files"], "top": info["top"], "language": language, "time": time.time()}
-    # A missing or replaced file may have left an entry with this same content ID.
-    m["packs"] = [p for p in m.get("packs", []) if p["id"] != entry["id"]] + [entry]
+    if map_name:
+        entry["kind"] = "map"
+        entry["map_name"] = map_name
+    # Drop any superseded terrain at the same map path or stale record with the same ID.
+    m["packs"] = [p for p in m.get("packs", []) if p["id"] != entry["id"] and p["id"] not in replaced_ids] + [entry]
     _save_manifest(m)
     return {**entry, "overlaps": overlaps}
 
@@ -523,7 +576,7 @@ def install_zip(account_id: int | None, path: Path, name: str) -> dict:
                 with z.open(i) as src, part.open("wb") as dst:
                     shutil.copyfileobj(src, dst, 1 << 20)
                 label = f"{Path(name).stem} · {Path(i.filename).name}" if len(members) > 1 else Path(name).stem
-                done.append(install_pack(account_id, part, label))
+                done.append(install_pack(account_id, part, label, source_hint=i.filename))
             except (ModError, zipfile.BadZipFile, RuntimeError, OSError) as e:
                 errors.append(f"{Path(i.filename).name}: {e}")
             finally:
@@ -543,6 +596,10 @@ def _remove_pack_file(entry: dict) -> None:
     path = Path(entry["path"])
     if path.exists() and _file_sha(path) == entry["sha256"]:
         path.unlink()  # a file someone changed or replaced since is left alone
+    if entry.get("kind") == "map" and entry.get("map_name"):
+        saved = backup_dir() / f"{path.parent.parent.name}__maps__{entry['map_name']}"
+        if saved.exists() and not path.exists():
+            shutil.move(str(saved), path)
 
 
 @_locked
@@ -584,7 +641,7 @@ def _sweep_temp_files(dota: Path | None) -> int:
     if not dota:
         return 0
     swept = 0
-    for pattern_dir in [*(dota / "game").glob("dota_*"), _fonts_dir(dota)]:
+    for pattern_dir in [*(dota / "game").glob("dota_*"), *(dota / "game").glob("dota_*/maps"), _fonts_dir(dota)]:
         if not pattern_dir.is_dir():
             continue
         for tmp in pattern_dir.glob("*.drafter-tmp"):

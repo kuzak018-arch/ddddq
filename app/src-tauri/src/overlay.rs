@@ -22,6 +22,11 @@ pub struct OverlayState {
     /// the effect and tint last applied, and whether the window has its shadow (rounded corners)
     effect: Mutex<Option<(String, u8)>>,
     shadow: Mutex<bool>,
+    /// True while «Тестовый режим HUD» is open so widgets can be dragged & scaled outside a match.
+    pub test_mode: Mutex<bool>,
+    /// Serializes async widget window creation/destruction so rapid state changes can never race
+    /// and spawn an orphaned duplicate Win32 HWND (e.g. duplicate w-media).
+    widget_lock: tauri::async_runtime::Mutex<()>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -40,10 +45,15 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     app.get_webview_window(LABEL).ok_or_else(|| "окно оверлея не найдено".to_string())
 }
 
-/// Widgets take the mouse only while the overlay is shown and managed (its click-through off).
+/// Widgets take the mouse while the overlay is shown and managed (its click-through off),
+/// or whenever «Тестовый режим HUD» is active so they can be arranged outside a match.
 fn widgets_interactive(app: &AppHandle) -> bool {
+    let st = app.state::<OverlayState>();
+    if *st.test_mode.lock().unwrap() {
+        return true;
+    }
     let visible = window(app).ok().and_then(|w| w.is_visible().ok()).unwrap_or(false);
-    visible && !*app.state::<OverlayState>().click_through.lock().unwrap()
+    visible && !*st.click_through.lock().unwrap()
 }
 
 fn sync_widgets(app: &AppHandle) {
@@ -204,6 +214,8 @@ pub async fn widget_show(app: AppHandle, label: String, show: bool) -> Result<()
     if !WIDGETS.contains(&label.as_str()) {
         return Err(format!("нет такого виджета: {label}"));
     }
+    let st = app.state::<OverlayState>();
+    let _guard = st.widget_lock.lock().await;
     let existing = app.get_webview_window(&label);
     if !show {
         if let Some(w) = existing {
@@ -215,9 +227,6 @@ pub async fn widget_show(app: AppHandle, label: String, show: bool) -> Result<()
         Some(w) => w,
         None => build_widget(&app, &label)?,
     };
-    if w.is_visible().unwrap_or(false) {
-        return Ok(());
-    }
     let interactive = widgets_interactive(&app);
     if label == "w-media" {
         let _ = w.set_ignore_cursor_events(false);
@@ -226,9 +235,18 @@ pub async fn widget_show(app: AppHandle, label: String, show: bool) -> Result<()
     } else {
         let _ = w.set_ignore_cursor_events(!interactive);
     }
+    if w.is_visible().unwrap_or(false) {
+        return Ok(());
+    }
     show_keeping_focus(&w)?;
     let _ = w.set_always_on_top(true);
     Ok(())
+}
+
+#[tauri::command]
+pub fn widget_set_test_mode(app: AppHandle, on: bool) {
+    *app.state::<OverlayState>().test_mode.lock().unwrap() = on;
+    sync_widgets(&app);
 }
 
 #[tauri::command]

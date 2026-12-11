@@ -109,7 +109,12 @@ interface UiState {
     widgets: Partial<Record<WidgetKind, boolean>>; // small windows over the HUD in a match (lib/widgets.ts widgetOn)
     alerts?: Partial<Record<AlertEventKey, boolean>>; // per-event toggles for the above-skills alert strip (GSI)
     syncDotaBuild?: boolean; // prefer the user's active Dota 2 guide (herobuilds.cfg / .build) over Stratz
-    mediaBar?: boolean; // compact SoundCloud / Windows media track switcher inside the overlay
+    mediaBar?: boolean; // legacy toggle kept for migration to widgets.media
+    mediaCompact?: boolean; // collapse w-media to cover art until hovered
+    widgetScale?: number; // global widget scale (0.65..1.35, default 0.9)
+    widgetScales?: Partial<Record<WidgetKind, number>>; // per-widget scale overrides (0.65..1.35)
+    testWidgets?: boolean; // show sample HUD widgets outside a match for easy arranging
+    pinnedItems?: { key: string; name: string }[]; // 1-click counter items pinned to the front of the match plan
   };
   go: (page: Page) => void;
   openHero: (id: number) => void;

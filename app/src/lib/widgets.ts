@@ -27,6 +27,60 @@ export const WIDGET_SHORT: Record<WidgetKind, string> = {
 };
 /** On unless turned off: the widgets added later are on for those who never touched them. */
 export const widgetOn = (on: Partial<Record<WidgetKind, boolean>> | undefined, k: WidgetKind) => on?.[k] ?? true;
+
+export const DEFAULT_WIDGET_SCALE: Partial<Record<WidgetKind, number>> = {
+  timers: 0.85,
+};
+
+export function clampWidgetScale(v: number): number {
+  return Math.round(Math.max(0.6, Math.min(1.3, v)) * 100) / 100;
+}
+
+export function widgetScaleOf(
+  ov: { widgetScale?: number; widgetScales?: Partial<Record<WidgetKind, number>> } | undefined,
+  kind: WidgetKind,
+): number {
+  const per = ov?.widgetScales?.[kind];
+  if (typeof per === 'number' && Number.isFinite(per)) return clampWidgetScale(per);
+  if (typeof ov?.widgetScale === 'number' && Number.isFinite(ov.widgetScale)) return clampWidgetScale(ov.widgetScale);
+  return DEFAULT_WIDGET_SCALE[kind] ?? 1;
+}
+
+export interface WidgetPreset {
+  id: 'minimal' | 'full' | 'stream';
+  label: string;
+  hint: string;
+  widgets: Record<WidgetKind, boolean>;
+  widgetScale: number;
+  mediaCompact: boolean;
+}
+
+export const WIDGET_PRESETS: WidgetPreset[] = [
+  {
+    id: 'minimal',
+    label: 'Минимал',
+    hint: 'Только таймеры Доты, напоминания над скиллами и плеер',
+    widgets: { timers: true, alerts: true, media: true, now: false, gold: false, creeps: false, networth: false },
+    widgetScale: 0.82,
+    mediaCompact: false,
+  },
+  {
+    id: 'full',
+    label: 'Полный HUD',
+    hint: 'Все 7 виджетов: таймеры, скилл, золото, крипы, нетворс, стаки, плеер',
+    widgets: { timers: true, now: true, gold: true, creeps: true, networth: true, alerts: true, media: true },
+    widgetScale: 0.88,
+    mediaCompact: false,
+  },
+  {
+    id: 'stream',
+    label: 'Под стрим',
+    hint: 'Аккуратный HUD для записи/стрима + компактный плеер-обложка',
+    widgets: { timers: true, gold: true, networth: true, alerts: true, media: true, now: false, creeps: false },
+    widgetScale: 0.82,
+    mediaCompact: true,
+  },
+];
 // window sizes in overlay.rs build_widget (the content sits at the bottom of the window)
 const SIZE: Record<WidgetKind, { w: number; h: number }> = {
   timers: { w: 300, h: 156 },
@@ -49,6 +103,9 @@ export const widgetKind = (): WidgetKind | null => {
 
 export const showWidget = (kind: WidgetKind, show: boolean) =>
   isTauri() ? invoke('widget_show', { label: `w-${kind}`, show }).catch(() => {}) : Promise.resolve();
+
+export const setWidgetTestMode = (on: boolean) =>
+  isTauri() ? invoke('widget_set_test_mode', { on }).catch(() => {}) : Promise.resolve();
 
 export const snapWidget = (kind: WidgetKind) =>
   isTauri() ? invoke<boolean>('widget_snap', { label: `w-${kind}` }).catch(() => false) : Promise.resolve(false);

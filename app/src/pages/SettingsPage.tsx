@@ -23,7 +23,7 @@ import { PAGE_ANIMS, replayPageIn } from '../lib/pageAnim';
 import { play } from '../lib/sounds';
 import { autostartEnabled, setAutostart } from '../lib/tray';
 import { loadBackgroundFile, saveBackgroundFile, saveFile } from '../state/bgstore';
-import { resetWidgetPlaces, WIDGET_KINDS, WIDGET_NAMES, widgetOn } from '../lib/widgets';
+import { resetWidgetPlaces, WIDGET_KINDS, WIDGET_NAMES, WIDGET_PRESETS, widgetOn } from '../lib/widgets';
 import { ALERT_EVENT_LABELS, alertEventOn, useUi, type AppLayout, type Effect, type SettingsSection, type Theme } from '../state/ui';
 
 /**
@@ -922,13 +922,50 @@ function OverlayCard() {
             label={WIDGET_NAMES[k]}
           />
         ))}
+        <Slider
+          label="Масштаб виджетов (также можно менять на каждом виджете отдельно кнопками − / +)"
+          value={Math.round((ov.widgetScale ?? 0.9) * 100)}
+          min={65}
+          max={125}
+          step={5}
+          format={(v) => `${v}%`}
+          onChange={(v) => setOv({ widgetScale: v / 100, widgetScales: {} })}
+        />
+        <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+          {WIDGET_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="btn btn--sm"
+              title={p.hint}
+              onClick={() =>
+                setOv({
+                  widgets: { ...p.widgets },
+                  widgetScale: p.widgetScale,
+                  widgetScales: {},
+                  mediaCompact: p.mediaCompact,
+                })
+              }
+            >
+              Пресет: {p.label}
+            </button>
+          ))}
+        </div>
         <p className="hint">
-          Клики проходят сквозь виджеты в игру. Чтобы передвинуть виджет или нажать «убит» у Рошана, открой оверлей и выключи сквозные клики ({ov.interact}) —
-          тогда виджеты можно тянуть мышью, место запоминается. Нужен режим Доты «Окно без рамки» или «Полноэкранный в окне».
+          Клики проходят сквозь виджеты в игру (кроме плеера — он всегда кликабельный). Чтобы спокойно расставить и подогнать размер виджетов вне матча, включи «Тестовый режим HUD» ниже.
         </p>
-        <button className="btn btn--sm" onClick={() => resetWidgetPlaces()}>
-          Расставить виджеты заново (при следующем показе)
-        </button>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <button
+            type="button"
+            className={`btn btn--sm ${ov.testWidgets ? 'btn--accent' : ''}`}
+            onClick={() => setOv({ testWidgets: !ov.testWidgets })}
+          >
+            {ov.testWidgets ? '✓ Закрыть тестовый режим HUD' : 'Расставить виджеты сейчас (тест HUD)'}
+          </button>
+          <button type="button" className="btn btn--sm" onClick={() => resetWidgetPlaces()}>
+            Расставить виджеты заново
+          </button>
+        </div>
       </div>
       <div className="field">
         <span className="label">Тайминги карты (GSI) — что напоминать над скиллами</span>
