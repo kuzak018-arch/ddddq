@@ -32,7 +32,7 @@ PROVIDERS = {
         "label": "Google AI Studio (бесплатно, без карты · Gemini Flash)",
         "env": "AI_GEMINI_KEY",
         "default_model": "gemini-2.5-flash",
-        "fallback_model": "gemini-2.0-flash",
+        "fallback_models": ["gemini-2.5-flash-lite", "gemini-flash-latest"],
         "signup": "https://aistudio.google.com/apikey",
     },
     "openrouter": {
@@ -290,24 +290,131 @@ def _call_openai_compat(url: str, key: str, model: str, sys_msg: str, user_msg: 
     with httpx.Client(timeout=20.0) as http:
         r = http.post(url, headers=headers, json=payload)
         if r.status_code >= 400:
-            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:220]}")
+            raise RuntimeError(_friendly_api_error(r.status_code, r.text))
         data = r.json()
         return str(data["choices"][0]["message"]["content"])
 
 
-def _call_gemini(key: str, model: str, sys_msg: str, user_msg: str) -> str:
+_DISCOVERED_GEMINI_MODEL: str | None = None
+
+
+def _friendly_api_error(status_code: int, body: str) -> str:
+    low = body.lower()
+    if "user location is not supported" in low or "location is not supported" in low:
+        return "Google Gemini недоступен в твоём регионе без VPN — переключись на бесплатный Groq или включи VPN"
+    if status_code == 429 or "resource_exhausted" in low or "quota" in low:
+        return "Исчерпан временный лимит бесплатного тарифа (429) — попробуй через 30 сек"
+    if status_code in (401, 403) or "api_key_invalid" in low or "api key not valid" in low:
+        return "Ключ не принят сервером (проверь ключ в Настройках → ИИ-коуч)"
+    try:
+        j = json.loads(body)
+        msg = (j.get("error") or {}).get("message") if isinstance(j, dict) else None
+        if msg:
+            return f"HTTP {status_code}: {str(msg)[:150]}"
+    except ValueError:
+        pass
+    return f"HTTP {status_code}: {body[:140]}"
+
+
+def _discover_gemini_model(http: httpx.Client, key: str) -> str | None:
+    """Query Google AI Studio's /v1beta/models once to find a live free Flash model if defaults 404."""
+    global _DISCOVERED_GEMINI_MODEL
+    if _DISCOVERED_GEMINI_MODEL:
+        return _DISCOVERED_GEMINI_MODEL
+    try:
+        r = http.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}")
+        if r.status_code >= 400:
+            return None
+        models = r.json().get("models") or []
+    except Exception:
+        return None
+    candidates: list[str] = []
+    for m in models:
+        if not isinstance(m, dict):
+            continue
+        methods = m.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        name = str(m.get("name") or "").removeprefix("models/")
+        low = name.lower()
+        if "flash" in low and "image" not in low and "audio" not in low and "tts" not in low and "live" not in low and "embedding" not in low:
+            candidates.append(name)
+    if not candidates:
+        return None
+    # Prefer newest non-lite stable flash (e.g. gemini-2.5-flash, gemini-3-flash, etc.)
+    def _rank(n: str) -> tuple[int, int, str]:
+        is_preview = 1 if ("preview" in n or "exp" in n) else 0
+        is_lite = 1 if "lite" in n else 0
+        return (is_preview, is_lite, n)
+
+    candidates.sort(key=lambda n: (_rank(n)[0], _rank(n)[1]))
+    # Among same stability/tier, pick lexicographically highest version (2.5 > 2.0, 3.0 > 2.5)
+    best_tier = (_rank(candidates[0])[0], _rank(candidates[0])[1])
+    same_tier = [c for c in candidates if (_rank(c)[0], _rank(c)[1]) == best_tier]
+    _DISCOVERED_GEMINI_MODEL = sorted(same_tier)[-1]
+    return _DISCOVERED_GEMINI_MODEL
+
+
+def _call_gemini_once(http: httpx.Client, key: str, model: str, sys_msg: str, user_msg: str) -> tuple[int, str, str]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+    gen_cfg: dict[str, Any] = {
+        "temperature": 0.35,
+        "maxOutputTokens": 900,
+        "responseMimeType": "application/json",
+    }
+    if "2.5" in model:
+        gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
     payload = {
         "systemInstruction": {"parts": [{"text": sys_msg}]},
         "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
-        "generationConfig": {"temperature": 0.35, "maxOutputTokens": 700, "responseMimeType": "application/json"},
+        "generationConfig": gen_cfg,
     }
-    with httpx.Client(timeout=20.0) as http:
+    r = http.post(url, json=payload)
+    # Retry cleanly without thinkingConfig if a model rejects the field with HTTP 400
+    if r.status_code == 400 and "thinkingConfig" in gen_cfg and "thinking" in r.text.lower():
+        gen_cfg.pop("thinkingConfig", None)
         r = http.post(url, json=payload)
-        if r.status_code >= 400:
-            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:220]}")
-        data = r.json()
-        return str(data["candidates"][0]["content"]["parts"][0]["text"])
+    if r.status_code >= 400:
+        return r.status_code, "", r.text
+    data = r.json()
+    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+    return r.status_code, text, ""
+
+
+def _call_gemini(key: str, model: str, sys_msg: str, user_msg: str) -> tuple[str, str]:
+    """Call Google Gemini with automatic fallback across live Flash models & dynamic discovery."""
+    fallbacks = list(PROVIDERS["gemini"].get("fallback_models") or [])
+    order: list[str] = []
+    for m in [model, _DISCOVERED_GEMINI_MODEL, *fallbacks]:
+        if m and m not in order:
+            order.append(m)
+
+    first_err: tuple[int, str] | None = None
+    had_404 = False
+    with httpx.Client(timeout=20.0) as http:
+        for m in order:
+            code, text, err_body = _call_gemini_once(http, key, m, sys_msg, user_msg)
+            if code < 400 and text.strip():
+                return text, m
+            if first_err is None:
+                first_err = (code, err_body)
+            if code == 404:
+                had_404 = True
+                continue
+            # Fatal auth/region errors won't be fixed by switching models
+            low = err_body.lower()
+            if code in (401, 403) or "location is not supported" in low or "api_key_invalid" in low:
+                raise RuntimeError(_friendly_api_error(code, err_body))
+        if had_404:
+            disc = _discover_gemini_model(http, key)
+            if disc and disc not in order:
+                code, text, err_body = _call_gemini_once(http, key, disc, sys_msg, user_msg)
+                if code < 400 and text.strip():
+                    return text, disc
+                first_err = (code, err_body)
+    code, body = first_err or (500, "пустой ответ модели")
+    raise RuntimeError(_friendly_api_error(code, body))
 
 
 def coach(
@@ -350,15 +457,7 @@ def coach(
 
     try:
         if active == "gemini":
-            try:
-                raw = _call_gemini(key, model, sys_msg, user_msg)
-            except RuntimeError:
-                fb = str(meta.get("fallback_model") or "gemini-2.0-flash")
-                if fb != model:
-                    model = fb
-                    raw = _call_gemini(key, model, sys_msg, user_msg)
-                else:
-                    raise
+            raw, model = _call_gemini(key, model, sys_msg, user_msg)
         else:
             extra = {"HTTP-Referer": "https://github.com/kuzak018-arch/ddddq", "X-Title": "Dota Drafter"} if active == "openrouter" else None
             raw = _call_openai_compat(str(meta["url"]), key, model, sys_msg, user_msg, extra)
@@ -395,9 +494,9 @@ def test_connection() -> dict:
     model = os.getenv("AI_MODEL", "").strip() or str(meta["default_model"])
     try:
         if active == "gemini":
-            _call_gemini(key, model, "Reply with JSON: {\"ok\": true}", "ping")
+            _, model = _call_gemini(key, model, "Reply with JSON: {\"ok\": true}", "ping")
         else:
             _call_openai_compat(str(meta["url"]), key, model, "Reply with OK.", "ping")
         return {"ok": True, "provider": active, "model": model, "message": f"Ключ работает ({active} · {model})!"}
     except Exception as e:
-        return {"ok": False, "provider": active, "model": model, "message": f"Ошибка ключа: {str(e)[:180]}"}
+        return {"ok": False, "provider": active, "model": model, "message": f"Ошибка ключа: {str(e)[:200]}"}

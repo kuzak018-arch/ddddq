@@ -82,13 +82,15 @@ export function AiCoachCard({
   const badge = PROVIDER_BADGE[res?.provider ?? st.data?.active ?? 'local'] ?? 'ИИ';
   const canAsk = !!hero || enemies.length > 0 || allies.length > 0;
 
+  const isCloudActive = res ? res.provider !== 'local' : !!st.data?.has_cloud_key;
+
   return (
     <section className={`ov-card ai-coach ${compact ? 'ai-coach--compact' : ''}`}>
       <div className="ai-coach__head">
         <span className="kicker ai-coach__kicker">
           <Ti icon={Sparkles} />
           ИИ-коуч
-          <span className={`ai-coach__badge ${st.data?.has_cloud_key ? 'is-cloud' : ''}`}>
+          <span className={`ai-coach__badge ${isCloudActive ? 'is-cloud' : ''}`}>
             <i className="ai-coach__dot" aria-hidden />
             {badge}
           </span>
