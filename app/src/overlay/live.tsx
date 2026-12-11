@@ -69,9 +69,11 @@ export function useDotaGuide(hero: number | null, enabled: boolean) {
   });
 }
 
+const EMPTY_PINS: { key: string; name: string }[] = [];
+
 export function togglePinnedItem(key: string, name: string): void {
   const ui = useUi.getState();
-  const cur = ui.overlay.pinnedItems ?? [];
+  const cur = ui.overlay.pinnedItems ?? EMPTY_PINS;
   const exists = cur.some((x) => x.key === key);
   const next = exists ? cur.filter((x) => x.key !== key) : [{ key, name }, ...cur];
   ui.set({ overlay: { ...ui.overlay, pinnedItems: next } });
@@ -84,7 +86,7 @@ export function useBuildPlan() {
   const d = useDraft();
   const req = useDraftRequest();
   const syncDotaBuild = useUi((s) => s.overlay.syncDotaBuild !== false);
-  const pinnedItems = useUi((s) => s.overlay.pinnedItems ?? []);
+  const pinnedItems = useUi((s) => s.overlay.pinnedItems) ?? EMPTY_PINS;
   const allies = picked(d.allies);
   const me = useMe(req);
   const hero = me ?? allies[0] ?? null;

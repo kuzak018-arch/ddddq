@@ -218,6 +218,14 @@ html.is-overlay body {
 .is-overlay .hero-search__field input {
   font-size: 13px;
 }
+.is-overlay .hero-search__list--portal {
+  background: rgba(13, 17, 26, 0.96);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-theme='light'].is-overlay .hero-search__list--portal {
+  background: rgba(250, 251, 254, 0.98);
+}
 
 /* the draft in two rows of five portraits, then the chances */
 .ov-board {

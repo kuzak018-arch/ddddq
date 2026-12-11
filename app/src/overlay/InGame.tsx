@@ -289,10 +289,12 @@ export function NightNote({ night, nightIn, me, enemies }: { night: boolean; nig
   );
 }
 
+const EMPTY_PINS: { key: string; name: string }[] = [];
+
 /** «Что купить именно в этой катке»: 2–3 главных контр-предмета под текущий пик врагов. */
 export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: number[]; pos: number; compact?: boolean }) {
   const heroes = useHeroes().data;
-  const pinned = useUi((s) => s.overlay.pinnedItems ?? []);
+  const pinned = useUi((s) => s.overlay.pinnedItems) ?? EMPTY_PINS;
   if (!enemies.length || !heroes) return null;
   const briefs: HeroBrief[] = enemies
     .map((id) => heroes.byId.get(id))

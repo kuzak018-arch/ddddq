@@ -455,10 +455,12 @@ function TopVsBuild({ vs, title }: { vs: TopVs; title: React.ReactNode }) {
   );
 }
 
+const EMPTY_PINS: { key: string; name: string }[] = [];
+
 function BuildMode() {
   const { d, req, allies, hero, build, dotaGuide, syncDotaBuild, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
   const hints = useUi((s) => s.overlay.hints);
-  const pinned = useUi((s) => s.overlay.pinnedItems ?? []);
+  const pinned = useUi((s) => s.overlay.pinnedItems) ?? EMPTY_PINS;
   const toggleDotaSync = () => {
     const ov = useUi.getState().overlay;
     useUi.getState().set({ overlay: { ...ov, syncDotaBuild: !syncDotaBuild } });
