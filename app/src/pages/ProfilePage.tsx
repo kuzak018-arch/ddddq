@@ -35,6 +35,7 @@ import { HeroSearch } from '../components/HeroSearch';
 import { Ti } from '../components/Icons';
 import { MatchHistory } from '../components/MatchHistory';
 import { MatchRuin } from '../components/MatchRuin';
+import { MmrAuditCard } from '../components/MmrAuditCard';
 import { MyHistory } from '../components/MyHistory';
 import { MyStats } from '../components/MyStats';
 import { type ProfileTab, useNav } from '../state/nav';
@@ -196,12 +197,15 @@ export function ProfilePage() {
               />
             )}
             {tab === 'stats' && (
-              <MyStats
-                onAnalyze={(id) => {
-                  setRuinId(id);
-                  setTab('ruin');
-                }}
-              />
+              <>
+                <MmrAuditCard />
+                <MyStats
+                  onAnalyze={(id) => {
+                    setRuinId(id);
+                    setTab('ruin');
+                  }}
+                />
+              </>
             )}
             {tab === 'search' && <PlayerSearch />}
             {tab === 'pool' && !p && !prof.error && <Empty>Загрузка пула…</Empty>}

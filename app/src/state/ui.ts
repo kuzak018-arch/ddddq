@@ -97,6 +97,9 @@ interface UiState {
   gameMods: boolean;
   /** «Оформление»: which tool is open. */
   lookTab: 'grids' | 'configs' | 'background' | 'font' | 'packs' | 'd2pfx' | 'workshop' | 'downloads';
+  /** Personal hero pool per position (1..5) and filter toggle for Drafter + Overlay. */
+  myPool?: Partial<Record<1 | 2 | 3 | 4 | 5, number[]>>;
+  poolOnly?: boolean;
   overlay: {
     toggle: string;      // global hotkey: show/hide
     interact: string;    // global hotkey: click-through on/off

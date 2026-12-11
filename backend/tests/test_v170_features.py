@@ -1,0 +1,121 @@
+"""Tests for v1.7.0 features: AI Coach (local + item validation), Personal MMR Leaks Audit,
+Live Power Spikes, and 1-Click VPK Mod Profiles."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from drafter import ai_coach, ingame, me_audit
+from drafter.api import app as api
+from drafter.game_mods import install as gm_install, profiles as gm_profiles, vpk
+
+
+def test_ai_coach_local_and_item_validation(monkeypatch):
+    monkeypatch.setenv("DRAFTER_NO_NET", "1")
+    res = ai_coach.coach(hero_id=1, pos=1, allies=[1, 2], enemies=[44, 17, 26], owned=["power_treads"], clock=720, mode="game")
+    assert res["provider"] == "local"
+    assert res["summary"]
+    assert len(res["plan"]) >= 1
+
+    # Retired items (eternal_shroud, javelin) must be stripped by _validate_items
+    validated = ai_coach._validate_items([
+        {"key": "eternal_shroud", "name": "Eternal Shroud", "reason": "removed"},
+        {"key": "javelin", "name": "Javelin", "reason": "removed"},
+        {"key": "black_king_bar", "name": "Black King Bar", "timing": "~20 мин", "reason": "против стана"},
+    ])
+    assert [x["key"] for x in validated] == ["black_king_bar"]
+
+
+def test_me_audit_detects_climbers_leakers_and_high_deaths(monkeypatch):
+    matches = []
+    # 10 wins on hero 150 (low deaths, fast games)
+    for i in range(10):
+        matches.append({
+            "hero_id": 150,
+            "player_slot": 0,
+            "radiant_win": True,
+            "duration": 1800,
+            "kills": 12,
+            "deaths": 3,
+            "assists": 10,
+            "start_time": 1796000000 - i * 3600,
+            "party_size": 1,
+        })
+    # 8 losses on hero 14 (high deaths, late games)
+    for i in range(8):
+        matches.append({
+            "hero_id": 14,
+            "player_slot": 0,
+            "radiant_win": False,
+            "duration": 3100,
+            "kills": 3,
+            "deaths": 11,
+            "assists": 7,
+            "start_time": 1795900000 - i * 3600,
+            "party_size": 1,
+        })
+    monkeypatch.setattr(me_audit.me, "load", lambda: {"matches": matches})
+    res = me_audit.audit(limit=50)
+    assert res["available"] is True
+    assert res["games"] == 18 and res["wins"] == 10
+    assert res["climbers"][0]["hero"] == 150
+    assert res["leakers"][0]["hero"] == 14
+    assert any(l["kind"] == "hero" for l in res["leaks"])
+    assert any(l["kind"] == "deaths" for l in res["leaks"])
+
+
+def test_ingame_power_spikes_detects_early_blink_and_enemy_bkb_window():
+    items = {"blink": {"dname": "Blink Dagger", "cost": 2250}}
+    spikes = ingame.power_spikes({"clock": 12 * 60, "level": 12, "items": ["blink"]}, items)
+    ids = {s["id"] for s in spikes}
+    assert "item-blink" in ids
+    assert "lvl-12" in ids
+
+    enemy_bkb = ingame.power_spikes({"clock": 20 * 60, "level": 14, "items": []}, items)
+    assert any(s["id"] == "enemy-bkb" for s in enemy_bkb)
+
+
+def test_mod_profiles_save_apply_and_delete(monkeypatch, tmp_path):
+    dota = tmp_path / "dota 2 beta"
+    (dota / "game" / "dota" / "cfg").mkdir(parents=True)
+    (dota / "game" / "dota" / "cfg" / "boot.vcfg").write_text('"AudioLanguage" "russian"\n', encoding="utf-8")
+    (dota / "game" / "dota_russian").mkdir(parents=True)
+
+    monkeypatch.setattr(gm_install, "root", lambda: tmp_path / "mods_data")
+    monkeypatch.setattr(gm_install.dota_paths, "dota_path", lambda: dota)
+    monkeypatch.setattr(gm_install.hero_grid, "dota_running", lambda: False)
+
+    # Install a terrain VPK + a regular VPK
+    terrain_blob = vpk.build_vpk([("maps/dota.vmap_c", b"winter-map-bytes")])
+    skin_blob = vpk.build_vpk([("particles/custom_fx.vpcf_c", b"fx-bytes")])
+    gm_install.install_pack(None, terrain_blob, "Winter.vpk", source_hint="maps/dota.vpk")
+    gm_install.install_pack(None, skin_blob, "FX.vpk")
+
+    saved = gm_profiles.save_profile("Зима + Эффекты")
+    assert saved["pack_count"] == 2
+    assert len(gm_profiles.list_profiles()) == 1
+
+    # Remove all mods, then re-apply profile in 1 click
+    gm_install.remove_all()
+    assert not (dota / "game" / "dota_russian" / "maps" / "dota.vpk").exists()
+
+    applied = gm_profiles.apply_profile(saved["id"], None)
+    assert applied["applied"]["packs"] == 2
+    assert (dota / "game" / "dota_russian" / "maps" / "dota.vpk").is_file()
+
+    assert gm_profiles.delete_profile(saved["id"]) is True
+    assert gm_profiles.list_profiles() == []
+
+
+def test_v170_http_endpoints(monkeypatch):
+    monkeypatch.delenv("DRAFTER_TOKEN", raising=False)
+    monkeypatch.setenv("DRAFTER_NO_NET", "1")
+    with TestClient(api.app) as c:
+        r1 = c.get("/ai/status")
+        assert r1.status_code == 200 and "active" in r1.json()
+        r2 = c.post("/ai/coach", json={"hero": 1, "pos": 1, "allies": [1], "enemies": [44], "mode": "game"})
+        assert r2.status_code == 200 and "plan" in r2.json()
+        r3 = c.get("/mods/profiles")
+        assert r3.status_code == 200 and "profiles" in r3.json()

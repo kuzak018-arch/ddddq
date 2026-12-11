@@ -847,7 +847,8 @@ def d2pfx_install(mod_id: str, accept: bool = False):
 
 LINK_HOSTS = ("stratz.com", "www.dotabuff.com", "dotabuff.com", "www.opendota.com", "opendota.com",
               "steamcommunity.com", "gridstudio.me", "github.com", "t.me", "h6rd.github.io",
-              "youtube.com", "www.youtube.com", "youtu.be")
+              "youtube.com", "www.youtube.com", "youtu.be",
+              "console.groq.com", "aistudio.google.com", "openrouter.ai", "platform.openai.com")
 
 
 class OpenUrlIn(BaseModel):
@@ -1946,6 +1947,113 @@ def media_send_control(body: MediaControlIn):
 @app.post("/media/volume")
 def media_set_volume(body: MediaVolumeIn):
     return media_control.set_volume(body.volume, body.muted)
+
+
+# ---------- AI Coach (Groq / Google Gemini AI Studio / OpenRouter / OpenAI / Local) ------------
+
+class AiSettingsIn(BaseModel):
+    provider: str | None = Field(None, pattern=r"^(auto|groq|gemini|openrouter|openai|local)$")
+    model: str | None = Field(None, max_length=120)
+    groq_key: str | None = Field(None, max_length=300)
+    gemini_key: str | None = Field(None, max_length=300)
+    openrouter_key: str | None = Field(None, max_length=300)
+    openai_key: str | None = Field(None, max_length=300)
+
+
+class AiCoachIn(BaseModel):
+    hero: int | None = None
+    pos: int = Field(1, ge=1, le=5)
+    allies: list[int] = Field(default_factory=list)
+    enemies: list[int] = Field(default_factory=list)
+    mode: str = Field("game", pattern=r"^(draft|game)$")
+
+
+@app.get("/ai/status")
+def ai_status():
+    from .. import ai_coach
+    return ai_coach.status()
+
+
+@app.post("/ai/settings")
+def ai_save_settings(body: AiSettingsIn):
+    from .. import ai_coach
+    return ai_coach.save_settings(
+        provider=body.provider,
+        model=body.model,
+        groq_key=body.groq_key,
+        gemini_key=body.gemini_key,
+        openrouter_key=body.openrouter_key,
+        openai_key=body.openai_key,
+    )
+
+
+@app.post("/ai/test")
+def ai_test():
+    from .. import ai_coach
+    return ai_coach.test_connection()
+
+
+@app.post("/ai/coach")
+def ai_coach_analyze(body: AiCoachIn):
+    from .. import ai_coach
+    live = _live()
+    return ai_coach.coach(
+        hero_id=body.hero or (live.get("hero_id") if live else None),
+        pos=body.pos,
+        allies=body.allies[:5],
+        enemies=body.enemies[:5],
+        owned=list(live.get("items") or []) if live else [],
+        clock=live.get("clock") if live else None,
+        gold=live.get("gold") if live else None,
+        mode=body.mode,
+    )
+
+
+# ---------- Personal MMR Leaks Audit (me_audit.py) ---------------------------------------------
+
+@app.get("/me/audit")
+def me_personal_audit(limit: int = Query(80, ge=20, le=200)):
+    from .. import me_audit
+    return me_audit.audit(limit=limit)
+
+
+# ---------- 1-Click VPK Mod Profiles (game_mods/profiles.py) -----------------------------------
+
+class ModProfileIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+@app.get("/mods/profiles")
+def mods_profiles_list():
+    from ..game_mods import profiles as gm_profiles
+    return {"profiles": gm_profiles.list_profiles()}
+
+
+@app.post("/mods/profiles")
+def mods_profiles_save(body: ModProfileIn):
+    from ..game_mods import install as gm_install, profiles as gm_profiles
+    try:
+        return gm_profiles.save_profile(body.name)
+    except gm_install.ModError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/mods/profiles/{profile_id}/apply")
+def mods_profiles_apply(profile_id: str):
+    from ..game_mods import install as gm_install, profiles as gm_profiles
+    try:
+        return gm_profiles.apply_profile(profile_id, config.settings().account_id)
+    except gm_install.ModError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/mods/profiles/{profile_id}")
+def mods_profiles_delete(profile_id: str):
+    from ..game_mods import install as gm_install, profiles as gm_profiles
+    try:
+        return {"deleted": gm_profiles.delete_profile(profile_id)}
+    except gm_install.ModError as e:
+        raise HTTPException(400, str(e))
 
 
 class DiscordRpcIn(BaseModel):

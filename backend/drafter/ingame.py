@@ -329,12 +329,78 @@ def mark_skip(key: str, live: dict | None, undo: bool = False) -> list[str]:
         return _marks["skip"]
 
 
+# Benchmark minutes for major item power spikes (used to detect ahead-of-tempo spikes in live GSI)
+SPIKE_ITEMS: dict[str, tuple[float, str]] = {
+    "blink": (14.5, "Пик инициации — ищи смок и быстрый фраг"),
+    "orchid": (16.5, "Пик соло-килов до вражеских диспелов"),
+    "witch_blade": (14.0, "Сильный темповый урон — дави мидгейм"),
+    "black_king_bar": (22.5, "Пик драки — можно смело заходить в тимфайт / Рошана"),
+    "manta": (21.0, "Пик диспела и пуша — форсируй объекты"),
+    "radiance": (19.0, "Ранний Radiance — задави карту до вражеских BKB"),
+    "desolator": (17.5, "Сильный урон по вышкам и Рошану"),
+    "diffusal_blade": (15.5, "Пик по мане и замедлению — ломай линии"),
+    "ultimate_scepter": (24.0, "Ключевой Аганим — реализуй усиленный скилл в драке"),
+    "aghanims_shard": (17.5, "Шард готов — проверь новое усиление в стычке"),
+    "shivas_guard": (25.0, "Сильная аура против хила и физ-урона"),
+    "spirit_vessel": (14.5, "Ранний Vessel — ломай вражеский хил"),
+    "rod_of_atos": (15.0, "Ранний контроль — лови мобильных коров"),
+    "mage_slayer": (15.5, "Анти-магия готова — смелее дерись против прокастов"),
+    "blade_mail": (14.5, "Пик размена — форсируй стычки"),
+}
+
+
+def power_spikes(live: dict | None, items: dict) -> list[dict]:
+    """Detect active live power spikes (early key item / level milestone) and enemy timing windows."""
+    if not live or live.get("clock") is None:
+        return []
+    clock = float(live["clock"])
+    if clock < 60:
+        return []
+    mins = clock / 60.0
+    owned = set(live.get("items") or [])
+    lvl = int(live.get("level") or 0)
+    out: list[dict] = []
+
+    # 1. Early / on-time key spike items currently in inventory
+    for k, (bench_min, tip) in SPIKE_ITEMS.items():
+        if k not in owned or k not in items:
+            continue
+        # Highlight when owned ahead of (or right around) benchmark timing
+        if mins <= bench_min + 2.5:
+            ahead = round(bench_min - mins, 1)
+            dname = str(items[k].get("dname") or k)
+            badge = f"на {ahead:g} мин раньше нормы" if ahead >= 1.0 else "в тайминг"
+            out.append({
+                "id": f"item-{k}",
+                "kind": "power",
+                "title": f"Пик силы: {dname}",
+                "detail": f"{badge} · {tip}",
+                "item": k,
+            })
+
+    # 2. Hero level spikes (6 / 12 / 18) ahead of average curve
+    if lvl == 6 and mins <= 7.5:
+        out.append({"id": "lvl-6", "kind": "power", "title": "Пик силы: 6-й уровень", "detail": "Ульт открыт рано — ищи фраг или смещение на руну."})
+    elif lvl == 12 and mins <= 16.5:
+        out.append({"id": "lvl-12", "kind": "power", "title": "Пик силы: 12-й уровень", "detail": "2-й уровень ульта — сильное окно для драки и Т1/Т2."})
+    elif lvl == 18 and mins <= 27.0:
+        out.append({"id": "lvl-18", "kind": "power", "title": "Пик силы: 18-й уровень", "detail": "Максимальный ульт — играй от Рошана и решающей драки."})
+
+    # 3. Critical enemy map timing reminders
+    if 14.5 <= mins <= 16.5:
+        out.append({"id": "enemy-saves", "kind": "warn", "title": "Тайминг врага (~15 мин)", "detail": "У вражеских саппортов появляются первые Force Staff / Glimmer — проверяй слоты перед влётом."})
+    elif 19.5 <= mins <= 22.0:
+        out.append({"id": "enemy-bkb", "kind": "warn", "title": "Окно вражеских BKB (~20 мин)", "detail": "У вражеских коров выходят первые BKB — не отдавай все кнопки в одну цель без проверки."})
+
+    return out[:3]
+
+
 def hints(live: dict | None, targets: list[str], skills: list[str] | None = None) -> dict:
     """Everything the overlay shows in a match; `targets` is the build's item order, `skills` its
     skill order by level."""
     if not live:
         return {"live": None, "timers": [], "next": None, "buyback": None, "skill": None, "neutral_tier": None,
-                "objectives": None}
+                "objectives": None, "spikes": []}
     items = constants._load("items")
     owned = live.get("items") or []
     nxt = None
@@ -352,4 +418,4 @@ def hints(live: dict | None, targets: list[str], skills: list[str] | None = None
         bb = {"cost": cost, "enough": gold >= cost, "missing": max(0, cost - gold), "cooldown": int(live.get("buyback_cooldown") or 0)}
     return {"live": live, "timers": timers(live.get("clock"), live.get("daytime")), "next": nxt, "passed": passed, "buyback": bb,
             "skill": next_skill(live, skills or []), "neutral_tier": neutral_tier(live.get("clock")),
-            "objectives": objectives(live)}
+            "objectives": objectives(live), "spikes": power_spikes(live, items)}

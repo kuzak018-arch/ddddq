@@ -17,6 +17,7 @@ import { api } from '../api/client';
 import { useBans, useEvaluate, useHeroes, usePlan, useSettingsFromOtherWindow, useSuggest } from '../api/hooks';
 import type { GamePlan, TopVs } from '../api/types';
 import { Skills } from '../components/BuildView';
+import { AiCoachCard } from '../components/AiCoachCard';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
 import { LiveHints, togglePinnedItem, useBuildPlan, useDraftRequest, useMe } from './live';
@@ -248,6 +249,8 @@ function EnemiesHere() {
   return <EnemiesMode enemies={req.enemies} pos={req.pos ?? 1} />;
 }
 
+const EMPTY_POOL_MAP: Partial<Record<1 | 2 | 3 | 4 | 5, number[]>> = {};
+
 function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null> }) {
   const d = useDraft();
   const req = useDraftRequest();
@@ -255,6 +258,14 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
   const s = useSuggest(req);
   const bans = useBans(req);
   const heroes = useHeroes().data;
+  const myPoolMap = useUi((st) => st.myPool) ?? EMPTY_POOL_MAP;
+  const poolOnly = useUi((st) => !!st.poolOnly);
+  const posKey = (req.pos ?? 1) as 1 | 2 | 3 | 4 | 5;
+  const posPool = myPoolMap[posKey] ?? [];
+  const poolSet = new Set(posPool);
+  const allSug = [...(s.data?.main ?? []), ...(s.data?.offrole ?? [])];
+  const poolRows = posPool.length ? allSug.filter((r) => poolSet.has(r.hero)).sort((a, b) => b.p_win - a.p_win) : [];
+  const shownPicks = poolOnly && poolRows.length > 0 ? poolRows.slice(0, 5) : (s.data?.main.slice(0, 5) ?? []);
   const taken = new Set([...req.allies, ...req.enemies, ...req.bans]);
   const p = ev.data?.p_win ?? 0.5;
   const me = useMe(req);
@@ -289,7 +300,20 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         </div>
       </div>
       <div className="ov-picks__head">
-        <span className="kicker">Лучшие пики · pos {req.pos}</span>
+        <span className="kicker">
+          Лучшие пики · pos {req.pos}
+          {posPool.length > 0 && (
+            <button
+              type="button"
+              className={`ov-pin ${poolOnly ? 'is-on' : ''}`}
+              style={{ marginLeft: 6 }}
+              title="Фильтровать пики только по твоему пулу героев"
+              onClick={() => useUi.getState().set({ poolOnly: !poolOnly })}
+            >
+              Мой пул
+            </button>
+          )}
+        </span>
         <span className="ov-pos">
           {[1, 2, 3, 4, 5].map((v) => (
             <button key={v} className={v === req.pos ? 'is-on' : ''} onClick={() => d.setPos(v)} title={`Моя позиция ${v}`}>
@@ -299,7 +323,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         </span>
       </div>
       <ul className="ov__list">
-        {s.data?.main.slice(0, 5).map((r, i) => {
+        {shownPicks.map((r, i) => {
           const why = r.terms.find((t) => t.kind === 'comfort') ?? r.terms.find((t) => t.kind !== 'hero') ?? r.terms[0];
           return (
             <li
@@ -327,6 +351,9 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
             </span>
           ))}
         </div>
+      )}
+      {(req.enemies.length > 0 || req.allies.length > 0) && (
+        <AiCoachCard hero={me} pos={req.pos ?? 1} allies={req.allies} enemies={req.enemies} mode="draft" compact />
       )}
     </div>
   );
@@ -606,6 +633,7 @@ function BuildMode() {
                 </ul>
               </section>
             )}
+            <AiCoachCard hero={hero} pos={build.data.build.pos ?? req.pos ?? 1} allies={req.allies} enemies={req.enemies} mode="game" compact />
           </>
         );
       })()}

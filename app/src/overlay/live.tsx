@@ -160,6 +160,14 @@ export interface Pace {
   last_hits: { minute: number; last_hits: number; per_min: number; median: number | null; expected: number | null; percentile: number | null; few: boolean } | null;
 }
 
+export interface PowerSpike {
+  id: string;
+  kind: 'power' | 'warn';
+  title: string;
+  detail: string;
+  item?: string;
+}
+
 export interface GameLive {
   pace: Pace | null;
   live: {
@@ -181,6 +189,7 @@ export interface GameLive {
   next: { key: string; name: string; cost: number; left: number; missing: number; ready: boolean; have: string[] } | null;
   passed?: { key: string; name: string; why: 'skipped' | 'later' | 'replaced'; by?: string; by_name?: string }[];
   buyback: { cost: number; enough: boolean; missing: number; cooldown: number } | null;
+  spikes?: PowerSpike[];
 }
 
 
@@ -350,6 +359,19 @@ export function LiveHints({ plan, pos, order, ab, hero, enemies }: {
       </div>
       <SkillAnnounce s={g.skill} order={order} ab={ab} />
       <NextItem g={g} plan={plan} />
+      {g.spikes && g.spikes.length > 0 && (
+        <div className="ov__spikes">
+          {g.spikes.slice(0, 2).map((sp) => (
+            <div key={sp.id} className={`ov__spike is-${sp.kind}`}>
+              {sp.item && <ItemIcon k={sp.item} title={sp.title} size={22} />}
+              <div>
+                <b>{sp.title}</b>
+                <span className="small muted">{sp.detail}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {!timersWidgetOn && (
         <>
           <TimersHud g={g} elapsed={g.live.paused ? 0 : elapsed} />

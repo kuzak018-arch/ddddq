@@ -11336,3 +11336,317 @@ tr.is-clickable {
   border-radius: 5px;
 }
 .ban-reason { display: block; white-space: normal; font-weight: normal; }
+
+/* ---------- AI Coach, My Hero Pool, MMR Leaks Audit & VPK Mod Profiles (v1.7.0) ---------- */
+.ai-coach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.ai-coach__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-coach__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-coach__badge {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.ai-coach__badge.is-cloud {
+  background: rgba(110, 165, 255, 0.22);
+  color: #8cc2ff;
+}
+.ai-coach__idle {
+  margin: 0;
+}
+.ai-coach__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-coach__summary {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ai-coach__plan {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ai-coach__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ai-coach__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-coach__item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ai-coach__item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.ai-coach__hint {
+  margin: 0;
+  opacity: 0.78;
+}
+.pool-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-md);
+}
+.pool-box__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pool-box__bar > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pool-box__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.pool-chip:hover {
+  background: rgba(255, 95, 95, 0.18);
+}
+.pool-chip i {
+  font-style: normal;
+  opacity: 0.65;
+}
+.pool-warn {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 105, 95, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 105, 95, 0.34);
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.mmr-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+}
+.mmr-audit__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mmr-audit__head h3 {
+  margin: 0 0 3px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+.mmr-audit__head p {
+  margin: 0;
+}
+.mmr-audit__leaks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+.mmr-leak {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.mmr-leak.is-high {
+  background: rgba(255, 92, 82, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 92, 82, 0.32);
+}
+.mmr-leak.is-mid {
+  background: rgba(242, 193, 78, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(242, 193, 78, 0.28);
+}
+.mmr-leak.is-good {
+  background: rgba(90, 210, 130, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(90, 210, 130, 0.32);
+}
+.mmr-leak b {
+  display: block;
+  font-size: 12.5px;
+  margin-bottom: 2px;
+}
+.mmr-leak p {
+  margin: 0;
+}
+.mmr-audit__cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+.mmr-audit__col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mmr-audit__heroes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mmr-audit__heroes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+.mmr-audit__heroes li:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.mmr-audit__hname {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.mmr-audit__splits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+.mmr-audit__strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mmr-audit__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mmr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 12px;
+}
+.mod-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+}
+.mod-profiles h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14.5px;
+}
+.mod-profiles__save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mod-profiles__save .input {
+  flex: 1;
+  min-width: 0;
+}
+.mod-profiles__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mod-profiles__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.mod-profiles__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}

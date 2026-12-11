@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, AppWindow, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
+import { ArrowRight, AppWindow, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Sparkles, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
 
 import { comboFromEvent, dotaKeyName, toggleOverlay, useHotkeyStatus } from '../lib/overlay';
 
@@ -8,6 +8,7 @@ import { api, subscribe } from '../api/client';
 import { useHealth, useHeroes, useSaveSettings, useSettings } from '../api/hooks';
 import type { Job, Settings } from '../api/types';
 import { BrandMark, heroArt, PRESETS } from '../components/Chrome';
+import { ExternalLink } from '../components/ExternalLink';
 import { Glass, Panel } from '../components/Glass';
 import { Ti } from '../components/Icons';
 import { Section } from '../components/Section';
@@ -48,6 +49,7 @@ const CARDS: Card[] = [
   { id: 'data', section: 'account', words: 'данные модель обучение матчи обновить база патч скачать', el: DataCard },
   { id: 'lanes', section: 'account', words: 'данные линий графики пул линия', el: LaneBulkCard },
   { id: 'advice', section: 'draft', words: 'подсказки советы драфт позиция пул опыт ранг вес', el: AdviceCard },
+  { id: 'ai', section: 'draft', words: 'ии ai коуч нейросеть groq gemini openrouter openai ключ бесплатный', el: AiCoachSettingsCard },
   { id: 'gsi', section: 'draft', words: 'gsi дота конфиг подключение игра драфт сам', el: GsiCard },
   { id: 'vision', section: 'draft', words: 'экран распознавание захват драфт по экрану картинка', el: VisionCard },
   { id: 'overlay', section: 'overlay', words: 'оверлей виджеты горячие клавиши прозрачность подсказки в игре таймеры', el: OverlayCard },
@@ -1220,6 +1222,149 @@ function DataCard() {
       {start.error && <ErrorBox error={start.error} />}
       {last?.status === 'failed' && <ErrorBox error={last.error} />}
       {shown.length > 0 && <pre className="joblog">{shown.slice(-14).join('\n')}</pre>}
+    </Section>
+  );
+}
+
+interface AiStatusDto {
+  provider: 'auto' | 'groq' | 'gemini' | 'openrouter' | 'openai' | 'local';
+  active: string;
+  model: string;
+  configured: { groq: boolean; gemini: boolean; openrouter: boolean; openai: boolean };
+  has_cloud_key: boolean;
+}
+
+function AiCoachSettingsCard() {
+  const qc = useQueryClient();
+  const st = useQuery({
+    queryKey: ['ai-status'],
+    queryFn: () => api<AiStatusDto>('/ai/status'),
+  });
+  const [provider, setProvider] = useState<AiStatusDto['provider']>('auto');
+  const [groqKey, setGroqKey] = useState('');
+  const [geminiKey, setGeminiKey] = useState('');
+  const [openrouterKey, setOpenrouterKey] = useState('');
+  const [openaiKey, setOpenaiKey] = useState('');
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (st.data?.provider) setProvider(st.data.provider);
+  }, [st.data?.provider]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api<AiStatusDto>('/ai/settings', {
+        method: 'POST',
+        body: {
+          provider,
+          ...(groqKey.trim() ? { groq_key: groqKey.trim() } : {}),
+          ...(geminiKey.trim() ? { gemini_key: geminiKey.trim() } : {}),
+          ...(openrouterKey.trim() ? { openrouter_key: openrouterKey.trim() } : {}),
+          ...(openaiKey.trim() ? { openai_key: openaiKey.trim() } : {}),
+        },
+      }),
+    onSuccess: (res) => {
+      setGroqKey('');
+      setGeminiKey('');
+      setOpenrouterKey('');
+      setOpenaiKey('');
+      setSavedMsg(`Сохранено · активен режим: ${res.active} (${res.model})`);
+      qc.invalidateQueries({ queryKey: ['ai-status'] });
+    },
+  });
+
+  const test = useMutation({
+    mutationFn: () => api<{ ok: boolean; message: string }>('/ai/test', { method: 'POST' }),
+  });
+
+  const c = st.data?.configured;
+
+  return (
+    <Section>
+      <h2>
+        <Ti icon={Sparkles} />
+        ИИ-коуч (бесплатный ключ или локально)
+      </h2>
+      <p className="hint">
+        ИИ разбирает конкретный 5v5 драфт и предлагает точный порядок ситуативных предметов с кнопкой «+ В план».
+        <b> Покупать ничего не нужно:</b> без ключа работает встроенный локальный движок, а для живой нейросети бери 100% бесплатный ключ без привязки карты:
+      </p>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <ExternalLink href="https://console.groq.com/keys" className="btn btn--sm btn--accent">
+          1. Groq — бесплатно, без карты (0.7 сек)
+        </ExternalLink>
+        <ExternalLink href="https://aistudio.google.com/apikey" className="btn btn--sm">
+          2. Google AI Studio — Gemini Flash бесплатно
+        </ExternalLink>
+        <ExternalLink href="https://openrouter.ai/keys" className="btn btn--sm btn--ghost">
+          3. OpenRouter (:free)
+        </ExternalLink>
+      </div>
+      <div className="field">
+        <span className="label">Провайдер (сейчас активен: {st.data?.active ?? '…'})</span>
+        <Segmented
+          small
+          value={provider}
+          onChange={setProvider}
+          options={[
+            { value: 'auto', label: 'Авто' },
+            { value: 'groq', label: 'Groq' },
+            { value: 'gemini', label: 'Gemini' },
+            { value: 'openrouter', label: 'OpenRouter' },
+            { value: 'local', label: 'Локально' },
+          ]}
+        />
+      </div>
+      <div className="field">
+        <span className="label">Groq API Key {c?.groq ? '· ✓ сохранён' : '(gsk_…)'}</span>
+        <input
+          className="input"
+          type="password"
+          value={groqKey}
+          placeholder={c?.groq ? 'Ключ уже сохранён (вставь новый, чтобы заменить)' : 'Вставь ключ gsk_… с console.groq.com/keys'}
+          onChange={(e) => setGroqKey(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <span className="label">Google Gemini API Key {c?.gemini ? '· ✓ сохранён' : '(AIza…)'}</span>
+        <input
+          className="input"
+          type="password"
+          value={geminiKey}
+          placeholder={c?.gemini ? 'Ключ уже сохранён (вставь новый, чтобы заменить)' : 'Вставь ключ AIza… с aistudio.google.com/apikey'}
+          onChange={(e) => setGeminiKey(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <span className="label">OpenRouter / OpenAI Key (по желанию) {c?.openrouter || c?.openai ? '· ✓ сохранён' : ''}</span>
+        <input
+          className="input"
+          type="password"
+          value={openrouterKey || openaiKey}
+          placeholder="sk-or-… (OpenRouter) или sk-… (OpenAI)"
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v.startsWith('sk-or-')) {
+              setOpenrouterKey(v);
+              setOpenaiKey('');
+            } else {
+              setOpenaiKey(v);
+              setOpenrouterKey('');
+            }
+          }}
+        />
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn--accent btn--sm" disabled={save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? 'Сохраняю…' : 'Сохранить настройки ИИ'}
+        </button>
+        <button type="button" className="btn btn--sm" disabled={test.isPending} onClick={() => test.mutate()}>
+          {test.isPending ? 'Проверяю…' : 'Проверить ключ'}
+        </button>
+      </div>
+      {savedMsg && <p className="small c-good">{savedMsg}</p>}
+      {test.data && <p className={`small ${test.data.ok ? 'c-good' : 'c-bad'}`}>{test.data.message}</p>}
+      {save.error && <ErrorBox error={save.error} />}
     </Section>
   );
 }

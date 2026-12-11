@@ -7,8 +7,9 @@ import { ArrowRight, Ban, Crosshair, Hammer, ShieldBan, Sparkles, Users } from '
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useBans, useBuild, useEvaluate, useHeroes, useSettings, useSuggest } from '../api/hooks';
+import { useBans, useBuild, useEvaluate, useHeroes, useProfile, useSettings, useSuggest } from '../api/hooks';
 import type { DraftRequest, Suggestion, Term } from '../api/types';
+import { AiCoachCard } from '../components/AiCoachCard';
 import { Glass, Panel } from '../components/Glass';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { RoleIcon } from '../components/DotaIcons';
@@ -57,6 +58,7 @@ export function DraftPage() {
         <div className="dr__side">
           <LanePanel hero={forHero} pos={pos} enemies={req.enemies} when={when} />
           <VsPanel hero={forHero} pos={pos} enemies={req.enemies} when={when} />
+          <AiCoachCard hero={forHero} pos={pos} allies={req.allies} enemies={req.enemies} mode="draft" />
         </div>
       </div>
     </div>
@@ -390,6 +392,8 @@ function Ring({ p }: { p: number }) {
   );
 }
 
+const EMPTY_POOL_MAP: Partial<Record<1 | 2 | 3 | 4 | 5, number[]>> = {};
+
 function PicksPanel({ req, comfort, onComfort, suggest: s }: {
   req: DraftRequest;
   comfort: boolean;
@@ -397,20 +401,125 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
   suggest: ReturnType<typeof useSuggest>;
 }) {
   const { placeIn } = useDraft();
+  const heroes = useHeroes().data;
+  const profile = useProfile().data;
   const full = req.allies.length >= 5;
   const [offrole, setOffrole] = useState(false);
+  const [editPool, setEditPool] = useState(false);
+  const myPoolMap = useUi((st) => st.myPool) ?? EMPTY_POOL_MAP;
+  const poolOnly = useUi((st) => !!st.poolOnly);
+  const posKey = (req.pos ?? 1) as 1 | 2 | 3 | 4 | 5;
+  const posPool = myPoolMap[posKey] ?? [];
+  const poolSet = useMemo(() => new Set(posPool), [posPool]);
+
+  const setPosPool = (nextIds: number[]) => {
+    const ui = useUi.getState();
+    ui.set({ myPool: { ...(ui.myPool ?? {}), [posKey]: nextIds } });
+  };
+  const addPoolHero = (hid: number) => {
+    if (!poolSet.has(hid)) setPosPool([...posPool, hid]);
+  };
+  const removePoolHero = (hid: number) => {
+    setPosPool(posPool.filter((x) => x !== hid));
+  };
+  const fillFromProfile = () => {
+    const top = (profile?.heroes ?? []).slice(0, 8).map((h) => h.hero);
+    if (top.length) setPosPool(Array.from(new Set([...posPool, ...top])));
+  };
+
+  const allSuggestions = useMemo(
+    () => [...(s.data?.main ?? []), ...(s.data?.offrole ?? [])],
+    [s.data],
+  );
+  const poolRows = useMemo(
+    () =>
+      allSuggestions
+        .filter((r) => poolSet.has(r.hero))
+        .sort((a, b) => b.p_win - a.p_win),
+    [allSuggestions, poolSet],
+  );
+  const worstCountered = useMemo(() => {
+    if (!req.enemies.length || !poolRows.length) return null;
+    const bad = poolRows.filter((r) => r.p_win < 0.47).sort((a, b) => a.p_win - b.p_win)[0];
+    const best = poolRows[0];
+    if (!bad || !best || bad.hero === best.hero || best.p_win < bad.p_win + 0.04) return null;
+    return { bad, best };
+  }, [req.enemies.length, poolRows]);
+
+  const shownRows = poolOnly && posPool.length > 0 ? poolRows : (s.data?.main ?? []);
+
   return (
     <Panel className="dr-picks" refracting>
-      <div className="panel__head">
+      <div className="panel__head panel__head--wrap">
         <h2>
           <Ti icon={Sparkles} />
           Кого взять на pos {req.pos} {req.pos ? <RoleIcon pos={req.pos} size={18} className="h-role" /> : null}
         </h2>
-        <label className="check" title="Твой опыт на героях сдвигает оценку (вес — в настройках)">
-          <input type="checkbox" checked={comfort} onChange={(e) => onComfort(e.target.checked)} />
-          учитывать мой пул
-        </label>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <label className="check" title="Показывать рекомендации только из твоего личного пула на эту роль">
+            <input
+              type="checkbox"
+              checked={poolOnly && posPool.length > 0}
+              disabled={posPool.length === 0}
+              onChange={(e) => useUi.getState().set({ poolOnly: e.target.checked })}
+            />
+            только мой пул ({posPool.length})
+          </label>
+          <button
+            type="button"
+            className={`btn btn--sm ${editPool ? 'btn--accent' : 'btn--ghost'}`}
+            onClick={() => setEditPool((v) => !v)}
+          >
+            {editPool ? 'Готово' : 'Мой пул'}
+          </button>
+          <label className="check" title="Твой опыт на героях сдвигает оценку (вес — в настройках)">
+            <input type="checkbox" checked={comfort} onChange={(e) => onComfort(e.target.checked)} />
+            учитывать опыт
+          </label>
+        </div>
       </div>
+
+      {editPool && (
+        <div className="pool-box glass glass--inset">
+          <div className="pool-box__bar">
+            <HeroSearch placeholder={`Добавить героя в пул pos ${posKey}…`} compact onPick={(h) => addPoolHero(h.id)} />
+            {!!profile?.heroes.length && (
+              <button type="button" className="btn btn--sm" onClick={fillFromProfile}>
+                Из профиля (топ-8)
+              </button>
+            )}
+          </div>
+          {posPool.length === 0 ? (
+            <p className="small muted">Пул на pos {posKey} пока пуст — добавь своих любимых героев через поиск выше.</p>
+          ) : (
+            <div className="pool-box__chips">
+              {posPool.map((hid) => (
+                <button
+                  key={hid}
+                  type="button"
+                  className="pool-chip"
+                  title="Убрать из пула"
+                  onClick={() => removePoolHero(hid)}
+                >
+                  <HeroIcon id={hid} size="xs" />
+                  <span>{heroes?.byId.get(hid)?.name ?? `#${hid}`}</span>
+                  <i>×</i>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {worstCountered && (
+        <div className="pool-warn small">
+          <b>Осторожно с пулом:</b> {heroes?.byId.get(worstCountered.bad.hero)?.name} здесь слаб ({fmtPct(worstCountered.bad.p_win)}) — из твоего пула лучше{' '}
+          <button type="button" className="link-btn" onClick={() => placeIn('ally', worstCountered.best.hero)}>
+            {heroes?.byId.get(worstCountered.best.hero)?.name} ({fmtPct(worstCountered.best.p_win)})
+          </button>
+        </div>
+      )}
+
       {s.error && <ErrorBox error={s.error} />}
       {full ? (
         <p className="muted">Твоя команда собрана.</p>
@@ -418,8 +527,12 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
         <Loading>Подбираю героев…</Loading>
       ) : (
         <>
-          <PickTable rows={s.data?.main ?? []} onPick={(h) => placeIn('ally', h)} onBan={(h) => placeIn('ban', h)} />
-          {!!s.data?.offrole.length && (
+          {poolOnly && posPool.length > 0 && shownRows.length === 0 ? (
+            <p className="muted small">Все герои твоего пула уже заняты или забанены — сними галочку «только мой пул».</p>
+          ) : (
+            <PickTable rows={shownRows} onPick={(h) => placeIn('ally', h)} onBan={(h) => placeIn('ban', h)} />
+          )}
+          {!poolOnly && !!s.data?.offrole.length && (
             <>
               <button className="dr-reasons__more" onClick={() => setOffrole((v) => !v)}>
                 {offrole ? 'Скрыть нестандартные' : `Нестандартные на эту позицию (${s.data.offrole.length})`}

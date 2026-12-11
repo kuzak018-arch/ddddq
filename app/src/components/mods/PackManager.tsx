@@ -3,8 +3,8 @@
  * a free pakNN_dir.vpk of the voice language folder (backend/drafter/game_mods/install.py), never
  * over another file, removed one by one or with «Убрать всё».
  */
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileArchive, Trash2, Upload } from '../glyphs';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, FileArchive, Layers, Trash2, Upload } from '../glyphs';
 import { useRef, useState } from 'react';
 
 import { api, apiBytes } from '../../api/client';
@@ -143,6 +143,126 @@ export function PackManager() {
         <p className="muted small">Своих VPK пока нет.</p>
       )}
       {remove.error && <ErrorBox error={remove.error} />}
+      <ModProfilesSection block={block} hasAnyMod={!!(s?.packs?.length || s?.background || s?.fonts?.length)} />
     </div>
+  );
+}
+
+interface ModProfileDto {
+  id: string;
+  name: string;
+  created: number;
+  packs: string[];
+  pack_count: number;
+  has_background: boolean;
+  has_fonts: boolean;
+  bytes: number;
+}
+
+function ModProfilesSection({ block, hasAnyMod }: { block: string | null; hasAnyMod: boolean }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const q = useQuery({
+    queryKey: ['mod-profiles'],
+    queryFn: () => api<{ profiles: ModProfileDto[] }>('/mods/profiles'),
+  });
+  const save = useMutation({
+    mutationFn: () => api<{ name: string; pack_count: number }>('/mods/profiles', { method: 'POST', body: { name } }),
+    onSuccess: (res) => {
+      setName('');
+      setNotice(`Профиль «${res.name}» сохранён (${res.pack_count} VPK).`);
+      void qc.invalidateQueries({ queryKey: ['mod-profiles'] });
+    },
+  });
+  const apply = useMutation({
+    mutationFn: (id: string) =>
+      api<{ name: string; applied: { packs: number; background: boolean; fonts: boolean }; errors: string[] }>(
+        `/mods/profiles/${id}/apply`,
+        { method: 'POST' },
+      ),
+    onSuccess: (res) => {
+      setNotice(`Включён профиль «${res.name}»: ${res.applied.packs} VPK${res.applied.background ? ' + фон' : ''}${res.applied.fonts ? ' + шрифт' : ''}.`);
+      void qc.invalidateQueries({ queryKey: ['game-mods'] });
+    },
+  });
+  const del = useMutation({
+    mutationFn: (id: string) => api(`/mods/profiles/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['mod-profiles'] }),
+  });
+
+  const profiles = q.data?.profiles ?? [];
+
+  return (
+    <section className="mod-profiles glass glass--inset">
+      <div className="panel__head panel__head--wrap">
+        <h3>
+          <Ti icon={Layers} />
+          Профили модов в 1 клик
+        </h3>
+        <span className="small muted">Сохраняй наборы VPK + фона + шрифта и переключай одной кнопкой</span>
+      </div>
+      <div className="mod-profiles__save">
+        <input
+          className="input"
+          value={name}
+          maxLength={60}
+          placeholder="Например: Зима + шрифт, Максимум FPS…"
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn btn--sm btn--accent"
+          disabled={!name.trim() || !hasAnyMod || save.isPending}
+          title={hasAnyMod ? 'Сохранить текущие установленные моды в профиль' : 'Сначала установи хотя бы один мод'}
+          onClick={() => save.mutate()}
+        >
+          {save.isPending ? 'Сохраняю…' : 'Сохранить текущие'}
+        </button>
+      </div>
+      {notice && <p className="small c-good"><Ti icon={Check} /> {notice}</p>}
+      {save.error && <ErrorBox error={save.error} />}
+      {apply.error && <ErrorBox error={apply.error} />}
+      {del.error && <ErrorBox error={del.error} />}
+      {profiles.length > 0 ? (
+        <ul className="mod-profiles__list">
+          {profiles.map((p) => (
+            <li key={p.id} className="mod-profiles__item">
+              <div className="mod-profiles__info">
+                <b>{p.name}</b>
+                <span className="small muted">
+                  {p.pack_count} VPK
+                  {p.has_background ? ' · фон' : ''}
+                  {p.has_fonts ? ' · шрифт' : ''}
+                  {p.bytes > 0 ? ` · ${size(p.bytes)}` : ''}
+                </span>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--accent"
+                  disabled={!!block || apply.isPending}
+                  title={block ?? 'Применить этот набор модов'}
+                  onClick={() => apply.mutate(p.id)}
+                >
+                  {apply.isPending ? 'Ставлю…' : 'Включить'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--ghost"
+                  title="Удалить профиль"
+                  disabled={del.isPending}
+                  onClick={() => del.mutate(p.id)}
+                >
+                  <Ti icon={Trash2} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">Сохранённых профилей пока нет.</p>
+      )}
+    </section>
   );
 }

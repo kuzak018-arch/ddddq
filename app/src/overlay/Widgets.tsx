@@ -336,10 +336,22 @@ function AlertsWidget({ edit }: { edit: boolean }) {
       }
     : null;
 
-  const alerts =
+  const mapAlerts =
     g?.live && clock != null
       ? computeAlerts({ clock, daytime: g.live.daytime, paused, tormentor }, allow)
       : [];
+  const spikeAlerts =
+    g?.live && g.spikes?.length
+      ? g.spikes.slice(0, Math.max(0, 3 - mapAlerts.length)).map((sp) => ({
+          id: `spike-${sp.id}`,
+          label: sp.title,
+          time: sp.kind === 'power' ? 'ПИК' : 'ВНИМ',
+          color: sp.kind === 'power' ? '#5ee69c' : '#ffcf5a',
+          urgent: sp.kind === 'power',
+          priority: 10,
+        }))
+      : [];
+  const alerts = [...mapAlerts, ...spikeAlerts].slice(0, 3);
 
   const alertKey = alerts.map((a) => a.id).join(',');
   useEffect(() => {
