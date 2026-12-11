@@ -15,7 +15,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {open && (
         <motion.div
           className="sheet"

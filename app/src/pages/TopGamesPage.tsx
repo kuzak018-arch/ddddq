@@ -6,7 +6,7 @@
  * looks at the user's current match.
  */
 import { useQuery } from '@tanstack/react-query';
-import { ChartLine, Crown, Hammer, KeyRound, ShoppingBag, Swords, Trophy } from '../components/glyphs';
+import { ChartLine, Crown, Hammer, KeyRound, ShoppingBag, Swords, Trophy, X } from '../components/glyphs';
 import { useMemo, useState } from 'react';
 
 import { api } from '../api/client';
@@ -107,7 +107,7 @@ export function TopGamesPage() {
           <div className="top__against">
             {against != null ? (
               <button className="chip-btn" onClick={() => setAgainst(null)} title="Убрать фильтр">
-                против <HeroIcon id={against} size="xs" /> ✕
+                против <HeroIcon id={against} size="xs" /> <X size={12} />
               </button>
             ) : (
               <HeroSearch compact placeholder="Против героя…" onPick={(x) => setAgainst(x.id)} />

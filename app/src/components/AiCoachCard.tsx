@@ -7,7 +7,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { api } from '../api/client';
-import { Sparkles } from './glyphs';
+import { Check, Sparkles } from './glyphs';
 import { Ti } from './Icons';
 import { ItemIcon } from './ui';
 import { togglePinnedItem } from '../overlay/live';
@@ -88,7 +88,10 @@ export function AiCoachCard({
         <span className="kicker ai-coach__kicker">
           <Ti icon={Sparkles} />
           ИИ-коуч
-          <span className={`ai-coach__badge ${st.data?.has_cloud_key ? 'is-cloud' : ''}`}>{badge}</span>
+          <span className={`ai-coach__badge ${st.data?.has_cloud_key ? 'is-cloud' : ''}`}>
+            <i className="ai-coach__dot" aria-hidden />
+            {badge}
+          </span>
         </span>
         <button
           type="button"
@@ -113,11 +116,14 @@ export function AiCoachCard({
         <div className="ai-coach__body">
           <p className="ai-coach__summary">{res.summary}</p>
           {res.plan.length > 0 && (
-            <ul className="ai-coach__plan">
+            <ol className="ai-coach__plan">
               {res.plan.map((line, i) => (
-                <li key={i}>{line}</li>
+                <li key={i}>
+                  <span className="ai-coach__step">{i + 1}</span>
+                  <span>{line}</span>
+                </li>
               ))}
-            </ul>
+            </ol>
           )}
           {res.items.length > 0 && (
             <ul className="ai-coach__items">
@@ -139,7 +145,13 @@ export function AiCoachCard({
                       title={isPinned ? 'Убрать из очереди виджета «Золото»' : 'Поставить следующей целью в виджет «Золото»'}
                       onClick={() => togglePinnedItem(it.key, it.name)}
                     >
-                      {isPinned ? '✓ В плане' : '+ В план'}
+                      {isPinned ? (
+                        <>
+                          <Check size={11} /> В плане
+                        </>
+                      ) : (
+                        '+ В план'
+                      )}
                     </button>
                   </li>
                 );

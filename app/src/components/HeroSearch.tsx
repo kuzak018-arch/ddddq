@@ -111,7 +111,7 @@ export const HeroSearch = forwardRef<HeroSearchHandle, Props>(function HeroSearc
       </div>
       {typeof document !== 'undefined' &&
         createPortal(
-          <AnimatePresence>
+          <AnimatePresence initial={false}>
             {showList && (
               <motion.div
                 className="hero-search__list hero-search__list--portal glass glass--strong"

@@ -48,6 +48,7 @@ const FILES: Record<string, string> = {
   GitFork: 'swap.webp',
   Globe: 'globe.svg',
   Hammer: 'hammer.svg',
+  Heart: 'heart.svg',
   HeartHandshake: 'f_twin_hearts.webp',
   Hexagon: 'complexity.svg',
   House: 'home.svg',
@@ -91,6 +92,7 @@ const FILES: Record<string, string> = {
   Tag: 'flag.svg',
   Target: 'f_focus_fire.webp',
   ThumbsDown: 'thumbs_down.webp',
+  ThumbsUp: 'thumbs_up.svg',
   Trash2: 'trash.svg',
   TrendingDown: 'graph.webp',
   TrendingUp: 'graph.webp',
@@ -158,6 +160,7 @@ export const Gem = g('Gem');
 export const GitFork = g('GitFork');
 export const Globe = g('Globe');
 export const Hammer = g('Hammer');
+export const Heart = g('Heart');
 export const HeartHandshake = g('HeartHandshake');
 export const Hexagon = g('Hexagon');
 export const House = g('House');
@@ -201,6 +204,7 @@ export const Table2 = g('Table2');
 export const Tag = g('Tag');
 export const Target = g('Target');
 export const ThumbsDown = g('ThumbsDown');
+export const ThumbsUp = g('ThumbsUp');
 export const Trash2 = g('Trash2');
 export const TrendingDown = g('TrendingDown');
 export const TrendingUp = g('TrendingUp');

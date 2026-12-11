@@ -12,7 +12,7 @@ import { useSettingsFromOtherWindow } from '../api/hooks';
 import { computeAlerts } from '../lib/alerts';
 import { onOverlayStatus, overlayStatus } from '../lib/overlay';
 import { useResolvedTheme } from '../lib/theme';
-import { LayoutGrid } from '../components/glyphs';
+import { Check, LayoutGrid } from '../components/glyphs';
 import {
   clampWidgetScale,
   onWidgetsInteractive,
@@ -528,7 +528,13 @@ export function WidgetsMenu() {
                 className={`ov-wmenu__test ${testWidgets ? 'is-on' : ''}`}
                 onClick={() => setTest(!testWidgets)}
               >
-                {testWidgets ? '✓ Выключить тест HUD' : 'Расставить вне матча (тест)'}
+                {testWidgets ? (
+                  <>
+                    <Check size={11} /> Выключить тест HUD
+                  </>
+                ) : (
+                  'Расставить вне матча (тест)'
+                )}
               </button>
             </div>
             <span className="ov-wmenu__hint">Тяни виджет за верхнюю полоску; масштаб каждого меняется кнопками − / +.</span>

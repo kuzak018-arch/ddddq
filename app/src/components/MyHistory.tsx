@@ -1,6 +1,6 @@
 /** Profile → «История»: every ranked match with the numbers, filters and pages (backend me_stats.history). */
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight } from './glyphs';
+import { ArrowLeft, ArrowRight, X } from './glyphs';
 import { useEffect, useState } from 'react';
 
 import { api, subscribe } from '../api/client';
@@ -79,7 +79,7 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
         <div className="myh__hero">
           {hero ? (
             <button className="btn btn--sm" onClick={() => reset(() => setHero(null))} title="Убрать фильтр">
-              <HeroIcon id={hero} size="xs" /> {heroes?.byId.get(hero)?.name} ✕
+              <HeroIcon id={hero} size="xs" /> {heroes?.byId.get(hero)?.name} <X size={12} />
             </button>
           ) : (
             <HeroSearch compact placeholder="Фильтр по герою" onPick={(h) => reset(() => setHero(h.id))} />

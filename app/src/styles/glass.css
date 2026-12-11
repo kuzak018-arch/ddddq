@@ -230,13 +230,13 @@ html[data-material='dota'][data-theme='light'] .glass:not(.glass--inset)::after 
 
 /* recessed glass inside another glass layer: fields, tracks, slots */
 .glass--inset {
-  background: var(--glass-tint-inset);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 100%), var(--glass-tint-inset);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border-radius: var(--radius-md);
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.13),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 2px 6px rgba(0, 0, 0, 0.14),
     inset 0 0 0 1px var(--glass-rim-2);
 }
 
@@ -274,8 +274,9 @@ button.glass:enabled:hover { --sheen: 0.36; }
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 0 0 1px var(--glass-rim-2);
   transition:
-    transform 0.45s var(--ease-spring),
-    background-color var(--dur) var(--ease-out);
+    transform 0.18s var(--ease-out),
+    background-color 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out);
 }
 
 .btn:hover {

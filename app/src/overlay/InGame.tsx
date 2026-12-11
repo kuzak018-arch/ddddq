@@ -11,6 +11,7 @@ import { AbilityIcon, TalentIcon } from '../components/Ability';
 import { useNeutrals } from '../components/NeutralItems';
 import { NeutralTip } from '../components/NeutralItems';
 import { Tip } from '../components/Tip';
+import { Check } from '../components/glyphs';
 import { fmtPct, HeroIcon, ItemIcon } from '../components/ui';
 import { matchCounterItems, type HeroBrief } from '../lib/counterItems';
 import { useUi } from '../state/ui';
@@ -326,7 +327,13 @@ export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: 
                       title={isPinned ? 'Убрать из очереди виджета «Золото»' : 'Поставить следующей целью в виджет «Золото»'}
                       onClick={() => togglePinnedItem(p.item, p.name)}
                     >
-                      {isPinned ? '✓ В плане' : '+ В план'}
+                      {isPinned ? (
+                        <>
+                          <Check size={11} /> В плане
+                        </>
+                      ) : (
+                        '+ В план'
+                      )}
                     </button>
                   </span>
                 </div>

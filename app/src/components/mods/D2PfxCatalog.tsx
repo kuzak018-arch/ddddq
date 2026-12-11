@@ -552,7 +552,7 @@ function ModPreviewModal({
   const busy = mod ? installingId === mod.id : false;
 
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {mod && index != null && (
         <motion.div
           className="d2pfx-lb"

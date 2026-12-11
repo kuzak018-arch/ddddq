@@ -22,6 +22,7 @@ import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
 import { LiveHints, togglePinnedItem, useBuildPlan, useDraftRequest, useMe } from './live';
 import { WidgetsController, WidgetsMenu } from './Widgets';
+import { Check } from '../components/glyphs';
 import { IconClose } from '../components/Icons';
 import { LaneView } from '../components/LaneView';
 import { fmtPct, fmtSigned, HeroIcon, ItemIcon, plural } from '../components/ui';
@@ -625,7 +626,13 @@ function BuildMode() {
                           title={isPinned ? 'Убрать из очереди виджета «Золото»' : 'Поставить следующей целью в виджет «Золото»'}
                           onClick={() => togglePinnedItem(v.item, v.name)}
                         >
-                          {isPinned ? '✓ В плане' : '+ В план'}
+                          {isPinned ? (
+                            <>
+                              <Check size={11} /> В плане
+                            </>
+                          ) : (
+                            '+ В план'
+                          )}
                         </button>
                       </li>
                     );

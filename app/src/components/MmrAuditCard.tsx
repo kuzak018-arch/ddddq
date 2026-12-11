@@ -8,7 +8,7 @@ import { useState } from 'react';
 
 import { api } from '../api/client';
 import { useUi } from '../state/ui';
-import { Activity, TrendingUp } from './glyphs';
+import { Activity, TrendingDown, TrendingUp } from './glyphs';
 import { Ti } from './Icons';
 import { fmtPct, HeroIcon, Segmented } from './ui';
 
@@ -73,14 +73,7 @@ export function MmrAuditCard() {
             <Ti icon={Activity} />
             Разбор ошибок и утечек MMR
           </h3>
-          <p className="small muted">
-            По последним {d.games} ранговым играм: {d.wins}W–{(d.games ?? 0) - (d.wins ?? 0)}L ({fmtPct(d.wr ?? 0)}) ·{' '}
-            <b className={(d.mmr_net_est ?? 0) >= 0 ? 'c-good' : 'c-bad'}>
-              {(d.mmr_net_est ?? 0) >= 0 ? '+' : ''}
-              {d.mmr_net_est} MMR
-            </b>{' '}
-            · смерти: {d.avg_deaths_win} в победах / {d.avg_deaths_loss} в поражениях
-          </p>
+          <p className="small muted">Честная сводка по твоим ранговым играм</p>
         </div>
         <Segmented
           small
@@ -92,6 +85,36 @@ export function MmrAuditCard() {
             { value: 150, label: '150 игр' },
           ]}
         />
+      </div>
+
+      <div className="mmr-audit__kpis">
+        <div className="mmr-kpi">
+          <span>Счёт</span>
+          <b>
+            {d.wins}W–{(d.games ?? 0) - (d.wins ?? 0)}L
+          </b>
+          <small className="muted">из {d.games} игр</small>
+        </div>
+        <div className="mmr-kpi">
+          <span>Винрейт</span>
+          <b className={(d.wr ?? 0) >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(d.wr ?? 0)}</b>
+          <small className="muted">ранговые</small>
+        </div>
+        <div className="mmr-kpi">
+          <span>Баланс MMR</span>
+          <b className={(d.mmr_net_est ?? 0) >= 0 ? 'c-good' : 'c-bad'}>
+            {(d.mmr_net_est ?? 0) >= 0 ? '+' : ''}
+            {d.mmr_net_est}
+          </b>
+          <small className="muted">оценка (±25/игра)</small>
+        </div>
+        <div className="mmr-kpi">
+          <span>Смерти в среднем</span>
+          <b>
+            <span className="c-good">{d.avg_deaths_win}</span> / <span className="c-bad">{d.avg_deaths_loss}</span>
+          </b>
+          <small className="muted">победы / поражения</small>
+        </div>
       </div>
 
       {d.leaks && d.leaks.length > 0 && (
@@ -128,7 +151,10 @@ export function MmrAuditCard() {
         )}
         {d.leakers && d.leakers.length > 0 && (
           <div className="mmr-audit__col">
-            <span className="label c-bad">Герои, на которых сливаешь MMR</span>
+            <span className="label c-bad">
+              <Ti icon={TrendingDown} />
+              Герои, на которых сливаешь MMR
+            </span>
             <ul className="mmr-audit__heroes">
               {d.leakers.map((h) => (
                 <li key={h.hero} onClick={() => openHero(h.hero)}>

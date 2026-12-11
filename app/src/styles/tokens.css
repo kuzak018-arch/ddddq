@@ -6,19 +6,19 @@
   --font-display: 'Unbounded Variable', 'Onest Variable', 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'Cascadia Mono', Consolas, monospace;
 
-  --radius-xl: 30px;
-  --radius-lg: 24px;
-  --radius-md: 18px;
-  --radius-sm: 12px;
+  --radius-xl: 28px;
+  --radius-lg: 22px;
+  --radius-md: 16px;
+  --radius-sm: 10px;
   --radius-pill: 999px;
 
   --titlebar-h: 72px;
   --gutter: 20px;
 
-  /* softer than before: a gentle overshoot instead of a snap */
-  --ease-spring: cubic-bezier(0.32, 1.22, 0.56, 1);
+  /* tactile desktop curves: crisp ease-out for feedback, calm spring for gliding indicators */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur: 0.32s;
+  --dur: 0.2s;
 
   --radiant: #5be39a;
   --dire: #ff7a6b;
@@ -36,11 +36,12 @@
   /* dark */
   color-scheme: dark;
   --text: #ffffff;
-  --text-2: rgba(255, 255, 255, 0.78);
+  --text-2: rgba(255, 255, 255, 0.80);
   --text-3: rgba(255, 255, 255, 0.58);
-  --hairline: rgba(255, 255, 255, 0.12);
-  --page-bg: #0b0b10;
-  --focus: rgba(140, 180, 255, 0.8);
+  --hairline: rgba(255, 255, 255, 0.11);
+  --img-outline: rgba(255, 255, 255, 0.11);
+  --page-bg: #0b0c11;
+  --focus: rgba(140, 180, 255, 0.85);
 
   /* --veil: extra darkening under the glass, set from the wallpaper's brightness so text stays
      readable on a bright picture (0 on dark wallpapers) */
@@ -75,6 +76,7 @@
   --text-2: rgba(21, 22, 28, 0.76);
   --text-3: rgba(21, 22, 28, 0.56);
   --hairline: rgba(0, 0, 0, 0.09);
+  --img-outline: rgba(0, 0, 0, 0.10);
   --page-bg: #eef0f4;
   --focus: rgba(40, 100, 255, 0.6);
   --good: #12924a;

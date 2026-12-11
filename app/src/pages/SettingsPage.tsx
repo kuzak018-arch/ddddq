@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, AppWindow, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Sparkles, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
+import { ArrowRight, AppWindow, Check, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Sparkles, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
 
 import { comboFromEvent, dotaKeyName, toggleOverlay, useHotkeyStatus } from '../lib/overlay';
 
@@ -962,7 +962,13 @@ function OverlayCard() {
             className={`btn btn--sm ${ov.testWidgets ? 'btn--accent' : ''}`}
             onClick={() => setOv({ testWidgets: !ov.testWidgets })}
           >
-            {ov.testWidgets ? '✓ Закрыть тестовый режим HUD' : 'Расставить виджеты сейчас (тест HUD)'}
+            {ov.testWidgets ? (
+              <>
+                <Check size={12} /> Закрыть тестовый режим HUD
+              </>
+            ) : (
+              'Расставить виджеты сейчас (тест HUD)'
+            )}
           </button>
           <button type="button" className="btn btn--sm" onClick={() => resetWidgetPlaces()}>
             Расставить виджеты заново
@@ -1316,7 +1322,9 @@ function AiCoachSettingsCard() {
         />
       </div>
       <div className="field">
-        <span className="label">Groq API Key {c?.groq ? '· ✓ сохранён' : '(gsk_…)'}</span>
+        <span className="label">
+          Groq API Key {c?.groq ? <span className="c-good">· сохранён</span> : '(gsk_…)'}
+        </span>
         <input
           className="input"
           type="password"
@@ -1326,7 +1334,9 @@ function AiCoachSettingsCard() {
         />
       </div>
       <div className="field">
-        <span className="label">Google Gemini API Key {c?.gemini ? '· ✓ сохранён' : '(AIza…)'}</span>
+        <span className="label">
+          Google Gemini API Key {c?.gemini ? <span className="c-good">· сохранён</span> : '(AIza…)'}
+        </span>
         <input
           className="input"
           type="password"
@@ -1336,7 +1346,9 @@ function AiCoachSettingsCard() {
         />
       </div>
       <div className="field">
-        <span className="label">OpenRouter / OpenAI Key (по желанию) {c?.openrouter || c?.openai ? '· ✓ сохранён' : ''}</span>
+        <span className="label">
+          OpenRouter / OpenAI Key (по желанию) {c?.openrouter || c?.openai ? <span className="c-good">· сохранён</span> : ''}
+        </span>
         <input
           className="input"
           type="password"

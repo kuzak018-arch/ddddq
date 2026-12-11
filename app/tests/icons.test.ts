@@ -23,6 +23,7 @@ test('every medal, star row, position and attribute icon the UI asks for is ship
   for (let s = 1; s <= 7; s++) assert.ok(existsSync(pub(`ranks/stars_${s}.webp`)), `stars ${s}`);
   for (let p = 1; p <= 5; p++) assert.ok(existsSync(pub(`roles/pos${p}.webp`)), `pos ${p}`);
   for (const a of ['str', 'agi', 'int', 'all']) assert.ok(existsSync(pub(`attr/${a}.png`)), a);
+  for (const ui of ['thumbs_up.svg', 'heart.svg', 'check.svg']) assert.ok(existsSync(pub(`ui/${ui}`)), ui);
   assert.ok(existsSync(pub('plus.webp')));
 });
 

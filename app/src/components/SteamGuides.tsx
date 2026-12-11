@@ -1,7 +1,7 @@
 /** The hero's best Steam Workshop guides (the ones Dota's guide panel shows): the item build by
  * the author's categories and the skill order, with votes, subscribers and the update date. */
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink as LinkIcon, RefreshCw } from './glyphs';
+import { ExternalLink as LinkIcon, RefreshCw, ThumbsUp } from './glyphs';
 import { useState } from 'react';
 
 import { api } from '../api/client';
@@ -52,7 +52,13 @@ function Meta({ g, patch }: { g: SteamGuide; patch: number }) {
     <span className="muted small">
       {g.author ?? 'автор скрыт'} · обновлено {date(g.updated)}
       {g.updated < patch && <b className="c-bad"> · до текущего патча</b>}
-      {votes > 0 && ` · 👍 ${Math.round((100 * g.votes_up) / votes)}% из ${votes.toLocaleString('ru')}`}
+      {votes > 0 && (
+        <>
+          {' · '}
+          <Ti icon={ThumbsUp} />
+          {Math.round((100 * g.votes_up) / votes)}% из {votes.toLocaleString('ru')}
+        </>
+      )}
       {g.subscriptions > 0 && ` · подписчиков ${g.subscriptions.toLocaleString('ru')}`}
     </span>
   );

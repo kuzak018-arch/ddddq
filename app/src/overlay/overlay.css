@@ -143,7 +143,7 @@ html.is-overlay body {
   transform: translateY(-1px);
 }
 .ov-round:active {
-  transform: scale(0.92);
+  transform: scale(0.96);
 }
 .ov-round.is-on {
   background: var(--chip-on);
@@ -1830,6 +1830,10 @@ html.perf .hud-gold.is-ready .hud-fill {
 }
 .ov-wmenu__test {
   width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 6px 8px;
   border: 0;
   border-radius: 9px;
@@ -1839,7 +1843,10 @@ html.perf .hud-gold.is-ready .hud-fill {
   font-size: 11.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+}
+.ov-wmenu__test:active {
+  transform: scale(0.96);
 }
 .ov-wmenu__test:hover {
   background: rgba(110, 165, 255, 0.26);
@@ -1868,77 +1875,15 @@ html.perf .hud-gold.is-ready .hud-fill {
 :root[data-theme='light'] .ov-wmenu__row:hover {
   background: rgba(0, 0, 0, 0.08);
 }
-:root[data-theme='light'] .ov-wmenu__sec {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-.ov-wmenu__scale {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 4px;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
-.ov-wmenu__scale input[type='range'] {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.ov-wmenu__scale b {
-  width: 34px;
-  text-align: right;
-  font: 700 11px/1 var(--font-mono);
-  color: var(--text);
-}
-.ov-wmenu__presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-.ov-wmenu__pill {
-  padding: 4px 5px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-2);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-.ov-wmenu__pill:hover {
-  background: rgba(255, 255, 255, 0.18);
-  color: var(--text);
-}
-.ov-wmenu__test {
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 9px;
-  background: rgba(110, 165, 255, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(110, 165, 255, 0.34);
-  color: var(--text);
-  font-size: 11.5px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background-color 0.16s ease, box-shadow 0.16s ease;
-}
-.ov-wmenu__test:hover {
-  background: rgba(110, 165, 255, 0.26);
-}
-.ov-wmenu__test.is-on {
-  background: rgba(90, 210, 130, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(90, 210, 130, 0.48);
-  color: #8bf5b5;
-}
-.ov-wmenu__hint {
+:root[data-theme='light'] .ov-wmenu__sec,
+:root[data-theme='light'] .ov-wmenu__hint {
   border-top-color: rgba(0, 0, 0, 0.08);
+}
+:root[data-theme='light'] .ov-wmenu__pill {
+  background: rgba(0, 0, 0, 0.06);
+}
+:root[data-theme='light'] .ov-wmenu__pill:hover {
+  background: rgba(0, 0, 0, 0.12);
 }
 
 /* «Игра»: the build, the plan and the lane in one column */
@@ -2047,25 +1992,31 @@ html.perf .hud-gold.is-ready .hud-fill {
 }
 .ov-pin {
   flex: none;
-  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
   border: 0;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   color: var(--text);
-  font-size: 10.5px;
-  font-weight: 650;
+  font-size: 11px;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, transform 0.14s ease;
 }
 .ov-pin:hover {
-  background: rgba(110, 165, 255, 0.24);
-  box-shadow: inset 0 0 0 1px rgba(110, 165, 255, 0.45);
+  background: rgba(255, 255, 255, 0.17);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.ov-pin:active {
+  transform: scale(0.96);
 }
 .ov-pin.is-on {
-  background: rgba(90, 210, 130, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(90, 210, 130, 0.48);
+  background: rgba(90, 210, 130, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(90, 210, 130, 0.44);
   color: #8bf5b5;
 }
 .ov__spikes {
@@ -2317,7 +2268,7 @@ html.perf .hud-gold.is-ready .hud-fill {
   transform: scale(1.07);
 }
 .wg-media__btn:active {
-  transform: scale(0.92);
+  transform: scale(0.96);
 }
 .wg-media__btn--play {
   width: 32px;

@@ -80,7 +80,7 @@ export function CommandPalette() {
       window.removeEventListener('drafter:search', onAsk);
     };
   }, []);
-  return createPortal(<AnimatePresence>{open && <SearchBox onClose={() => setOpen(false)} />}</AnimatePresence>, document.body);
+  return createPortal(<AnimatePresence initial={false}>{open && <SearchBox onClose={() => setOpen(false)} />}</AnimatePresence>, document.body);
 }
 
 /** Opens the search from a button. */
