@@ -923,6 +923,12 @@ html.is-widget #root {
 .wg--gold {
   align-items: flex-end;
 }
+.wg--timers {
+  align-items: center;
+}
+.wg--timers .wg__box {
+  width: fit-content;
+}
 .wg--alerts {
   align-items: center;
 }

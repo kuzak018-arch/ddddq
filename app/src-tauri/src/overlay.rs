@@ -122,11 +122,8 @@ pub fn set_click_through_inner(app: &AppHandle, on: bool) -> Result<(), String> 
     Ok(())
 }
 
-/// A widget window is made when a match starts and destroyed after it: outside a match (and for a
-/// widget turned off) no WebView is kept in memory. The window-state plugin puts it back where the
-/// user left it (it restores every new window by its label).
-fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
-    let (w, h, x, y) = match label {
+fn widget_defaults(label: &str) -> (f64, f64, f64, f64) {
+    match label {
         "w-timers" => (300.0, 156.0, 10.0, 560.0),
         "w-now" => (284.0, 118.0, 10.0, 470.0),
         "w-creeps" => (244.0, 112.0, 1600.0, 520.0),
@@ -134,7 +131,14 @@ fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         "w-alerts" => (468.0, 108.0, 726.0, 730.0),
         "w-media" => (336.0, 142.0, 10.0, 340.0),
         _ => (304.0, 184.0, 1600.0, 620.0),
-    };
+    }
+}
+
+/// A widget window is made when a match starts and destroyed after it: outside a match (and for a
+/// widget turned off) no WebView is kept in memory. The window-state plugin puts it back where the
+/// user left it (it restores every new window by its label).
+fn build_widget(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+    let (w, h, x, y) = widget_defaults(label);
     let url = tauri::WebviewUrl::App(format!("index.html#widget-{}", &label[2..]).into());
     let win = tauri::WebviewWindowBuilder::new(app, label, url)
         .title("Dota Drafter — виджет")
@@ -227,6 +231,15 @@ pub async fn widget_show(app: AppHandle, label: String, show: bool) -> Result<()
         Some(w) => w,
         None => build_widget(&app, &label)?,
     };
+    // Guard against stale oversized dimensions persisted in window-state.json (e.g. pre-1.7.1 w-timers)
+    if let (Ok(sz), Ok(sf)) = (w.inner_size(), w.scale_factor()) {
+        let lw = sz.width as f64 / sf;
+        let lh = sz.height as f64 / sf;
+        if lw > 640.0 || lh > 560.0 {
+            let (dw, dh, _, _) = widget_defaults(&label);
+            let _ = w.set_size(tauri::LogicalSize::new(dw, dh));
+        }
+    }
     let interactive = widgets_interactive(&app);
     if label == "w-media" {
         let _ = w.set_ignore_cursor_events(false);

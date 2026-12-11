@@ -26,6 +26,7 @@ import {
   WIDGET_SHORT,
   widgetOn,
   widgetScaleOf,
+  widgetTargetWidth,
   widgetsInteractiveNow,
   type WidgetKind,
 } from '../lib/widgets';
@@ -85,9 +86,9 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const box = useRef<HTMLDivElement>(null);
   useSettingsFromOtherWindow();
-  const baseMinW = kind === 'timers' ? 296 : kind === 'media' ? 332 : 0;
+  const targetW = widgetTargetWidth(kind, scale);
   const baseMinH = kind === 'media' && ov.mediaCompact ? Math.round(104 * scale) : 0;
-  useFitToContent(box, Math.round(baseMinW * scale), scale, baseMinH);
+  useFitToContent(box, targetW, scale, baseMinH);
   useMagneticSnap(kind, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
@@ -182,7 +183,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
  * put (over the HUD's top), so longer content never covers the minimap or the gold panel.
  * Reserves fixed top headroom for the floating `.wg__edit` pill so toggling edit mode NEVER
  * resizes or jumps the widget window. */
-function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth = 0, scale = 1, minHeight = 0) {
+function useFitToContent(box: React.RefObject<HTMLDivElement | null>, targetWidth: number, scale = 1, minHeight = 0) {
   useEffect(() => {
     const el = box.current;
     if (!el || !isTauri()) return;
@@ -197,14 +198,18 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth =
           const target = want;
           want = null;
           const [size, pos, f] = await Promise.all([w.innerSize(), w.outerPosition(), w.scaleFactor()]);
-          const curH = size.height / f;
-          const curW = Math.ceil(size.width / f);
-          const nextW = target.w > 0 ? Math.max(target.w, 196) : curW;
-          if (Math.abs(curH - target.h) < 3 && Math.abs(curW - nextW) < 4) continue;
+          const curH = Math.round(size.height / f);
+          const curW = Math.round(size.width / f);
+          const nextW = target.w;
+          const hChanged = Math.abs(curH - target.h) >= 3;
+          const wChanged = Math.abs(curW - nextW) >= 4;
+          if (!hChanged && !wChanged) continue;
           const bottom = pos.y / f + curH;
           const nextY = Math.max(4, Math.round(bottom - target.h));
           await w.setSize(new LogicalSize(nextW, target.h));
-          await w.setPosition(new LogicalPosition(Math.round(pos.x / f), nextY));
+          if (hChanged) {
+            await w.setPosition(new LogicalPosition(Math.round(pos.x / f), nextY));
+          }
         }
       } finally {
         busy = false;
@@ -217,9 +222,8 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth =
         rafId = 0;
         const rect = el.getBoundingClientRect();
         const h = Math.max(rect.height, el.scrollHeight * scale, minHeight);
-        const bw = minWidth > 0 ? Math.max(Math.ceil(rect.width) + 20, minWidth + 16) : 0;
-        // 30px top padding (floating edit pill headroom) + 8px bottom padding
-        want = { w: bw, h: Math.max(76, Math.ceil(h) + 40) };
+        // 30px top padding (floating edit pill headroom) + 8px bottom padding; strictly capped
+        want = { w: targetWidth, h: Math.min(520, Math.max(76, Math.ceil(h) + 40)) };
         void fit();
       });
     };
@@ -232,7 +236,7 @@ function useFitToContent(box: React.RefObject<HTMLDivElement | null>, minWidth =
       ro.disconnect();
       clearTimeout(t1);
     };
-  }, [box, minWidth, scale, minHeight]);
+  }, [box, targetWidth, scale, minHeight]);
 }
 
 function TimersWidget({ testMode }: { testMode: boolean }) {

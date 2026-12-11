@@ -91,6 +91,15 @@ const SIZE: Record<WidgetKind, { w: number; h: number }> = {
   alerts: { w: 468, h: 108 },
   media: { w: 336, h: 142 },
 };
+
+/** Deterministic logical window width for each widget at a given user scale.
+ * Never derived from DOM getBoundingClientRect().width so flex-stretched children
+ * can never create a ResizeObserver -> setSize() runaway growth loop. */
+export function widgetTargetWidth(kind: WidgetKind, scale: number): number {
+  const s = clampWidgetScale(scale);
+  const contentBase = SIZE[kind].w - 16;
+  return Math.max(214, Math.min(620, Math.round(contentBase * s) + 20));
+}
 // Dota's HUD at its default scale: the minimap is about 27% of the screen height square in the
 // bottom-left corner; the gold and the shop button are in the bottom-right, the same height
 const HUD_BOTTOM = 0.27;
