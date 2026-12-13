@@ -104,7 +104,7 @@ export function SkillAnnounce({ s, order, ab }: { s: SkillNext | null | undefine
                 {now.points > 1 && <span className="muted small"> · свободных очков {now.points}</span>}
               </>
             ) : (
-              <b className="c-good">✓ {name(show)}</b>
+              <b className="c-good" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Check size={13} /> {name(show)}</b>
             )}
           </span>
         </motion.div>

@@ -27,7 +27,11 @@ interface Installed {
 
 const MAX = 1_500_000_000;
 const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`);
-const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+const shortRelPath = (p: string) => {
+  const norm = p.replace(/\\/g, '/');
+  const idx = norm.toLowerCase().lastIndexOf('/dota_');
+  return idx >= 0 ? norm.slice(idx + 1) : (norm.split('/').pop() ?? p);
+};
 
 export function PackManager() {
   const enabled = useUi((s) => s.gameMods);
@@ -98,7 +102,7 @@ export function PackManager() {
         <div className="small">
           {(add.data.installed ?? [add.data]).map((x) => (
             <p key={x.id} className="c-good">
-              {x.name} поставлен как {fileName(x.path)} · {x.files} файлов.
+              {x.name} поставлен в <code>{shortRelPath(x.path)}</code> · {x.files} файлов.
             </p>
           ))}
           <p className="muted">Запусти Доту — мод подхватится.</p>
@@ -120,11 +124,19 @@ export function PackManager() {
             <li key={p.id} className="packs__row">
               <Ti icon={FileArchive} />
               <div>
-                <b>{p.name}</b>
+                <b>
+                  {p.name}
+                  {(p.kind === 'map' || p.kind === 'terrain' || p.is_terrain) && (
+                    <span className="pill pill--gold" style={{ marginLeft: 8 }}>
+                      {p.kind === 'map' ? 'Ландшафт · maps/dota.vpk' : 'Ландшафт'}
+                    </span>
+                  )}
+                </b>
                 <span className="muted small">
-                  {fileName(p.path)} · {p.files} файлов · {size(p.bytes)}
+                  {shortRelPath(p.path)} · {p.files} файлов · {size(p.bytes)}
                   {p.top.length ? ` · ${p.top.slice(0, 4).join(', ')}` : ''}
                   {p.intact ? '' : ' · файл изменён или удалён'}
+                  {p.map_stale ? ' · старее карты Доты' : ''}
                 </span>
               </div>
               <button

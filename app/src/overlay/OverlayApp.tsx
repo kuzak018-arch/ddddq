@@ -117,11 +117,19 @@ export function OverlayApp() {
     <>
       <WidgetsController />
       {collapsed ? (
-        <div className={`ov ov--${effectInUse} ov--pill ${clickThrough ? 'is-through' : ''}`} style={{ opacity: ov.opacity }}>
+        <div
+          className={`ov ov--${effectInUse} ov--pill ${clickThrough ? 'is-through' : ''}`}
+          data-mode={shown}
+          style={{ opacity: ov.opacity }}
+        >
           {ready ? <Pill onOpen={() => toggleCollapsed(false)} /> : <span className="muted">Подключаюсь…</span>}
         </div>
       ) : (
-        <div className={`ov ov--${effectInUse} ${clickThrough ? 'is-through' : ''}`} style={{ opacity: ov.opacity }}>
+        <div
+          className={`ov ov--${effectInUse} ${clickThrough ? 'is-through' : ''}`}
+          data-mode={shown}
+          style={{ opacity: ov.opacity }}
+        >
       <header className="ov__head" data-tauri-drag-region>
         <div className="ov-switch" role="tablist">
           {(['draft', 'game', 'enemies'] as Mode[]).map((m) => (
@@ -296,6 +304,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
           <b className="c-good">{fmtPct(p)}</b>
           <span className="ov-winbar__track">
             <i className="is-us" style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, p))})` }} />
+            <i className="ov-winbar__mid" aria-hidden />
           </span>
           <b className="c-bad">{fmtPct(1 - p)}</b>
         </div>
@@ -333,6 +342,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
               onClick={() => d.placeIn('ally', r.hero)}
               title={`Взять: ${name(r.hero)} (${fmtSigned(r.delta * 100)})`}
             >
+              <span className="ov__rank">{i + 1}</span>
               <HeroIcon id={r.hero} size="sm" />
               <span className="ov__who">
                 <b>{name(r.hero)}</b>
@@ -396,19 +406,25 @@ function MiniTeam({ heroes, team, mine }: { heroes: (number | null)[]; team: 'al
   );
 }
 
-/** The collapsed overlay: the best pick's portrait, its chance and ours. */
+/** The collapsed overlay: the best pick's portrait, its chance, our win probability and a mini live bar. */
 function Pill({ onOpen }: { onOpen: () => void }) {
   const req = useDraftRequest();
   const ev = useEvaluate(req);
   const s = useSuggest(req);
   const heroes = useHeroes().data;
   const best = s.data?.main[0];
+  const pWin = ev.data?.p_win ?? 0.5;
   return (
-    <button className="ov-pill" onClick={onOpen} title="Развернуть" data-tauri-drag-region>
+    <button className="ov-pill" onClick={onOpen} title="Развернуть оверлей" data-tauri-drag-region>
       {best ? <HeroIcon id={best.hero} size="sm" /> : <span className="ov-pill__dot" />}
-      <span>
-        <b>{best ? `${heroes?.byId.get(best.hero)?.name ?? ''} ${fmtPct(best.p_win)}` : 'Драфтер'}</b>
-        <small> · шансы {fmtPct(ev.data?.p_win ?? 0.5, 0)}</small>
+      <span className="ov-pill__info">
+        <span className="ov-pill__row">
+          <b>{best ? `${heroes?.byId.get(best.hero)?.name ?? ''} ${fmtPct(best.p_win)}` : 'Dota Drafter'}</b>
+          <small className={pWin >= 0.52 ? 'c-good' : pWin <= 0.48 ? 'c-bad' : ''}> · {fmtPct(pWin, 0)}</small>
+        </span>
+        <span className="ov-pill__bar" aria-hidden>
+          <i style={{ transform: `scaleX(${Math.max(0.05, Math.min(1, pWin))})` }} />
+        </span>
       </span>
     </button>
   );

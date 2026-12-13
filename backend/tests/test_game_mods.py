@@ -354,3 +354,62 @@ def test_a_zip_with_vpks_inside_installs_each(dota, tmp_path):
         f.writestr("readme.txt", "no mod")
     with pytest.raises(I.ModError, match="нет файла"):
         I.install_zip(None, empty, "empty.zip")
+
+
+def test_terrain_vpk_detection_and_auto_replacement(dota, tmp_path):
+    """Map terrains go to maps/dota.vpk, custom terrains replace old terrains cleanly, and OS junk is skipped."""
+    import zipfile
+    root, _ = dota
+    lang_dir = root / "game" / "dota_russian"
+
+    # 1. Nested archive path `Pack/maps/dota.vpk` + macOS junk `._dota.vpk`
+    z1 = tmp_path / "TI6.zip"
+    map1 = V.build_vpk([("maps/dota/world.vwrld_c", b"WORLD1")])
+    with zipfile.ZipFile(z1, "w") as f:
+        f.writestr("TI6/maps/dota.vpk", map1)
+        f.writestr("__MACOSX/TI6/maps/._dota.vpk", b"appledouble junk")
+    res1 = I.install_zip(None, z1, "TI6 Immortal Gardens (Ландшафты)", category="terrains")
+    assert Path(res1["path"]) == lang_dir / "maps" / "dota.vpk"
+    assert res1["kind"] == "map" and res1["is_terrain"] is True
+
+    # 2. Installing a custom material terrain (e.g. DarkPoly) automatically removes the previous maps/dota.vpk
+    custom1 = V.build_vpk([("materials/blends/mod_radiant_000.vmat_c", b"DARKPOLY")])
+    res2 = I.install_pack(None, custom1, "DarkPoly (Ландшафты)", category="terrains")
+    assert Path(res2["path"]).name == "pak03_dir.vpk"
+    assert res2["kind"] == "terrain" and res2["is_terrain"] is True
+    assert not (lang_dir / "maps" / "dota.vpk").exists()
+    assert res2["replaced"] == ["TI6 Immortal Gardens (Ландшафты)"]
+
+    # 3. Installing a second custom terrain replaces DarkPoly so pak03 never shadows pak04
+    custom2 = V.build_vpk([("materials/blends/mod_radiant_000.vmat_c", b"LOWPOLY")])
+    res3 = I.install_pack(None, custom2, "LowPoly (Ландшафты)", category="terrains")
+    assert Path(res3["path"]).name == "pak03_dir.vpk"
+    assert res3["replaced"] == ["DarkPoly (Ландшафты)"]
+    assert len(I.status(None)["packs"]) == 1
+
+
+def test_d2pfx_expands_styles_variants():
+    from drafter.data import d2pfx
+    mods_json = {
+        "modsData": {
+            "terrains": [
+                {
+                    "name": "Simple Dark Terrain Minify",
+                    "styles": [
+                        {"label": "", "preview": "a.mp4", "file": "Simple.zip"},
+                        {"label": "Green", "preview": "b.mp4", "file": "Simple-Green.zip"},
+                    ],
+                }
+            ]
+        }
+    }
+    manifest_json = {
+        "files": [
+            {"category": "terrains", "name": "Simple.zip", "size": 1000, "url": "https://example.test/Simple.zip"},
+            {"category": "terrains", "name": "Simple-Green.zip", "size": 1200, "url": "https://example.test/Simple-Green.zip"},
+        ]
+    }
+    cat = d2pfx._build_catalog(mods_json, manifest_json, {})
+    names = [x["name"] for x in cat["items"]]
+    assert names == ["Simple Dark Terrain Minify", "Simple Dark Terrain Minify · Green"]
+    assert len(cat["items"][0]["mirrors"]) >= 2

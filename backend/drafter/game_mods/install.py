@@ -36,6 +36,15 @@ from .. import config, dota_paths, hero_grid, kv
 PAK_NAME = "pak02_dir.vpk"  # the number GridStudio tested; another one is taken if pak02 is someone else's
 FONT_CACHE = "fontconfig"   # %TEMP%\fontconfig: fontconfig's cache, stale after a font change
 DEFAULT_LANGUAGE = "english"
+# Official Dota 2 languages that Source 2 mounts (dota_english is never mounted; custom names like
+# dota_123 or dota_tempcontent stopped mounting after Valve's 2025/2026 Source 2 language changes).
+DOTA_MOUNTABLE_LANGUAGES = frozenset({
+    "brazilian", "bulgarian", "czech", "danish", "dutch", "finnish", "french", "german", "greek",
+    "hungarian", "italian", "japanese", "koreana", "latam", "norwegian", "polish", "portuguese",
+    "romanian", "russian", "schinese", "spanish", "swedish", "tchinese", "thai", "turkish",
+    "ukrainian", "vietnamese",
+})
+PRIORITY_CATEGORIES = frozenset({"terrains", "trees", "river", "shaders", "herofx", "ranged-attack", "hero-items"})
 
 
 class ModError(Exception):
@@ -133,22 +142,53 @@ def _file_sha(path: Path) -> str | None:
 
 # ---------- where things are -------------------------------------------------------------------
 
+def _read_launch_language(account_id: int | None) -> str | None:
+    """Read Steam `-language <val>` launch option for `account_id` (falling back to the active Steam user)."""
+    steam = dota_paths.steam_path()
+    if not steam:
+        return None
+    acc = account_id or dota_paths.active_steam_user()
+    if not acc:
+        return None
+    cfg = steam / "userdata" / str(acc) / "config" / "localconfig.vdf"
+    if not cfg.exists():
+        return None
+    try:
+        node = kv.loads(cfg.read_text(encoding="utf-8", errors="replace"))
+        for key in ("userlocalconfigstore", "software", "valve", "steam", "apps", "570"):
+            node = _child(node, key)
+        options = str(_child(node, "launchoptions") or "")
+        m = re.search(r"-language\s+([A-Za-z0-9_]+)", options)
+        if m:
+            return m.group(1).lower()
+    except Exception:  # a broken localconfig.vdf must not stop the rest
+        pass
+    return None
+
+
+def launch_language_warning(account_id: int | None) -> str | None:
+    """Warn if Steam Launch Options carry a `-language` value that Dota 2 no longer mounts."""
+    forced = _read_launch_language(account_id)
+    if not forced:
+        return None
+    if forced == DEFAULT_LANGUAGE:
+        return (
+            "В параметрах запуска Steam стоит «-language english»: Dota 2 не читает папку dota_english, "
+            "поэтому VPK и ландшафты не будут работать. Поставь «-language russian» или убери этот флаг."
+        )
+    if forced not in DOTA_MOUNTABLE_LANGUAGES:
+        return (
+            f"В параметрах запуска Steam стоит устаревший флаг «-language {forced}»: Dota 2 больше не монтирует "
+            f"папку dota_{forced}. Замени его в Steam на «-language russian» (или язык озвучки Доты)."
+        )
+    return None
+
+
 def voice_language(dota: Path, account_id: int | None) -> tuple[str, str]:
-    """(language, where it was read). The launch option -language wins over boot.vcfg, as in Dota."""
-    if account_id:
-        steam = dota_paths.steam_path()
-        cfg = steam / "userdata" / str(account_id) / "config" / "localconfig.vdf" if steam else None
-        if cfg and cfg.exists():
-            try:
-                node = kv.loads(cfg.read_text(encoding="utf-8", errors="replace"))
-                for key in ("userlocalconfigstore", "software", "valve", "steam", "apps", "570"):
-                    node = _child(node, key)
-                options = str(_child(node, "launchoptions") or "")
-                m = re.search(r"-language\s+([A-Za-z_]+)", options)
-                if m:
-                    return m.group(1).lower(), "параметры запуска Steam (-language)"
-            except Exception:  # a broken localconfig.vdf must not stop the rest
-                pass
+    """(language, where it was read). A valid Steam `-language` launch option wins over boot.vcfg."""
+    forced = _read_launch_language(account_id)
+    if forced and forced in DOTA_MOUNTABLE_LANGUAGES:
+        return forced, "параметры запуска Steam (-language)"
     boot = dota / "game" / "dota" / "cfg" / "boot.vcfg"
     try:
         m = re.search(r'"AudioLanguage"\s+"([^"]*)"', boot.read_text(encoding="utf-8", errors="replace"))
@@ -239,8 +279,8 @@ def status(account_id: int | None) -> dict:
         "packs": len(stashed.get("packs") or []),
     }
     out: dict = {"dota": None, "running": None, "language": None, "language_source": None, "folder": None,
-                 "usable": False, "other_packs": [], "all_other_packs": [], "background": m.get("background"),
-                 "fonts": sorted(m.get("fonts", {})), "packs": [],
+                 "usable": False, "launch_language_warning": None, "other_packs": [], "all_other_packs": [],
+                 "background": m.get("background"), "fonts": sorted(m.get("fonts", {})), "packs": [],
                  "fonts_intact": None, "background_intact": None, "menu_client": None,
                  "safe_mode": bool(m.get("safe_mode")), "safe_mode_since": m.get("safe_mode_since"),
                  "stashed": stashed_summary, "dota_clean": False, "error": None}
@@ -261,7 +301,13 @@ def status(account_id: int | None) -> dict:
         out["error"] = str(e)
     language, source = voice_language(dota, account_id)
     folder = _language_dir(dota, language)
-    out.update(language=language, language_source=source, folder=str(folder), usable=language != DEFAULT_LANGUAGE)
+    out.update(
+        language=language,
+        language_source=source,
+        folder=str(folder),
+        usable=language != DEFAULT_LANGUAGE,
+        launch_language_warning=launch_language_warning(account_id),
+    )
     ours = {(m.get("background") or {}).get("path")} | {p["path"] for p in m.get("packs", [])}
     if folder.is_dir():
         out["other_packs"] = sorted(p.name for p in folder.glob("pak*_dir.vpk") if str(p) not in ours and p.name != "pak01_dir.vpk")
@@ -442,32 +488,82 @@ def _pack_paths(path: Path) -> set[str]:
 
 
 _MAP_VMAP_RE = re.compile(r"^maps/([a-z0-9_]+)\.vmap_c$", re.I)
+_MAP_WORLD_RE = re.compile(r"^maps/([a-z0-9_]+)/world\.vwrld_c$", re.I)
+_MAPS_HINT_RE = re.compile(r"(?:^|/)maps/([a-z0-9_]+\.vpk)$", re.I)
+_TERRAIN_MAT_MARKERS = (
+    "materials/blends/mod_radiant_",
+    "materials/blends/mod_dire_",
+    "darkness/darkness_materials_map/",
+    "maps/cavern_assets/materials/",
+)
+
+
+def _is_os_junk(filename: str) -> bool:
+    parts = [p.lower() for p in filename.replace("\\", "/").split("/") if p]
+    return any(p == "__macosx" or p.startswith("._") or p in (".ds_store", "thumbs.db", "desktop.ini") for p in parts)
 
 
 def _detect_map_vpk(paths: list[str], source_hint: str = "") -> str | None:
-    """Detect Source 2 terrain/map VPKs (e.g. `maps/dota.vpk` containing `maps/dota.vmap_c`).
+    """Detect Source 2 whole-map terrain VPKs (e.g. `maps/dota.vpk` containing `maps/dota.vmap_c`
+    or `maps/dota/world.vwrld_c`).
 
-    Dota 2 only loads map replacements from `game/dota_<language>/maps/<map>.vpk`, NOT from
+    Dota 2 only loads whole-map replacements from `game/dota_<language>/maps/<map>.vpk`, NOT from
     `pakNN_dir.vpk`. Returns the target map filename (e.g. `"dota.vpk"`) or `None` for normal packs.
     """
     hint_norm = source_hint.replace("\\", "/").strip().lower()
-    if hint_norm.startswith("maps/") and hint_norm.endswith(".vpk"):
-        base = Path(hint_norm).name
-        if re.fullmatch(r"[a-z0-9_]+\.vpk", base):
-            return base
+    m_hint = _MAPS_HINT_RE.search(hint_norm)
+    if m_hint:
+        return m_hint.group(1).lower()
     for p in paths:
-        m = _MAP_VMAP_RE.match(p.replace("\\", "/"))
+        norm = p.replace("\\", "/")
+        m = _MAP_VMAP_RE.match(norm) or _MAP_WORLD_RE.match(norm)
         if m:
             return f"{m.group(1).lower()}.vpk"
+    if Path(hint_norm).name == "dota.vpk" and any(p.replace("\\", "/").lower().startswith("maps/dota/") for p in paths):
+        return "dota.vpk"
     return None
 
 
+def _is_custom_terrain_pack(paths: list[str], category: str = "") -> bool:
+    """True for material/texture terrain overrides like DarkPoly, LowPoly, Dark Terrain Minify."""
+    if category.lower() == "terrains":
+        return True
+    lows = [p.replace("\\", "/").lower() for p in paths]
+    return any(any(p.startswith(marker) for marker in _TERRAIN_MAT_MARKERS) for p in lows)
+
+
+def _is_entry_terrain(entry: dict) -> bool:
+    return bool(entry.get("is_terrain")) or entry.get("kind") in ("map", "terrain") or entry.get("category") == "terrains"
+
+
+def _check_map_stale(dota: Path, map_name: str, archive_mtime: float | None) -> bool:
+    """True when Valve updated `game/dota/maps/<map>.vpk` more than 24h after the terrain was built."""
+    if not archive_mtime:
+        return False
+    game_map = dota / "game" / "dota" / "maps" / map_name
+    try:
+        return game_map.is_file() and (game_map.stat().st_mtime - archive_mtime) > 86_400
+    except OSError:
+        return False
+
+
 @_locked
-def install_pack(account_id: int | None, data: bytes | Path, name: str, *, source_hint: str = "") -> dict:
+def install_pack(
+    account_id: int | None,
+    data: bytes | Path,
+    name: str,
+    *,
+    source_hint: str = "",
+    category: str = "",
+    archive_mtime: float | None = None,
+) -> dict:
     """Puts a VPK of the user's into the voice language folder:
-      - Normal asset/skin/shader mods -> free `game/dota_<lang>/pakNN_dir.vpk`
-      - Terrain / map VPKs (`maps/dota.vmap_c` or `maps/*.vpk`) -> `game/dota_<lang>/maps/<map>.vpk`
-        (where Source 2 actually mounts terrain overrides without touching Valve's `game/dota/maps`)."""
+      - Whole-map terrains (`maps/dota.vpk`, `maps/dota.vmap_c`, `maps/dota/world.vwrld_c`) ->
+        `game/dota_<lang>/maps/<map>.vpk` (where Source 2 mounts map overrides cleanly);
+      - Custom material terrains (`DarkPoly`, `LowPoly`, `Dark Terrain Minify`, …) -> priority
+        `game/dota_<lang>/pakNN_dir.vpk` (automatically replacing any previous managed terrain so
+        lower pak numbers or old `maps/dota.vpk` never silently shadow the new terrain);
+      - Normal asset/skin/shader mods -> free `game/dota_<lang>/pakNN_dir.vpk`."""
     _require_not_safe_mode()
     src = Path(data) if isinstance(data, (str, Path)) else None
     size = src.stat().st_size if src else len(data)
@@ -495,27 +591,41 @@ def install_pack(account_id: int | None, data: bytes | Path, name: str, *, sourc
         raise ModError("этот VPK уже установлен")
 
     map_name = _detect_map_vpk(info["paths"], source_hint or name)
+    is_terrain = bool(map_name) or _is_custom_terrain_pack(info["paths"], category)
     mine = set(info["paths"])
     overlaps = []
     replaced_ids: set[str] = set()
+    replaced_names: list[str] = []
+
+    # Installing any terrain replaces previously managed terrains (both maps/dota.vpk and custom
+    # material terrains) so an older pakNN or maps/dota.vpk never silently hides the new terrain.
+    if is_terrain:
+        for prev in list(m.get("packs", [])):
+            if _is_entry_terrain(prev):
+                prev_path = Path(prev["path"])
+                # For a new map replacing the exact same map path, we overwrite in place below;
+                # any other path (e.g. an old pakNN terrain or old maps/dota.vpk) is removed first.
+                if not (map_name and prev_path == folder / "maps" / map_name):
+                    _remove_pack_file(prev)
+                replaced_ids.add(prev["id"])
+                replaced_names.append(prev["name"])
 
     if map_name:
         maps_dir = folder / "maps"
         maps_dir.mkdir(parents=True, exist_ok=True)
         target = maps_dir / map_name
-        # If another managed terrain pack occupies this map slot, replace it cleanly;
-        # if an unmanaged file is there, back it up first so removal restores it.
         prev_managed = [p for p in m.get("packs", []) if Path(p["path"]) == target]
         for p in prev_managed:
             replaced_ids.add(p["id"])
-            overlaps.append({"pack": p["name"], "files": len(mine), "example": f"maps/{map_name}"})
+            if p["name"] not in replaced_names:
+                replaced_names.append(p["name"])
         if target.exists() and not prev_managed:
             backup_dir().mkdir(parents=True, exist_ok=True)
             saved = backup_dir() / f"{folder.name}__maps__{map_name}"
             if not saved.exists():
                 shutil.copy2(target, saved)
     else:
-        # the background pack keeps pak02; the user's packs start after it
+        # the background pack keeps pak02; user packs start after it (priority mods & terrains grab the lowest free slot)
         target = _free_pak(folder, 3)
         # which files another pack in the folder also changes: Dota uses one of them, not both
         for other in sorted(folder.glob("pak*_dir.vpk")):
@@ -534,33 +644,45 @@ def install_pack(account_id: int | None, data: bytes | Path, name: str, *, sourc
     if _file_sha(target) != sha:
         target.unlink(missing_ok=True)
         raise ModError("VPK записался с ошибкой: убрал его, попробуй ещё раз")
+    map_stale = _check_map_stale(dota, map_name, archive_mtime) if map_name else False
     entry = {"id": sha[:12], "name": Path(name).name[:120] or target.name, "path": str(target), "sha256": sha,
              "bytes": size, "files": info["files"], "top": info["top"], "language": language, "time": time.time()}
+    if category:
+        entry["category"] = category
     if map_name:
         entry["kind"] = "map"
         entry["map_name"] = map_name
-    # Drop any superseded terrain at the same map path or stale record with the same ID.
+        entry["is_terrain"] = True
+        entry["map_stale"] = map_stale
+    elif is_terrain:
+        entry["kind"] = "terrain"
+        entry["is_terrain"] = True
+    # Drop any superseded terrain or stale record with the same ID.
     m["packs"] = [p for p in m.get("packs", []) if p["id"] != entry["id"] and p["id"] not in replaced_ids] + [entry]
     _save_manifest(m)
-    return {**entry, "overlaps": overlaps}
+    return {**entry, "overlaps": overlaps, "replaced": replaced_names, "map_stale": map_stale}
 
 
 ZIP_MAGIC = b"PK\x03\x04"
 _CHUNK = re.compile(r"_\d{3}\.vpk$", re.I)
 
 
-def install_zip(account_id: int | None, path: Path, name: str) -> dict:
+def install_zip(account_id: int | None, path: Path, name: str, *, category: str = "") -> dict:
     """Mods are often shared as a .zip with the VPK inside (downloaded by hand, for one's own game):
     every single-file VPK in the archive goes in like «Добавить .vpk». A split VPK (pakNN_000.vpk…)
     is refused, as a single upload of one is."""
     _require_not_safe_mode()
+    import datetime
     import zipfile
     try:
         z = zipfile.ZipFile(path)
     except zipfile.BadZipFile as e:
         raise ModError("архив не читается") from e
     with z:
-        members = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(".vpk")]
+        members = [
+            i for i in z.infolist()
+            if not i.is_dir() and not _is_os_junk(i.filename) and i.filename.lower().endswith(".vpk")
+        ]
         if not members:
             raise ModError("в архиве нет файла .vpk")
         if any(_CHUNK.search(i.filename) for i in members):
@@ -576,7 +698,19 @@ def install_zip(account_id: int | None, path: Path, name: str) -> dict:
                 with z.open(i) as src, part.open("wb") as dst:
                     shutil.copyfileobj(src, dst, 1 << 20)
                 label = f"{Path(name).stem} · {Path(i.filename).name}" if len(members) > 1 else Path(name).stem
-                done.append(install_pack(account_id, part, label, source_hint=i.filename))
+                archive_ts: float | None = None
+                try:
+                    archive_ts = datetime.datetime(*i.date_time).timestamp()
+                except (ValueError, OSError):
+                    archive_ts = None
+                done.append(install_pack(
+                    account_id,
+                    part,
+                    label,
+                    source_hint=i.filename,
+                    category=category,
+                    archive_mtime=archive_ts,
+                ))
             except (ModError, zipfile.BadZipFile, RuntimeError, OSError) as e:
                 errors.append(f"{Path(i.filename).name}: {e}")
             finally:

@@ -29,20 +29,24 @@ MODS_URLS = (
 )
 MANIFEST_URLS = (
     "https://raw.githubusercontent.com/h6rd/Dota2PornFx/main/manifest.json",
+    "https://huggingface.co/datasets/hrdq/Dota2PornFx/resolve/main/manifest.json",
     "https://cdn.jsdelivr.net/gh/h6rd/Dota2PornFx@main/manifest.json",
 )
+HF_FILES_BASE = "https://huggingface.co/datasets/hrdq/Dota2PornFx/resolve/main/assets/files/"
+GH_FILES_BASE = "https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main/assets/files/"
 DOWNLOADS_URLS = (
     "https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main/assets/data/downloads.json",
     "https://cdn.jsdelivr.net/gh/h6rd/Dota2PornFxWeb@main/assets/data/downloads.json",
 )
 PREVIEW_BASES = (
     "https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main/assets/previews/",
+    "https://huggingface.co/datasets/hrdq/Dota2PornFx/resolve/main/assets/previews/",
     "https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/mirror/assets/previews/",
     "https://cdn.jsdelivr.net/gh/h6rd/Dota2PornFxWeb@mirror/assets/previews/",
 )
 
 DIR = config.DATA / "d2pfx"
-CATALOG_V = 2
+CATALOG_V = 3
 CATALOG_TTL = 30 * 60
 PREVIEW_CACHE_MAX = 200_000_000
 MAX_DOWNLOAD = 1_500_000_000
@@ -194,6 +198,32 @@ def _extract_preview_extras(item: dict) -> tuple[str | None, str | None]:
     return rel_video, ext_url
 
 
+def _expand_variants(it: dict) -> list[dict]:
+    """Expand Dota2PornFxWeb items with `styles` (multi-variant mods like Simple Dark Terrain Minify)
+    into individual installable entries while keeping regular single-file items as-is."""
+    styles = it.get("styles")
+    if isinstance(styles, list) and styles:
+        base_name = str(it.get("name") or "").strip()
+        out: list[dict] = []
+        for st in styles:
+            if not isinstance(st, dict):
+                continue
+            fname = str(st.get("file") or "").strip()
+            if not fname:
+                continue
+            slabel = str(st.get("label") or "").strip()
+            merged = {
+                **it,
+                "name": f"{base_name} · {slabel}" if (base_name and slabel) else (base_name or slabel),
+                "file": fname,
+                "preview": st.get("preview") or it.get("preview"),
+            }
+            out.append(merged)
+        if out:
+            return out
+    return [it]
+
+
 def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -> dict:
     # Index manifest files by (category, name.lower()) and fallback by name.lower()
     by_cat_name: dict[tuple[str, str], dict] = {}
@@ -213,51 +243,59 @@ def _build_catalog(mods_json: dict, manifest_json: dict, downloads_json: dict) -
     for category, raw in mods_data.items():
         if category in SKIP_CATEGORIES:
             continue
-        for group_name, it in _iter_category_items(raw):
-            file_name = str(it.get("file") or "").strip()
-            name = str(it.get("name") or "").strip()
-            if not file_name or not name:
-                continue
-            if not file_name.lower().endswith((".zip", ".vpk")):
-                continue
-            mf = by_cat_name.get((category.lower(), file_name.lower())) or by_name.get(file_name.lower())
-            if not mf or not mf.get("url"):
-                continue
-            mid = _mod_id(category, file_name)
-            if mid in seen_ids:
-                continue
-            seen_ids.add(mid)
-            dl_key = f"{category}/{name}"
-            downloads = int(downloads_json.get(dl_key) or downloads_json.get(f"{category}/{Path(file_name).stem}") or 0)
-            tags_raw = it.get("tags") if isinstance(it.get("tags"), dict) else {}
-            tags = [k for k, v in tags_raw.items() if v is True]
-            preview = str(it.get("preview") or "").strip() or None
-            rel_video, ext_video_url = _extract_preview_extras(it)
-            if preview and preview.lower().endswith((".mp4", ".webm")):
-                rel_video = rel_video or f"{category}/{preview}"
-                preview = None
-            meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
-            items.append({
-                "id": mid,
-                "name": name,
-                "section": CATEGORY_TO_SECTION.get(category, "other"),
-                "category": category,
-                "category_label": CATEGORY_LABELS.get(category, category),
-                "group": group_name,
-                "author": _extract_author(it),
-                "date": int(meta.get("date") or 0),
-                "downloads": downloads,
-                "size": int(mf.get("size") or 0),
-                "sha256": mf.get("sha256") or None,
-                "file": file_name,
-                "preview": preview,
-                "has_preview": bool(preview),
-                "preview_video": rel_video,
-                "has_video": bool(rel_video),
-                "preview_url": ext_video_url,
-                "tags": tags,
-                "url": str(mf["url"]),
-            })
+        for group_name, raw_it in _iter_category_items(raw):
+            for it in _expand_variants(raw_it):
+                file_name = str(it.get("file") or "").strip()
+                name = str(it.get("name") or "").strip()
+                if not file_name or not name:
+                    continue
+                if not file_name.lower().endswith((".zip", ".vpk")):
+                    continue
+                mf = by_cat_name.get((category.lower(), file_name.lower())) or by_name.get(file_name.lower())
+                if not mf or not mf.get("url"):
+                    continue
+                mid = _mod_id(category, file_name)
+                if mid in seen_ids:
+                    continue
+                seen_ids.add(mid)
+                dl_key = f"{category}/{name}"
+                downloads = int(downloads_json.get(dl_key) or downloads_json.get(f"{category}/{Path(file_name).stem}") or 0)
+                tags_raw = it.get("tags") if isinstance(it.get("tags"), dict) else {}
+                tags = [k for k, v in tags_raw.items() if v is True]
+                preview = str(it.get("preview") or "").strip() or None
+                rel_video, ext_video_url = _extract_preview_extras(it)
+                if preview and preview.lower().endswith((".mp4", ".webm")):
+                    rel_video = rel_video or f"{category}/{preview}"
+                    preview = None
+                meta = it.get("meta") if isinstance(it.get("meta"), dict) else {}
+                rel_asset = quote(f"{category}/{file_name}", safe="/")
+                mirror_urls = [
+                    str(mf["url"]),
+                    HF_FILES_BASE + rel_asset,
+                    GH_FILES_BASE + rel_asset,
+                ]
+                items.append({
+                    "id": mid,
+                    "name": name,
+                    "section": CATEGORY_TO_SECTION.get(category, "other"),
+                    "category": category,
+                    "category_label": CATEGORY_LABELS.get(category, category),
+                    "group": group_name,
+                    "author": _extract_author(it),
+                    "date": int(meta.get("date") or 0),
+                    "downloads": downloads,
+                    "size": int(mf.get("size") or 0),
+                    "sha256": mf.get("sha256") or None,
+                    "file": file_name,
+                    "preview": preview,
+                    "has_preview": bool(preview),
+                    "preview_video": rel_video,
+                    "has_video": bool(rel_video),
+                    "preview_url": ext_video_url,
+                    "tags": tags,
+                    "url": str(mf["url"]),
+                    "mirrors": mirror_urls,
+                })
 
     cat_counts: dict[str, int] = {}
     for x in items:
@@ -389,7 +427,7 @@ def meta(*, force: bool = False) -> dict:
 
 
 def _public_item(it: dict) -> dict:
-    return {k: v for k, v in it.items() if k not in ("url", "preview", "preview_video")}
+    return {k: v for k, v in it.items() if k not in ("url", "mirrors", "preview", "preview_video")}
 
 
 def search(category: str = "", q: str = "", sort: str = "downloads", page: int = 1, limit: int = 24,
@@ -513,8 +551,8 @@ def preview_video_file(mod_id: str) -> tuple[Path, str]:
 
 
 def download_mod(mod_id: str, dest_dir: Path) -> tuple[Path, dict]:
-    """Download a mod's .zip/.vpk from h6rd/Dota2PornFx GitHub Releases to `dest_dir`,
-    verifying size limit and SHA-256 against manifest.json."""
+    """Download a mod's .zip/.vpk from GitHub Releases with automatic Hugging Face mirror
+    fallback, verifying size limit and SHA-256 against manifest.json."""
     if not _SAFE_ID.match(mod_id):
         raise CatalogError("некорректный идентификатор мода")
     cat = load_catalog()
@@ -528,27 +566,46 @@ def download_mod(mod_id: str, dest_dir: Path) -> tuple[Path, dict]:
         raise CatalogError("поддерживаются только .zip и .vpk")
     dest_dir.mkdir(parents=True, exist_ok=True)
     out = dest_dir / f"d2pfx-{mod_id}-{os.getpid()}-{time.time_ns()}{ext}"
-    h = hashlib.sha256()
-    written = 0
-    try:
-        with _http().stream("GET", it["url"], timeout=180.0) as r:
-            if r.status_code >= 400:
-                raise CatalogError(f"не удалось скачать мод (HTTP {r.status_code})")
-            with out.open("wb") as f:
-                for chunk in r.iter_bytes(1 << 18):
-                    written += len(chunk)
-                    if written > MAX_DOWNLOAD:
-                        raise CatalogError("файл больше 1,5 ГБ")
-                    h.update(chunk)
-                    f.write(chunk)
-    except httpx.HTTPError as e:
-        out.unlink(missing_ok=True)
-        raise CatalogError(f"ошибка скачивания: {e}") from e
-    except Exception:
-        out.unlink(missing_ok=True)
-        raise
-    expected_sha = it.get("sha256")
-    if expected_sha and h.hexdigest().lower() != expected_sha.lower():
-        out.unlink(missing_ok=True)
-        raise CatalogError("контрольная сумма скачанного файла не совпала с манифестом")
-    return out, it
+
+    rel_asset = quote(f"{it['category']}/{it['file']}", safe="/")
+    urls: list[str] = []
+    for u in [*(it.get("mirrors") or []), it.get("url"), HF_FILES_BASE + rel_asset, GH_FILES_BASE + rel_asset]:
+        if u and u not in urls:
+            urls.append(u)
+
+    expected_sha = (it.get("sha256") or "").lower()
+    last_err: Exception | None = None
+    stream_timeout = httpx.Timeout(connect=15.0, read=35.0, write=15.0, pool=15.0)
+    for url in urls:
+        h = hashlib.sha256()
+        written = 0
+        try:
+            with _http().stream("GET", url, timeout=stream_timeout) as r:
+                if r.status_code >= 400:
+                    last_err = CatalogError(f"HTTP {r.status_code}")
+                    continue
+                with out.open("wb") as f:
+                    for chunk in r.iter_bytes(1 << 18):
+                        written += len(chunk)
+                        if written > MAX_DOWNLOAD:
+                            raise CatalogError("файл больше 1,5 ГБ")
+                        h.update(chunk)
+                        f.write(chunk)
+            if written < 12:
+                last_err = CatalogError("пустой ответ сервера")
+                out.unlink(missing_ok=True)
+                continue
+            if expected_sha and h.hexdigest().lower() != expected_sha:
+                last_err = CatalogError("контрольная сумма скачанного файла не совпала с манифестом")
+                out.unlink(missing_ok=True)
+                continue
+            return out, it
+        except CatalogError as e:
+            out.unlink(missing_ok=True)
+            if "1,5 ГБ" in str(e):
+                raise
+            last_err = e
+        except (httpx.HTTPError, OSError) as e:
+            out.unlink(missing_ok=True)
+            last_err = e
+    raise CatalogError(f"не удалось скачать мод (GitHub и зеркало Hugging Face недоступны): {last_err}")

@@ -17,11 +17,12 @@ export interface ModsStatus {
   language_source: string | null;
   folder: string | null;
   usable: boolean;
+  launch_language_warning?: string | null;
   other_packs: string[];
   all_other_packs?: { folder: string; name: string; path: string }[];
   background: { path: string; bytes: number; language: string; time: number; clean: boolean; hero: string; grid: string; menu: boolean; label: string } | null;
   fonts: string[];
-  packs?: { id: string; name: string; path: string; bytes: number; files: number; top: string[]; intact: boolean }[];
+  packs?: { id: string; name: string; path: string; bytes: number; files: number; top: string[]; intact: boolean; kind?: string; is_terrain?: boolean; map_stale?: boolean }[];
   fonts_intact: boolean | null;
   background_intact: boolean | null;
   menu_client: string | null;
@@ -222,6 +223,9 @@ export function ModsGate() {
                   </>
                 ) : null}
               </p>
+              {s.launch_language_warning && (
+                <p className="warn small">{s.launch_language_warning}</p>
+              )}
               {!s.usable && (
                 <p className="warn small">
                   Дота не читает папку английского языка, поэтому фон меню с английской озвучкой не заработает. Поставь в Доте другую озвучку:

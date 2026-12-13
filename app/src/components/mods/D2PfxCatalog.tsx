@@ -82,12 +82,16 @@ interface ModItem {
 }
 
 interface InstallResult {
-  installed?: { id: string; name: string; path: string; files: number }[];
+  installed?: { id: string; name: string; path: string; files: number; kind?: string; is_terrain?: boolean; replaced?: string[]; map_stale?: boolean }[];
   errors?: string[];
   id: string;
   name: string;
   path: string;
   files: number;
+  kind?: string;
+  is_terrain?: boolean;
+  replaced?: string[];
+  map_stale?: boolean;
   overlaps: { pack: string; files: number; example: string }[];
   mod_id: string;
   mod_name: string;
@@ -110,7 +114,11 @@ const SORTS: { value: Sort; label: ReactNode }[] = [
 
 const fmtSize = (n: number) =>
   n <= 0 ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
-const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+const shortRelPath = (p: string) => {
+  const norm = p.replace(/\\/g, '/');
+  const idx = norm.toLowerCase().lastIndexOf('/dota_');
+  return idx >= 0 ? norm.slice(idx + 1) : (norm.split('/').pop() ?? p);
+};
 
 export function D2PfxCatalog() {
   const enabled = useUi((s) => s.gameMods);
@@ -248,24 +256,54 @@ export function D2PfxCatalog() {
       {block && <p className="warn small">{block}</p>}
 
       {install.error && <ErrorBox error={install.error} />}
-      {notice && (
-        <div className="d2pfx__notice glass glass--inset small">
-          {(notice.installed ?? [notice]).map((x) => (
-            <p key={x.id} className="c-good">
-              <Ti icon={Check} />
-              <b>{notice.mod_name}</b> установлен как <code>{fileName(x.path)}</code> · {x.files} файлов. Запусти Доту — мод подхватится.
-            </p>
-          ))}
-          {notice.errors?.map((e) => (
-            <p key={e} className="warn">{e}</p>
-          ))}
-          {notice.overlaps.map((o) => (
-            <p key={o.pack} className="warn">
-              Пересекается с {o.pack} ({o.files} файлов, например <code>{o.example}</code>): в игре сработает один из них.
-            </p>
-          ))}
-        </div>
-      )}
+      {notice && (() => {
+        const list = notice.installed ?? [notice];
+        const isTerrain = !!(notice.is_terrain || notice.kind === 'map' || notice.kind === 'terrain' || list.some((x) => x.is_terrain || x.kind === 'map' || x.kind === 'terrain'));
+        const isMap = !!(notice.kind === 'map' || list.some((x) => x.kind === 'map'));
+        const mapStale = !!(notice.map_stale || list.some((x) => x.map_stale));
+        const replaced = Array.from(new Set([...(notice.replaced ?? []), ...list.flatMap((x) => x.replaced ?? [])]));
+        return (
+          <div className="d2pfx__notice glass glass--inset small">
+            {list.map((x) => (
+              <p key={x.id} className="c-good">
+                <Ti icon={Check} />
+                <b>{notice.mod_name}</b> установлен в <code>{shortRelPath(x.path)}</code> · {x.files} файлов.
+              </p>
+            ))}
+            {replaced.length > 0 && (
+              <p className="muted">Предыдущий ландшафт автоматически заменён: {replaced.join(', ')} (чтобы моды не перекрывали друг друга).</p>
+            )}
+            {isTerrain && (
+              <div className="terrain-checklist">
+                <b>Чтобы ландшафт точно заработал в Dota 2:</b>
+                <ul>
+                  <li>
+                    В самой Доте открой <b>Арсенал → Мир → Ландшафты</b> и выбери <b>«Стандартный»</b> (если надет сезонный ландшафт Dota+ Зима/Весна/Лето/Осень или другой — игра проигнорирует мод!).
+                  </li>
+                  {isMap && (
+                    <li>
+                      Карты <code>maps/dota.vpk</code> отображаются только <b>в обычном матче или лобби</b> — в режиме «Опробовать героя» (демо) Dota 2 грузит другую карту.
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+            {mapStale && (
+              <p className="warn">
+                Внимание: Valve обновляла карту <code>maps/dota.vpk</code> позже сборки этого архива — если карта не прогрузится или деревья стоят криво, дождись обновления мода в каталоге.
+              </p>
+            )}
+            {notice.errors?.map((e) => (
+              <p key={e} className="warn">{e}</p>
+            ))}
+            {notice.overlaps.map((o) => (
+              <p key={o.pack} className="warn">
+                Пересекается с {o.pack} ({o.files} файлов, например <code>{o.example}</code>): в игре сработает один из них.
+              </p>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Top-level logical sections */}
       {sections.length > 0 && (
@@ -445,7 +483,7 @@ export function D2PfxCatalog() {
                     <b className="d2pfx__name" title={m.name}>{m.name}</b>
                     <div className="d2pfx__meta muted small">
                       <span title={`Автор: ${m.author}`}>{m.author}</span>
-                      <span>⤓ {m.downloads.toLocaleString('ru')}</span>
+                      <span className="d2pfx__dl"><Ti icon={Download} />{m.downloads.toLocaleString('ru')}</span>
                     </div>
                     {m.tags.length > 0 && (
                       <div className="d2pfx__tags">
@@ -581,7 +619,7 @@ function ModPreviewModal({
                   {' · '}
                   {mod.author}
                   {mod.size > 0 ? ` · ${fmtSize(mod.size)}` : ''}
-                  {' · '}⤓ {mod.downloads.toLocaleString('ru')}
+                  {' · '}<Ti icon={Download} />{mod.downloads.toLocaleString('ru')}
                 </span>
               </div>
               <div className="d2pfx-lb__head-r">

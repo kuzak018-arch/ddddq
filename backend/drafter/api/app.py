@@ -807,6 +807,7 @@ def d2pfx_install(mod_id: str, accept: bool = False):
     from ..game_mods import install as gm_install
     # Check Dota is installed & closed BEFORE downloading potentially large files
     try:
+        gm_install._require_not_safe_mode()
         st = gm_install.status(config.settings().account_id)
         if st.get("error"):
             raise gm_install.ModError(st["error"])
@@ -819,10 +820,11 @@ def d2pfx_install(mod_id: str, accept: bool = False):
     path, mod = _d2pfx(d2pfx.download_mod, mod_id, gm_install.incoming_dir())
     try:
         label = f"{mod['name']} ({mod['category_label']})"
+        cat = str(mod.get("category") or "")
         if path.suffix.lower() == ".zip":
-            res = gm_install.install_zip(config.settings().account_id, path, label)
+            res = gm_install.install_zip(config.settings().account_id, path, label, category=cat)
         else:
-            res = gm_install.install_pack(config.settings().account_id, path, label)
+            res = gm_install.install_pack(config.settings().account_id, path, label, category=cat)
         pack_ids = [x["id"] for x in (res.get("installed") or []) if x.get("id")] or ([res["id"]] if res.get("id") else [])
         look_downloads.record(
             "d2pfx",

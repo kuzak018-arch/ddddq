@@ -1,0 +1,711 @@
+/*
+ * Dota Tactical Glass — cohesive visual craftsmanship layer for Dota Drafter.
+ * Builds on tokens.css + glass.css + app.css: smoked optical glass, machined 1px catchlights,
+ * Radiant Jade / Dire Crimson / Aegis Gold semantic accents, tactile telemetry cards, and full
+ * Light Theme + Performance Mode (.perf) parity.
+ */
+
+/* ---------- Tactical Pills, Badges & Structural Dividers ---------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px var(--hairline);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.pill--gold {
+  background: var(--gold-soft);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 165, 0.25),
+    inset 0 0 0 1px var(--gold-rim);
+  color: var(--gold);
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.065em;
+  color: var(--text-2);
+}
+.section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  margin-left: 6px;
+  background: linear-gradient(90deg, var(--hairline), transparent 90%);
+}
+.panel__head {
+  padding-bottom: 4px;
+}
+
+/* ---------- Top Bar, Brand Patch Pill & SideNav Chrome ---------- */
+.brand-logo {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 20px -8px rgba(0, 0, 0, 0.7);
+}
+.topbar__title small,
+.sidenav__title small,
+.slimbar__patch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-rim);
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+.slimbar__patch {
+  margin-top: 0;
+  padding: 2px 8px;
+}
+.topbar__title small::before,
+.sidenav__title small::before,
+.slimbar__patch::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--radiant);
+}
+
+.tabs {
+  padding: 4px;
+  gap: 3px;
+}
+.tabs__item {
+  height: 38px;
+  padding: 0 17px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.tabs__item:hover {
+  color: var(--text);
+}
+.tabs__pill,
+.posnav__pill,
+.sidenav__pill {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(235, 240, 250, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(15, 20, 35, 0.08),
+    0 6px 18px -6px rgba(0, 0, 0, 0.55);
+}
+.posnav {
+  padding: 4px;
+  gap: 3px;
+}
+.posnav__btn {
+  width: 36px;
+  height: 36px;
+  color: var(--text-2);
+}
+.posnav__btn:hover {
+  color: var(--text);
+}
+.round-btn {
+  width: 44px;
+  height: 44px;
+}
+.history-buttons .round-btn {
+  width: 32px;
+  height: 32px;
+}
+.sidenav {
+  gap: 11px;
+  padding: 15px 12px 13px;
+}
+.sidenav__search {
+  background: var(--glass-tint-inset);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.2),
+    inset 0 0 0 1px var(--hairline);
+}
+.sidenav__search kbd {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--hairline);
+}
+.sidenav__item {
+  height: 39px;
+}
+
+/* ---------- Refined Interactive Controls ---------- */
+.btn {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px var(--hairline);
+}
+.btn--sm {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.btn--accent {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(235, 240, 250, 0.93) 100%);
+  color: var(--chip-on-text);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 8px 20px -8px rgba(0, 0, 0, 0.55);
+}
+.btn--ghost {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.btn--ghost:hover {
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.segmented {
+  background: var(--glass-tint-inset);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px var(--hairline);
+}
+.toggle__track {
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3), inset 0 0 0 1px var(--hairline);
+}
+.toggle__track.is-on {
+  background: linear-gradient(135deg, #35d484, #22b86d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(78, 230, 154, 0.45);
+}
+.slider input {
+  height: 5px;
+  background: linear-gradient(90deg, var(--gold) var(--pct), var(--control-bg-active) var(--pct));
+}
+.slider input::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  box-shadow:
+    0 0 0 2px rgba(232, 190, 86, 0.35),
+    0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.hero-search__field {
+  background: var(--glass-tint-inset);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.24),
+    inset 0 0 0 1px var(--hairline);
+  transition: box-shadow var(--dur) var(--ease-out), background-color var(--dur) var(--ease-out);
+}
+.hero-search__field:focus-within {
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.2),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, rgba(255, 255, 255, 0.28));
+}
+
+/* ---------- Draft War-Room (DraftPage.tsx) ---------- */
+.dr-team {
+  position: relative;
+}
+.dr-team--ally::before,
+.dr-team--enemy::before {
+  /* preserve glass-img wallpaper layer on ::before; paint faction edge cleanly inside .panel__body */
+}
+.dr-team--ally > .panel__body {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--radiant) 11%, transparent) 0%, transparent 110px);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--radiant) 62%, transparent);
+}
+.dr-team--enemy > .panel__body {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--dire) 11%, transparent) 0%, transparent 110px);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--dire) 62%, transparent);
+}
+.dr-team__head {
+  padding: 2px 4px 4px;
+  border-bottom: 1px solid var(--hairline);
+}
+.dr-side {
+  padding: 3px 10px;
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+.dr-side:active {
+  transform: scale(0.96);
+}
+.dr-side--radiant {
+  background: color-mix(in srgb, var(--radiant) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--radiant) 38%, transparent);
+  color: var(--radiant);
+}
+.dr-side--dire {
+  background: color-mix(in srgb, var(--dire) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dire) 38%, transparent);
+  color: var(--dire);
+}
+
+.dr-row {
+  border-radius: 13px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%),
+    var(--row-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px var(--hairline);
+}
+.dr-team--ally .dr-row.is-filled {
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--radiant) 72%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px var(--hairline);
+}
+.dr-team--enemy .dr-row.is-filled {
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--dire) 72%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px var(--hairline);
+}
+.dr-team--ally .dr-row.is-filled.is-mine {
+  background:
+    linear-gradient(90deg, rgba(232, 190, 86, 0.14) 0%, rgba(78, 230, 154, 0.06) 55%, var(--row-bg) 100%);
+  box-shadow:
+    inset 3px 0 0 var(--gold),
+    inset 0 1px 0 rgba(255, 232, 165, 0.22),
+    inset 0 0 0 1px var(--gold-rim);
+}
+.dr-row:not(.is-filled) {
+  background: var(--slot-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.065);
+}
+.dr-row:not(.is-filled):hover {
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.dr-row.is-focus {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.82),
+    0 4px 14px -6px rgba(0, 0, 0, 0.45);
+}
+.dr-row__empty {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.dr-row__pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.dr-row__me.is-on {
+  background: var(--gold);
+  color: #14110a;
+  box-shadow: 0 2px 8px rgba(232, 190, 86, 0.35);
+}
+
+.dr-bans {
+  padding: 8px 6px 2px;
+  border-top: 1px solid var(--hairline);
+}
+.ban-pill {
+  background: var(--glass-tint-inset);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.ban-pill--advice:hover {
+  background: color-mix(in srgb, var(--dire) 16%, var(--control-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dire) 38%, transparent);
+}
+
+/* Precision Win Probability Dial (DraftPage Ring) */
+.ring {
+  width: min(100%, 152px);
+  padding: 6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.06) 0%, rgba(7, 10, 18, 0.44) 68%, rgba(7, 10, 18, 0.65) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px var(--hairline),
+    0 12px 28px -12px rgba(0, 0, 0, 0.65);
+}
+.ring circle {
+  stroke-width: 11;
+}
+.ring circle.ring__ticks {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 3;
+  stroke-dasharray: 1.5 9.6;
+  stroke-linecap: butt;
+}
+.ring circle.ring__inner {
+  fill: rgba(8, 12, 20, 0.48);
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+.ring__num {
+  font-size: 30px;
+}
+.ring__verdict {
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--control-bg);
+  color: var(--text-2);
+}
+.ring__verdict.is-good {
+  background: color-mix(in srgb, var(--radiant) 16%, transparent);
+  color: var(--radiant);
+}
+.ring__verdict.is-bad {
+  background: color-mix(in srgb, var(--dire) 16%, transparent);
+  color: var(--dire);
+}
+.dr-reasons .term {
+  background: var(--glass-tint-inset);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  border-left: 2.5px solid transparent;
+}
+.dr-reasons .term.is-good {
+  border-left-color: color-mix(in srgb, var(--radiant) 75%, transparent);
+}
+.dr-reasons .term.is-bad {
+  border-left-color: color-mix(in srgb, var(--dire) 75%, transparent);
+}
+
+/* Best Picks Table: #1 Aegis Gold highlight & tactical readability */
+.picks thead th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  background: transparent;
+  border-bottom: 1px solid var(--hairline);
+}
+.picks__row {
+  border-radius: 10px;
+  transition: background-color 0.15s ease;
+}
+.picks__row:hover {
+  background: var(--row-bg-hover);
+}
+.picks__row.is-top1 {
+  background: linear-gradient(90deg, var(--gold-soft) 0%, rgba(232, 190, 86, 0.03) 55%, transparent 100%);
+}
+.picks__row.is-top1 td:first-child {
+  box-shadow: inset 3px 0 0 var(--gold);
+  color: var(--gold);
+  font-weight: 800;
+}
+.picks__row.is-top1:hover {
+  background: linear-gradient(90deg, rgba(232, 190, 86, 0.2) 0%, rgba(232, 190, 86, 0.06) 60%, var(--row-bg) 100%);
+}
+.picks__rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.picks__row.is-top1 .picks__rank {
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-rim);
+  color: var(--gold);
+}
+.picks__win-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.picks__reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 11.5px;
+}
+
+/* ---------- Hero Page (Preserving 3D Arts & 3-Column Glass) ---------- */
+.hero-side__art-wrap {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px var(--glass-border),
+    0 14px 32px -14px rgba(0, 0, 0, 0.72);
+}
+.hero-side__kpis .stat {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--glass-tint-inset);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px var(--hairline);
+}
+.hero-side__kv > span {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--glass-tint-inset);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-variant-numeric: tabular-nums;
+}
+.hero-side__kv > .hero-side__hp {
+  background: color-mix(in srgb, var(--radiant) 12%, var(--glass-tint-inset));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--radiant) 30%, transparent);
+}
+.hero-side__kv > .hero-side__mp {
+  background: color-mix(in srgb, var(--accent) 14%, var(--glass-tint-inset));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.hero-hdr__role {
+  background: var(--control-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.dhud__skill {
+  transition: transform 0.16s var(--ease-out), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.dhud__skill:hover {
+  transform: translateY(-2px);
+}
+.dhud__skill.is-on,
+.dhud__slot.is-on {
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 6px 18px -6px rgba(232, 190, 86, 0.52);
+}
+.dhud__skill.is-ult {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent);
+}
+.dtip {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 45%),
+    var(--glass-tint-inset);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px var(--hairline);
+}
+.dtip__head {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.dtip__res-top {
+  flex-wrap: wrap;
+}
+.dtree__lvl {
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-rim);
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+.matchups__rows li {
+  border-radius: 10px;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+.matchups__rows li:hover {
+  background: var(--row-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* ---------- Meta Tier List & Table ---------- */
+.tier {
+  border-left: 3px solid transparent;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0%, transparent 25%),
+    var(--glass-tint-inset);
+}
+.tier:has(.tier--S) { border-left-color: var(--tier-S); }
+.tier:has(.tier--A) { border-left-color: var(--tier-A); }
+.tier:has(.tier--B) { border-left-color: var(--tier-B); }
+.tier:has(.tier--C) { border-left-color: var(--tier-C); }
+.tier:has(.tier--D) { border-left-color: var(--tier-D); }
+.tier__label {
+  font-family: var(--font-display);
+  font-size: 22px;
+  border-radius: 11px;
+  color: #101218;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
+    0 6px 18px -8px var(--tier-color);
+}
+.tier__hero {
+  padding: 4px;
+  border-radius: 10px;
+  transition: transform 0.2s var(--ease-out), background-color 0.15s ease;
+}
+.tier__hero:hover {
+  background: var(--control-bg);
+  transform: translateY(-2px);
+}
+.table th {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: var(--glass-solid);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+/* ---------- VPK Catalog & Terrain Compatibility Checklist ---------- */
+.d2pfx__card {
+  transition: transform 0.22s var(--ease-out), box-shadow 0.22s ease, border-color 0.2s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px var(--hairline),
+    0 10px 24px -14px rgba(0, 0, 0, 0.55);
+}
+.d2pfx__card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 16px 34px -14px rgba(0, 0, 0, 0.7);
+}
+.d2pfx__thumb img {
+  transition: transform 0.35s var(--ease-out);
+}
+.d2pfx__card:hover .d2pfx__thumb img {
+  transform: scale(1.04);
+}
+.d2pfx__dl {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.d2pfx__dl .ti {
+  margin-right: 0;
+  width: 12px;
+  height: 12px;
+}
+.terrain-checklist {
+  margin-top: 8px;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--gold);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-rim);
+  color: var(--text);
+  line-height: 1.48;
+}
+.terrain-checklist b {
+  color: var(--gold);
+}
+.terrain-checklist ul {
+  margin: 5px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+}
+.terrain-checklist li b {
+  color: var(--text);
+}
+
+/* ---------- Profile, AI Coach & MMR Audit Polish ---------- */
+.ai-coach {
+  background:
+    linear-gradient(165deg, rgba(76, 141, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 100%),
+    var(--glass-tint-inset);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px var(--hairline);
+}
+.mmr-kpi {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 100%),
+    var(--glass-tint-inset);
+}
+
+/* ---------- Light Theme Parity ---------- */
+:root[data-theme='light'] .ring {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.92) 0%, rgba(232, 238, 248, 0.86) 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1px rgba(15, 22, 42, 0.09),
+    0 10px 24px -12px rgba(15, 22, 42, 0.22);
+}
+:root[data-theme='light'] .ring circle.ring__ticks {
+  stroke: rgba(15, 22, 42, 0.15);
+}
+:root[data-theme='light'] .ring circle.ring__inner {
+  fill: rgba(255, 255, 255, 0.72);
+  stroke: rgba(15, 22, 42, 0.08);
+}
+:root[data-theme='light'] .dr-row__empty {
+  border-color: rgba(15, 22, 42, 0.2);
+  background: rgba(15, 22, 42, 0.04);
+}
+:root[data-theme='light'] .dr-row:not(.is-filled) {
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.08);
+}
+:root[data-theme='light'] .dr-row.is-focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+:root[data-theme='light'] .tabs__pill,
+:root[data-theme='light'] .posnav__pill,
+:root[data-theme='light'] .sidenav__pill {
+  background: #ffffff;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 4px 14px -6px rgba(15, 22, 42, 0.22),
+    0 0 0 1px rgba(15, 22, 42, 0.06);
+}
+:root[data-theme='light'] .btn--accent {
+  background: #141824;
+  color: #ffffff;
+  box-shadow: 0 6px 16px -6px rgba(15, 22, 42, 0.35);
+}
+:root[data-theme='light'] .btn--accent:hover {
+  background: #1f2536;
+}
+:root[data-theme='light'] .table th {
+  background: rgba(248, 250, 253, 0.96);
+}
+
+/* ---------- Performance Mode Safety ---------- */
+.perf .d2pfx__card:hover,
+.perf .d2pfx__card:hover .d2pfx__thumb img,
+.perf .dhud__skill:hover,
+.perf .tier__hero:hover {
+  transform: none;
+}

@@ -194,7 +194,11 @@ function TeamPanel({ team, pos, req }: { team: 'ally' | 'enemy'; pos: number; re
           <Ti icon={team === 'ally' ? Users : Crosshair} />
           {team === 'ally' ? 'Мы' : 'Враги'}
         </span>
-        <button className="dr-side" onClick={cycleSide} title="Сторона: нажми, чтобы сменить (Radiant / Dire / не знаю)">
+        <button
+          className={`dr-side ${side ? `dr-side--${side}` : ''}`}
+          onClick={cycleSide}
+          title="Сторона: нажми, чтобы сменить (Radiant / Dire / не знаю)"
+        >
           {side === 'radiant' ? 'Radiant' : side === 'dire' ? 'Dire' : 'сторона ?'}
         </button>
       </div>
@@ -232,7 +236,9 @@ function TeamPanel({ team, pos, req }: { team: 'ally' | 'enemy'; pos: number; re
                     <HeroIcon id={h} size="md" />
                   </motion.span>
                 ) : (
-                  <span key="empty" className="dr-row__empty" />
+                  <span key="empty" className="dr-row__empty" aria-hidden>
+                    0{i + 1}
+                  </span>
                 )}
               </AnimatePresence>
               <span className="dr-row__text">
@@ -365,19 +371,34 @@ function WinPanel({ req, search, taken }: { req: DraftRequest; search: React.Ref
   );
 }
 
-/** The win chance as a ring: green is us, red the enemy, the number in the middle. */
+/** The win chance as a precision dial: Radiant emerald is us, Dire crimson the enemy, the number in the middle. */
 function Ring({ p }: { p: number }) {
   const r = 70;
   const c = 2 * Math.PI * r;
+  const verdict = p >= 0.54 ? 'Преимущество' : p <= 0.46 ? 'Сложный драфт' : 'Равный драфт';
+  const verdictCls = p >= 0.54 ? 'is-good' : p <= 0.46 ? 'is-bad' : '';
   return (
     <div className="ring" title={`Шанс на победу ${fmtPct(p)}`}>
       <svg viewBox="0 0 170 170" aria-hidden>
-        <circle className="ring__bad" cx="85" cy="85" r={r} />
+        <defs>
+          <linearGradient id="ring-rad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#2ad685" />
+            <stop offset="100%" stopColor="#6cf5b3" />
+          </linearGradient>
+          <linearGradient id="ring-dire" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#d9483b" />
+            <stop offset="100%" stopColor="#ff8476" />
+          </linearGradient>
+        </defs>
+        <circle className="ring__inner" cx="85" cy="85" r="56" />
+        <circle className="ring__ticks" cx="85" cy="85" r="59" />
+        <circle className="ring__bad" cx="85" cy="85" r={r} style={{ stroke: 'url(#ring-dire)' }} />
         <motion.circle
           className="ring__good"
           cx="85"
           cy="85"
           r={r}
+          style={{ stroke: 'url(#ring-rad)' }}
           strokeDasharray={c}
           initial={false}
           animate={{ strokeDashoffset: c * (1 - p) }}
@@ -387,6 +408,7 @@ function Ring({ p }: { p: number }) {
       <div className="ring__text">
         <AnimatedPercent value={p} className="ring__num" digits={0} />
         <span>шанс на победу</span>
+        <b className={`ring__verdict ${verdictCls}`}>{verdict}</b>
       </div>
     </div>
   );
@@ -572,8 +594,10 @@ function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero:
           const name = heroes?.byId.get(r.hero)?.name ?? '';
           const plus = [...r.terms].filter((t) => t.pct > 0).sort((x, y) => y.pct - x.pct).slice(0, 2);
           return (
-            <tr key={r.hero} className="picks__row" onClick={() => onPick(r.hero)} title="Клик по строке — взять в драфт">
-              <td className="picks__n muted">{i + 1}</td>
+            <tr key={r.hero} className={`picks__row ${i === 0 ? 'is-top1' : ''}`} onClick={() => onPick(r.hero)} title="Клик по строке — взять в драфт">
+              <td className="picks__n muted">
+                <span className="picks__rank">{i + 1}</span>
+              </td>
               <td>
                 <span className="picks__hero">
                   <HeroIcon id={r.hero} size="sm" />
@@ -586,7 +610,10 @@ function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero:
                 </span>
               </td>
               <td>
-                <b>{fmtPct(r.p_win)}</b> <small className={r.delta >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(r.delta * 100)}</small>
+                <span className="picks__win-cell">
+                  <b>{fmtPct(r.p_win)}</b>
+                  <small className={r.delta >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(r.delta * 100)}</small>
+                </span>
               </td>
               <td className={r.meta_wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.meta_wr)}</td>
               <td>{fmtPct(r.pos_share, 0)}</td>

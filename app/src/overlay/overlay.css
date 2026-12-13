@@ -19,13 +19,13 @@ html.is-overlay body {
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 24px;
+  border-radius: 22px;
   overflow: hidden;
   color: var(--text);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.52),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.19);
   transition: opacity var(--dur) var(--ease-out), box-shadow 0.25s ease;
   animation: ov-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -36,9 +36,35 @@ html.is-overlay body {
   pointer-events: none;
   border-radius: inherit;
   background:
-    radial-gradient(120% 52% at 14% -16%, rgba(255, 255, 255, 0.26), transparent 58%),
-    radial-gradient(90% 45% at 92% 112%, rgba(120, 170, 255, 0.12), transparent 60%);
+    radial-gradient(125% 48% at 15% -18%, rgba(255, 255, 255, 0.2), transparent 56%),
+    radial-gradient(95% 44% at 90% 114%, rgba(76, 141, 255, 0.12), transparent 60%);
   z-index: 0;
+}
+/* Precision 2px mode-tinted top beam: Radiant/Cobalt for Draft, Aegis Gold for Game, Dire Crimson for Enemies */
+.ov::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 2px;
+  border-radius: 0 0 99px 99px;
+  pointer-events: none;
+  z-index: 30;
+  background: linear-gradient(90deg, transparent, var(--radiant) 28%, var(--accent) 72%, transparent);
+  opacity: 0.78;
+  transition: opacity 0.22s ease, background 0.25s ease;
+}
+.ov[data-mode='game']::after {
+  background: linear-gradient(90deg, transparent, var(--gold) 32%, #ffe08a 50%, var(--gold) 68%, transparent);
+}
+.ov[data-mode='enemies']::after {
+  background: linear-gradient(90deg, transparent, var(--dire) 30%, #ff9389 50%, var(--dire) 70%, transparent);
+}
+.ov.ov--pill::after {
+  left: 24px;
+  right: 24px;
+  opacity: 0.65;
 }
 .ov > * {
   position: relative;
@@ -50,63 +76,86 @@ html.is-overlay body {
     transform: translateY(6px) scale(0.985);
   }
 }
-/* Liquid Glass over Windows Acrylic: airy translucent glass veil with specular sheen and luminous rim */
+/* Liquid Glass over Windows Acrylic: smoked obsidian veil with crisp specular rim */
 .ov--acrylic {
-  border-radius: 8px;
+  border-radius: 10px;
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.025) 42%, rgba(8, 12, 22, 0.18) 100%),
-    rgba(12, 16, 26, 0.30);
+    linear-gradient(168deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 38%, rgba(6, 9, 16, 0.28) 100%),
+    rgba(10, 14, 22, 0.36);
 }
-/* Liquid Glass fallback (tint / in-game performance): frosted dark glass (no CSS backdrop-filter,
+/* Liquid Glass fallback (tint / in-game performance): deep smoked tactical glass (ZERO CSS backdrop-filter,
    which causes swapchain ghosting on transparent WebView2 windows on Windows) */
 .ov--tint {
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.035) 40%, rgba(8, 11, 18, 0.24) 100%),
-    rgba(14, 18, 28, 0.80);
+    linear-gradient(168deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.025) 36%, rgba(5, 8, 15, 0.34) 100%),
+    rgba(10, 14, 22, 0.88);
+}
+:root[data-theme='light'] .ov {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(15, 22, 42, 0.08),
+    inset 0 0 0 1px rgba(15, 22, 42, 0.14);
+}
+:root[data-theme='light'] .ov::before {
+  background:
+    radial-gradient(120% 50% at 15% -15%, rgba(255, 255, 255, 0.8), transparent 58%),
+    radial-gradient(90% 45% at 90% 110%, rgba(44, 114, 232, 0.08), transparent 60%);
 }
 :root[data-theme='light'] .ov--acrylic {
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.28) 100%),
-    rgba(246, 248, 252, 0.42);
+    linear-gradient(165deg, rgba(255, 255, 255, 0.64) 0%, rgba(244, 247, 253, 0.38) 100%),
+    rgba(246, 248, 252, 0.44);
 }
 :root[data-theme='light'] .ov--tint {
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.86) 0%, rgba(242, 245, 252, 0.82) 100%);
+    linear-gradient(165deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 244, 252, 0.9) 100%);
 }
 .ov.is-through {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13);
 }
 
 .ov__head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 12px 10px 6px;
+  gap: 5px;
+  padding: 11px 10px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, transparent 100%);
   cursor: grab;
   z-index: 20;
 }
 .ov-switch {
   flex: 1;
+  min-width: 0;
   display: flex;
-  padding: 4px;
+  padding: 3px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.10);
+  background: rgba(5, 8, 15, 0.54);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+    inset 0 2px 5px rgba(0, 0, 0, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11);
 }
 .ov-switch__btn {
   position: relative;
   flex: 1;
-  height: 32px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: 650;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
+  color: var(--text-2);
+  transition: color 0.16s ease;
+}
+.ov-switch__btn:hover {
   color: var(--text);
 }
 .ov-switch__btn.is-on {
@@ -120,8 +169,10 @@ html.is-overlay body {
   position: absolute;
   inset: 0;
   border-radius: var(--radius-pill);
-  background: var(--chip-on);
-  box-shadow: inset 0 1px 0 #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(235, 240, 250, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 12px -4px rgba(0, 0, 0, 0.55);
 }
 .ov-round {
   width: 30px;
@@ -131,24 +182,28 @@ html.is-overlay body {
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11);
   color: var(--text-2);
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease, transform 0.24s var(--ease-spring), box-shadow 0.2s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.2s var(--ease-spring), box-shadow 0.18s ease;
 }
 .ov-round:hover {
-  background: rgba(255, 255, 255, 0.17);
+  background: rgba(255, 255, 255, 0.16);
   color: var(--text);
   transform: translateY(-1px);
 }
 .ov-round:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 .ov-round.is-on {
-  background: var(--chip-on);
+  background: linear-gradient(180deg, #ffffff 0%, #e5ebf7 100%);
   color: var(--chip-on-text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 12px -2px rgba(0, 0, 0, 0.45);
 }
 .ov-round__min {
   width: 12px;
@@ -232,23 +287,27 @@ html.is-overlay body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  border-radius: 18px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+  padding: 11px 12px;
+  border-radius: 16px;
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 48%, rgba(4, 7, 13, 0.2) 100%),
+    rgba(6, 10, 18, 0.54);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-    0 6px 18px rgba(0, 0, 0, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 8px 20px -10px rgba(0, 0, 0, 0.55);
 }
 .ov__team {
   display: grid;
-  grid-template-columns: 50px repeat(5, 1fr);
+  grid-template-columns: 48px repeat(5, 1fr);
   align-items: center;
   gap: 6px;
 }
 .ov__team-label {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .ov__team--ally .ov__team-label {
   color: var(--radiant);
@@ -258,17 +317,19 @@ html.is-overlay body {
 }
 .ov__slot {
   aspect-ratio: 1.1;
-  border-radius: 10px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 9px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: rgba(3, 6, 12, 0.44);
   overflow: hidden;
   cursor: pointer;
-  transition: transform 0.26s var(--ease-spring), filter 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+  transition: transform 0.22s var(--ease-spring), filter 0.18s ease, border-color 0.18s ease, box-shadow 0.22s ease;
 }
 .ov__slot:hover {
-  border-color: rgba(255, 255, 255, 0.42);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 .ov__slot.is-filled {
   border: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   animation: ov-slot-pop 0.34s var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
 }
 @keyframes ov-slot-pop {
@@ -280,42 +341,59 @@ html.is-overlay body {
 .ov__slot .hero-icon--sm {
   width: 100%;
   height: 100%;
-  border-radius: 10px;
+  border-radius: 9px;
 }
 .ov__slot .hero-icon img {
   object-fit: cover;
 }
 .ov__slot.is-filled:hover {
-  filter: brightness(1.14);
+  filter: brightness(1.12);
   transform: translateY(-1px) scale(1.03);
 }
 .ov__slot.is-me {
-  box-shadow: 0 0 0 2px var(--radiant), 0 0 12px color-mix(in srgb, var(--radiant) 45%, transparent);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 12px rgba(232, 190, 86, 0.5);
 }
 .ov-winbar {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 9px;
+  margin-top: 3px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
 }
 .ov-winbar__track {
+  position: relative;
   height: 7px;
   border-radius: 99px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 80%, #ff4757), var(--bad));
+  background: linear-gradient(90deg, #d4463b, #ff786b);
   overflow: hidden;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 .ov-winbar__track .is-us {
   display: block;
   width: 100%;
   height: 100%;
   transform-origin: left center;
-  background: linear-gradient(90deg, #3ac46d, #70eb9b);
+  background: linear-gradient(90deg, #27c77a, #69f2b1);
   transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
+}
+.ov-winbar__mid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
 }
 
 /* the lane line */
@@ -379,16 +457,18 @@ html.is-overlay body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 .ov__list li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px 7px 8px;
-  border-radius: 14px;
+  gap: 8px;
+  padding: 6px 10px 6px 7px;
+  border-radius: 13px;
+  background: rgba(6, 10, 18, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.065);
   cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.24s var(--ease-spring), box-shadow 0.2s ease;
+  transition: background-color 0.18s ease, transform 0.2s var(--ease-spring), box-shadow 0.18s ease;
   animation: ov-row-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .ov__list li:nth-child(2) { animation-delay: 30ms; }
@@ -401,13 +481,40 @@ html.is-overlay body {
     transform: translateY(6px);
   }
 }
+.ov__rank {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  font: 700 10.5px/1 var(--font-mono);
+  color: var(--text-3);
+}
 .ov__list li.is-best {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.08));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(90deg, rgba(232, 190, 86, 0.17) 0%, rgba(232, 190, 86, 0.05) 60%, rgba(6, 10, 18, 0.4) 100%);
+  box-shadow:
+    inset 3px 0 0 var(--gold),
+    inset 0 1px 0 rgba(255, 232, 165, 0.24),
+    inset 0 0 0 1px rgba(232, 190, 86, 0.34);
+}
+.ov__list li.is-best .ov__rank {
+  background: rgba(232, 190, 86, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(232, 190, 86, 0.48);
+  color: var(--gold);
+}
+.ov__list li.is-best .ov__p {
+  color: var(--gold);
 }
 .ov__list li:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   transform: translateX(2px);
+}
+.ov__list li.is-best:hover {
+  background: linear-gradient(90deg, rgba(232, 190, 86, 0.23) 0%, rgba(232, 190, 86, 0.09) 65%, rgba(255, 255, 255, 0.08) 100%);
 }
 .ov__list .hero-icon--sm {
   width: 30px;
@@ -485,12 +592,14 @@ html.is-overlay body {
   flex-direction: column;
   gap: 8px;
   padding: 11px 13px;
-  border-radius: 16px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.035));
+  border-radius: 15px;
+  background:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 44%, rgba(4, 7, 13, 0.18) 100%),
+    rgba(6, 10, 18, 0.48);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
-    0 6px 18px rgba(0, 0, 0, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.095),
+    0 6px 18px -10px rgba(0, 0, 0, 0.5);
 }
 .ov-card--tight {
   padding: 9px 12px;
@@ -500,12 +609,14 @@ html.is-overlay body {
   flex-direction: column;
   gap: 6px;
   padding: 11px 13px;
-  border-radius: 16px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.045));
+  border-radius: 15px;
+  background:
+    linear-gradient(165deg, rgba(232, 190, 86, 0.1) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(4, 7, 13, 0.2) 100%),
+    rgba(6, 10, 18, 0.52);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
-    0 6px 18px rgba(0, 0, 0, 0.2);
+    inset 0 2px 0 rgba(232, 190, 86, 0.48),
+    inset 0 0 0 1px rgba(232, 190, 86, 0.22),
+    0 6px 18px -10px rgba(0, 0, 0, 0.52);
 }
 .ov__topvs .hint {
   margin: 0;
@@ -541,27 +652,30 @@ html.is-overlay body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px 9px 12px;
+  padding: 7px 10px 8px 12px;
   font-size: 11px;
   color: var(--text-2);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.12));
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(6, 10, 18, 0.36), rgba(4, 7, 13, 0.62));
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 .ov__key {
   flex: none;
   white-space: nowrap;
   padding: 2px 7px;
   border-radius: 7px;
-  font: 600 10.5px var(--font-mono);
-  background: rgba(255, 255, 255, 0.09);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font: 700 10.5px var(--font-mono);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   color: var(--text-2);
 }
 .ov__opacity {
   flex: 1 1 44px;
   min-width: 36px;
   max-width: 78px;
-  accent-color: #fff;
+  accent-color: var(--gold);
 }
 .ov-status {
   display: inline-flex;
@@ -601,21 +715,23 @@ html.is-overlay body {
   width: 14px;
   height: 14px;
   flex: none;
+  margin-left: auto;
   cursor: se-resize;
   background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.35) 50% 60%, transparent 60% 70%, rgba(255, 255, 255, 0.35) 70% 80%, transparent 80%);
 }
 
-/* collapsed: a small pill with the best pick and the chances */
+/* collapsed: a small pill with the best pick, win probability and live mini bar */
 .ov--pill {
   border-radius: var(--radius-pill);
   justify-content: center;
 }
 .ov-pill {
   height: 100%;
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 18px 0 10px;
+  padding: 0 16px 0 10px;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -629,18 +745,56 @@ html.is-overlay body {
   aspect-ratio: 1;
   border-radius: 50%;
   flex: none;
+  box-shadow:
+    0 0 0 1.5px rgba(232, 190, 86, 0.65),
+    0 4px 12px rgba(0, 0, 0, 0.55);
+}
+.ov-pill__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ov-pill__row {
+  display: flex;
+  align-items: baseline;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 .ov-pill b {
   font-size: 13px;
+  font-weight: 700;
 }
 .ov-pill small {
   color: var(--text-2);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+.ov-pill__bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 107, 96, 0.55);
+  overflow: hidden;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+.ov-pill__bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #27c77a, #69f2b1);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ov-pill__dot {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: linear-gradient(140deg, #4a8cff, #6a3fd0);
+  background: linear-gradient(145deg, var(--accent), var(--gold));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 /* «Сейчас» in a match (LiveHints): the next item, map timers, buyback */
@@ -649,12 +803,15 @@ html.is-overlay body {
   flex-direction: column;
   gap: 8px;
   padding: 11px 13px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.045));
+  border-radius: 15px;
+  background:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 45%, rgba(4, 7, 13, 0.2) 100%),
+    rgba(6, 10, 18, 0.52);
   box-shadow:
+    inset 3px 0 0 rgba(232, 190, 86, 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 6px 18px rgba(0, 0, 0, 0.22);
+    0 6px 18px -10px rgba(0, 0, 0, 0.52);
 }
 .ov__live-head {
   display: flex;
@@ -825,23 +982,32 @@ html.perf .ov__skillnow.is-now {
   padding: 6px 11px;
   border-radius: 12px;
   font-size: 12.5px;
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-variant-numeric: tabular-nums;
+  background: rgba(6, 10, 18, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   transition: background-color 0.35s ease, box-shadow 0.35s ease;
 }
 .ov__winstrip.is-good {
-  background: color-mix(in srgb, var(--good) 12%, rgba(255, 255, 255, 0.04));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--good) 30%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--good) 24%, transparent);
+  background: color-mix(in srgb, var(--radiant) 12%, rgba(6, 10, 18, 0.56));
+  box-shadow:
+    inset 3px 0 0 var(--radiant),
+    inset 0 1px 0 color-mix(in srgb, var(--radiant) 28%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--radiant) 26%, transparent);
 }
 .ov__winstrip.is-good b {
-  color: var(--good);
+  color: var(--radiant);
 }
 .ov__winstrip.is-bad {
-  background: color-mix(in srgb, var(--bad) 12%, rgba(255, 255, 255, 0.04));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bad) 28%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--bad) 24%, transparent);
+  background: color-mix(in srgb, var(--dire) 12%, rgba(6, 10, 18, 0.56));
+  box-shadow:
+    inset 3px 0 0 var(--dire),
+    inset 0 1px 0 color-mix(in srgb, var(--dire) 26%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--dire) 26%, transparent);
 }
 .ov__winstrip.is-bad b {
-  color: var(--bad);
+  color: var(--dire);
 }
 
 /* «Враги» */
@@ -971,10 +1137,12 @@ html.is-widget #root {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--c, #e6dcc5) 18%, rgba(36, 46, 68, 0.90)) 0%, rgba(10, 14, 24, 0.94) 76%);
+    radial-gradient(circle at 50% 26%, color-mix(in srgb, var(--c, #e6dcc5) 24%, rgba(36, 48, 72, 0.92)) 0%, rgba(9, 13, 22, 0.96) 74%);
   box-shadow:
-    inset 0 0 0 1.5px rgba(0, 0, 0, 0.88),
-    0 2px 7px rgba(0, 0, 0, 0.78);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.92),
+    0 0 0 1px rgba(0, 0, 0, 0.72),
+    0 2px 6px rgba(0, 0, 0, 0.8);
 }
 .dota-token__svg {
   position: absolute;
@@ -983,22 +1151,23 @@ html.is-widget #root {
 }
 .dota-token__track {
   fill: none;
-  stroke: rgba(0, 0, 0, 0.62);
+  stroke: rgba(0, 0, 0, 0.68);
   stroke-width: 3.4;
 }
 .dota-token__fill {
   fill: none;
-  stroke: color-mix(in srgb, var(--c, #f0e2c4) 48%, #f4ebd4);
-  stroke-width: 3;
-  stroke-linecap: butt;
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+  stroke: color-mix(in srgb, var(--c, #f0e2c4) 68%, #fff4dc);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.95));
   transition: stroke-dashoffset 0.45s linear;
 }
 .dota-token.is-soon .dota-token__disc {
   box-shadow:
-    inset 0 0 0 1.5px rgba(0, 0, 0, 0.85),
-    0 0 0 2px color-mix(in srgb, var(--c, #ffd166) 65%, transparent),
-    0 2px 10px color-mix(in srgb, var(--c, #ffd166) 55%, rgba(0, 0, 0, 0.8));
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.88),
+    0 0 0 2px color-mix(in srgb, var(--c, #ffd166) 78%, transparent),
+    0 2px 8px color-mix(in srgb, var(--c, #ffd166) 52%, rgba(0, 0, 0, 0.85));
 }
 .dota-token.is-soon .dota-token__fill {
   stroke: var(--c, #ffd166);
@@ -1139,12 +1308,13 @@ html.is-widget #root {
   padding: 5px 12px;
   border-radius: 99px;
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03)),
-    color-mix(in srgb, var(--ac, #7aa8ff) 20%, rgba(13, 17, 26, 0.88));
+    linear-gradient(168deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.025) 44%, rgba(4, 7, 13, 0.34) 100%),
+    color-mix(in srgb, var(--ac, #7aa8ff) 16%, rgba(9, 13, 21, 0.92));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 0 0 1px color-mix(in srgb, var(--ac, #7aa8ff) 58%, transparent),
-    0 3px 10px rgba(0, 0, 0, 0.42);
+    inset 0 0 0 1px color-mix(in srgb, var(--ac, #7aa8ff) 62%, transparent),
+    0 0 0 1px rgba(0, 0, 0, 0.65),
+    0 2px 6px rgba(0, 0, 0, 0.55);
   font-size: 12px;
   white-space: nowrap;
   will-change: transform, opacity;
@@ -1190,22 +1360,57 @@ html.is-widget #root {
   gap: 5px;
   max-width: 100%;
   padding: 8px 11px;
-  border-radius: 16px;
+  border-radius: 15px;
   overflow: hidden;
-  /* No CSS backdrop-filter here (causes swapchain ghosting on transparent WebView2), and keep the
+  /* ZERO CSS backdrop-filter here (causes swapchain ghosting on transparent WebView2), and keep the
      outer drop shadow strictly within .wg's 8px padding so window edges never clip dark corners! */
   background:
-    radial-gradient(130% 75% at 12% -25%, rgba(255, 255, 255, 0.22), transparent 56%),
-    linear-gradient(165deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 45%, rgba(8, 11, 20, 0.24) 100%),
-    rgba(13, 17, 26, 0.80);
+    radial-gradient(130% 70% at 14% -24%, rgba(255, 255, 255, 0.16), transparent 54%),
+    linear-gradient(168deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(4, 7, 13, 0.34) 100%),
+    rgba(10, 14, 22, 0.86);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.44),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    0 2px 6px rgba(0, 0, 0, 0.36);
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 0 1px rgba(0, 0, 0, 0.62),
+    0 2px 5px rgba(0, 0, 0, 0.45);
   font-size: 12px;
   color: var(--text);
   animation: wg-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, box-shadow 0.25s ease;
+}
+/* Per-widget tactical left edge accents (subtle 2.5px semantic rails; keeps edit-mode override clean) */
+.wg--gold:not(.is-edit) .wg__box {
+  box-shadow:
+    inset 3px 0 0 var(--gold),
+    inset 0 1px 0 rgba(255, 232, 165, 0.32),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 0 0 1px rgba(0, 0, 0, 0.62),
+    0 2px 5px rgba(0, 0, 0, 0.45);
+}
+.wg--creeps:not(.is-edit) .wg__box {
+  box-shadow:
+    inset 3px 0 0 var(--accent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 0 0 1px rgba(0, 0, 0, 0.62),
+    0 2px 5px rgba(0, 0, 0, 0.45);
+}
+.wg--networth:not(.is-edit) .wg__box {
+  box-shadow:
+    inset 3px 0 0 var(--gold),
+    inset 0 1px 0 rgba(255, 232, 165, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 0 0 1px rgba(0, 0, 0, 0.62),
+    0 2px 5px rgba(0, 0, 0, 0.45);
+}
+.wg--now:not(.is-edit) .wg__box {
+  box-shadow:
+    inset 3px 0 0 var(--radiant),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 0 0 1px rgba(0, 0, 0, 0.62),
+    0 2px 5px rgba(0, 0, 0, 0.45);
 }
 @keyframes wg-pop {
   from {
@@ -1931,12 +2136,15 @@ html.perf .hud-gold.is-ready .hud-fill {
 }
 .ov__enemy {
   padding: 10px 12px;
-  border-radius: 16px;
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.035));
+  border-radius: 15px;
+  background:
+    linear-gradient(168deg, rgba(255, 107, 96, 0.07) 0%, rgba(255, 255, 255, 0.015) 45%, rgba(4, 7, 13, 0.2) 100%),
+    rgba(6, 10, 18, 0.5);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
-    0 6px 18px rgba(0, 0, 0, 0.18);
+    inset 3px 0 0 color-mix(in srgb, var(--dire) 65%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 6px 18px -10px rgba(0, 0, 0, 0.52);
 }
 .hud-pace__vs {
   padding-left: 10px;
@@ -2352,4 +2560,128 @@ html.perf .ov__pane,
 html.perf .wg-alert.is-urgent i,
 html.perf .wg-media__eq i {
   animation: none;
+}
+
+/* ---------- Full Light Theme Parity for Overlay & 7 Standalone Widgets ---------- */
+:root[data-theme='light'] .ov__head {
+  border-bottom-color: rgba(15, 22, 42, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, transparent 100%);
+}
+:root[data-theme='light'] .ov-switch {
+  background: rgba(15, 22, 42, 0.07);
+  box-shadow:
+    inset 0 1px 3px rgba(15, 22, 42, 0.08),
+    inset 0 0 0 1px rgba(15, 22, 42, 0.08);
+}
+:root[data-theme='light'] .ov-switch__pill {
+  background: #ffffff;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 3px 10px -4px rgba(15, 22, 42, 0.22),
+    0 0 0 1px rgba(15, 22, 42, 0.06);
+}
+:root[data-theme='light'] .ov-round {
+  background: rgba(15, 22, 42, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.09);
+}
+:root[data-theme='light'] .ov-round:hover {
+  background: rgba(15, 22, 42, 0.12);
+}
+:root[data-theme='light'] .ov-round.is-on {
+  background: #141824;
+  color: #ffffff;
+}
+:root[data-theme='light'] .ov-board,
+:root[data-theme='light'] .ov-card,
+:root[data-theme='light'] .ov__topvs,
+:root[data-theme='light'] .ov__live,
+:root[data-theme='light'] .ov__enemy {
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1px rgba(15, 22, 42, 0.09),
+    0 4px 14px -8px rgba(15, 22, 42, 0.14);
+}
+:root[data-theme='light'] .ov__topvs {
+  box-shadow:
+    inset 0 2px 0 var(--gold),
+    inset 0 0 0 1px rgba(181, 134, 24, 0.24),
+    0 4px 14px -8px rgba(15, 22, 42, 0.14);
+}
+:root[data-theme='light'] .ov__enemy {
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--dire) 70%, transparent),
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1px rgba(15, 22, 42, 0.09);
+}
+:root[data-theme='light'] .ov__slot {
+  border-color: rgba(15, 22, 42, 0.22);
+  background: rgba(15, 22, 42, 0.04);
+}
+:root[data-theme='light'] .ov__list li {
+  background: rgba(255, 255, 255, 0.56);
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.07);
+}
+:root[data-theme='light'] .ov__list li:hover {
+  background: rgba(255, 255, 255, 0.88);
+}
+:root[data-theme='light'] .ov__list li.is-best {
+  background: linear-gradient(90deg, rgba(181, 134, 24, 0.16) 0%, rgba(255, 255, 255, 0.82) 70%);
+  box-shadow:
+    inset 3px 0 0 var(--gold),
+    inset 0 0 0 1px rgba(181, 134, 24, 0.34);
+}
+:root[data-theme='light'] .ov__rank {
+  background: rgba(15, 22, 42, 0.07);
+}
+:root[data-theme='light'] .ov__foot {
+  background: rgba(240, 244, 252, 0.85);
+  border-top-color: rgba(15, 22, 42, 0.09);
+}
+:root[data-theme='light'] .ov__key {
+  background: rgba(15, 22, 42, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.1);
+}
+:root[data-theme='light'] .ov__winstrip {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.09);
+}
+:root[data-theme='light'] .ov-pin {
+  background: rgba(15, 22, 42, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.12);
+}
+:root[data-theme='light'] .ov-pin.is-on {
+  background: rgba(16, 152, 86, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(16, 152, 86, 0.38);
+  color: #0c7e47;
+}
+:root[data-theme='light'] .wg:not(.wg--timers):not(.wg--alerts) .wg__box,
+:root[data-theme='light'] .wg.is-edit .wg__box {
+  background:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.96) 0%, rgba(242, 246, 253, 0.92) 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1px rgba(15, 22, 42, 0.12),
+    0 2px 6px rgba(15, 22, 42, 0.22);
+}
+:root[data-theme='light'] .wg-alert {
+  background:
+    linear-gradient(168deg, rgba(255, 255, 255, 0.96) 0%, rgba(242, 246, 253, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1.5px color-mix(in srgb, var(--ac, #2c72e8) 65%, transparent),
+    0 2px 6px rgba(15, 22, 42, 0.24);
+  color: var(--text);
+}
+:root[data-theme='light'] .wg-media__btn,
+:root[data-theme='light'] .wg-media__mute,
+:root[data-theme='light'] .wg-media__compact-btn {
+  background: rgba(15, 22, 42, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(15, 22, 42, 0.1);
+}
+:root[data-theme='light'] .wg-media__vol {
+  border-top-color: rgba(15, 22, 42, 0.08);
+}
+:root[data-theme='light'] .hud-pace__vs {
+  border-left-color: rgba(15, 22, 42, 0.1);
 }

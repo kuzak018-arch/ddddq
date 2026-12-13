@@ -390,7 +390,7 @@ function StratzStep({ hasToken }: { hasToken: boolean }) {
           {check.isPending ? 'Проверяю…' : 'Проверить'}
         </button>
       </div>
-      {r && (r.ok ? <p className="c-good small">✓ Токен работает и сохранён.{r.note ? ` ${r.note}.` : ''}</p> : <p className="c-bad small">{r.error}</p>)}
+      {r && (r.ok ? <p className="c-good small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Check size={14} /> Токен работает и сохранён.{r.note ? ` ${r.note}.` : ''}</p> : <p className="c-bad small">{r.error}</p>)}
       {check.error && <ErrorBox error={check.error} />}
     </>
   );
