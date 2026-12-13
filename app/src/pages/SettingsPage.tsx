@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArrowRight, AppWindow, Check, Database, Download, KeyRound, Lightbulb, Monitor, Palette, Plug, ScanEye, Search, Sparkles, Upload, Volume2, Wand, type LucideIcon } from '../components/glyphs';
 
 import { comboFromEvent, dotaKeyName, toggleOverlay, useHotkeyStatus } from '../lib/overlay';
@@ -19,6 +19,7 @@ import { VersionCard } from '../components/VersionCard';
 import { useEffectsBlocked } from '../components/Effects';
 import { ErrorBox, Segmented, Slider, Toggle } from '../components/ui';
 import { LOGO_KEY, useIconResult, useLogoUrl } from '../lib/appIcon';
+import { APP_ACCENTS, computeAccentTokens, DEFAULT_ACCENT, normalizeHex } from '../lib/accent';
 import { MATERIALS, type Material } from '../lib/glassBackdrop';
 import { PAGE_ANIMS, replayPageIn } from '../lib/pageAnim';
 import { play } from '../lib/sounds';
@@ -56,7 +57,7 @@ const CARDS: Card[] = [
   { id: 'app', section: 'app', words: 'программа трей автозапуск звуки громкость мастер', el: AppCard },
   { id: 'version', section: 'app', words: 'версия обновления установить автоматически', el: VersionCard },
 ];
-const LOOK_WORDS = 'оформление внешний вид тема светлая тёмная фон обои материал стекло анимации логотип иконка эффекты макет вид панель слева справа сверху док пресеты стили готовые';
+const LOOK_WORDS = 'оформление внешний вид тема светлая тёмная акцент цвет палитра фон обои материал стекло анимации логотип иконка эффекты макет вид панель слева справа сверху док пресеты стили готовые';
 
 const STYLE_PRESETS: {
   id: string;
@@ -255,6 +256,50 @@ function AppearanceCard() {
             { value: 'light', label: 'Светлая' },
           ]}
         />
+      </div>
+      <div className="field">
+        <span className="label">Акцентный цвет программы</span>
+        <div className="accent-picker" role="radiogroup" aria-label="Акцентный цвет программы">
+          {APP_ACCENTS.map((a) => {
+            const cur = normalizeHex(ui.accent ?? DEFAULT_ACCENT);
+            const active = cur === a.hex.toLowerCase();
+            const ink = computeAccentTokens(a.hex, false).ink;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`accent-dot ${active ? 'is-on' : ''}`}
+                style={{ '--sw': a.hex, '--sw-ink': ink } as CSSProperties}
+                title={`${a.name} (${a.hex})`}
+                aria-label={a.name}
+                onClick={() => ui.set({ accent: a.hex })}
+              >
+                {active && <Check size={14} />}
+              </button>
+            );
+          })}
+          {(() => {
+            const cur = normalizeHex(ui.accent ?? DEFAULT_ACCENT);
+            const isCustom = !APP_ACCENTS.some((a) => a.hex.toLowerCase() === cur);
+            return (
+              <label
+                className={`accent-custom ${isCustom ? 'is-on' : ''}`}
+                title="Выбрать любой свой акцентный цвет"
+              >
+                <span className="accent-custom__chip" style={isCustom ? { background: cur } : undefined} aria-hidden />
+                <span>{isCustom ? cur.toUpperCase() : 'Свой цвет'}</span>
+                <input
+                  type="color"
+                  value={cur}
+                  aria-label="Свой акцентный цвет"
+                  onChange={(e) => ui.set({ accent: e.target.value })}
+                />
+              </label>
+            );
+          })()}
+        </div>
       </div>
       <div className="field">
         <span className="label">Вид программы (расположение панели)</span>

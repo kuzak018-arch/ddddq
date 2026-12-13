@@ -31,6 +31,10 @@
   --gold-soft: rgba(232, 190, 86, 0.14);
   --gold-rim: rgba(232, 190, 86, 0.38);
   --accent: #4c8dff;
+  --accent-soft: rgba(76, 141, 255, 0.15);
+  --accent-rim: rgba(76, 141, 255, 0.40);
+  --accent-glow: rgba(76, 141, 255, 0.38);
+  --accent-ink: #ffffff;
 
   --tier-S: #ff645c;
   --tier-A: #ff9f43;
@@ -96,6 +100,10 @@
   --gold-soft: rgba(181, 128, 22, 0.12);
   --gold-rim: rgba(181, 128, 22, 0.34);
   --accent: #2c6be6;
+  --accent-soft: rgba(44, 107, 230, 0.13);
+  --accent-rim: rgba(44, 107, 230, 0.36);
+  --accent-glow: rgba(44, 107, 230, 0.24);
+  --accent-ink: #ffffff;
 
   --glass-tint: rgba(255, 255, 255, 0.62);
   --glass-tint-strong: rgba(255, 255, 255, 0.78);

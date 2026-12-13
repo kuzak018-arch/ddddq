@@ -18,6 +18,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { TopGamesPage } from './pages/TopGamesPage';
 import { VisionPage } from './pages/VisionPage';
 import { useAppIcon } from './lib/appIcon';
+import { applyAccent } from './lib/accent';
 import { useCalmMotion } from './lib/useCalmMotion';
 import { LEAVE_MS, slideDir } from './lib/pageAnim';
 import { boardSound, play } from './lib/sounds';
@@ -48,12 +49,13 @@ const PAGES: Record<Page, () => React.JSX.Element> = {
 const ORDER: Page[] = ['draft', 'hero', 'meta', 'profile', 'grids', 'settings'];
 
 function useAppearance() {
-  const { theme, refraction, tilt, material, layout } = useUi();
+  const { theme, accent, refraction, tilt, material, layout } = useUi();
   const calm = useCalmBackground(); // performance mode or a running match: no blur, no animations
   const shown = useResolvedTheme(theme);
   useEffect(() => {
     document.documentElement.dataset.theme = shown;
-  }, [shown]);
+    applyAccent(accent, shown === 'light');
+  }, [shown, accent]);
   useEffect(() => {
     document.documentElement.classList.toggle('perf', calm);
     document.documentElement.classList.toggle('has-refraction', refraction && !calm);

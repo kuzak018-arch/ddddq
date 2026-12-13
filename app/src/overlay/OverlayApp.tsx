@@ -28,6 +28,7 @@ import { LaneView } from '../components/LaneView';
 import { fmtPct, fmtSigned, HeroIcon, ItemIcon, plural } from '../components/ui';
 import { orderStatBuild } from '../lib/buildOrder';
 import { onOverlayStatus, overlayStatus, setClickThrough, setOverlayEffect, showOverlay } from '../lib/overlay';
+import { applyAccent } from '../lib/accent';
 import { useResolvedTheme } from '../lib/theme';
 import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
@@ -46,6 +47,7 @@ export function OverlayApp() {
   const [collapsed, setCollapsed] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null); // null: follow the setting (auto = build in a match)
   const ov = useUi((s) => s.overlay);
+  const accent = useUi((s) => s.accent);
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const phase = useDraft((s) => s.phase);
   const perf = ov.autoPerf && phase === 'game';
@@ -56,7 +58,8 @@ export function OverlayApp() {
   useEffect(() => {
     document.documentElement.classList.add('is-overlay');
     document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    applyAccent(accent, theme === 'light');
+  }, [theme, accent]);
   useEffect(() => {
     const stopSync = startSync(() => setReady(true), (e) => setError(e instanceof Error ? e.message : String(e)));
     overlayStatus().then((s) => setCT(s.click_through));

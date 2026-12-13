@@ -209,7 +209,7 @@ def test_fonts_replace_valves_files_with_a_backup_and_come_back(dota):
     files2 = F.font_pack(F.catalog_fonts("audex"), ["Radiance"])
     I.install_fonts(files2, {"font": "audex"})
     assert (fonts / "reaver-bold.otf").read_bytes() == b"VALVE reaver-bold.otf"
-    assert I.remove_all() == {"background": False, "fonts": True, "packs": False}
+    assert I.remove_all() == {"background": False, "fonts": True, "packs": False, "cursor": False}
     for name in F.DOTA_FONT_FILES:
         assert (fonts / name).read_bytes() == b"VALVE " + name.encode()
 
@@ -228,7 +228,7 @@ def test_api_bundle_install_and_remove(dota, monkeypatch):
     fm = b'{"accept": true, "catalog": "audex", "families": ["Radiance"], "keep_grid": true}'
     r = client.post("/game-mods/fonts", content=struct.pack("<I", len(fm)) + fm)
     assert r.status_code == 200 and r.json()["files"] == 11
-    assert client.post("/game-mods/remove", json={"what": "all"}).json()["removed"] == {"background": True, "fonts": True, "packs": False}
+    assert client.post("/game-mods/remove", json={"what": "all"}).json()["removed"] == {"background": True, "fonts": True, "packs": False, "cursor": False}
 
 
 # ---------- the user's own packs ---------------------------------------------------------------
@@ -260,7 +260,7 @@ def test_own_packs_go_after_the_background_and_come_out(dota):
         I.remove_pack(res["id"])
     state["running"] = False
     assert I.remove_pack(res["id"]) and not (folder / "pak03_dir.vpk").exists()
-    assert I.remove_all() == {"background": True, "fonts": False, "packs": True}
+    assert I.remove_all() == {"background": True, "fonts": False, "packs": True, "cursor": False}
     assert sorted(p.name for p in folder.iterdir()) == []
 
 
@@ -413,3 +413,94 @@ def test_d2pfx_expands_styles_variants():
     names = [x["name"] for x in cat["items"]]
     assert names == ["Simple Dark Terrain Minify", "Simple Dark Terrain Minify · Green"]
     assert len(cat["items"][0]["mirrors"]) >= 2
+
+
+def test_cursor_zip_install_backup_replace_safe_mode_and_restore(tmp_path, monkeypatch):
+    import zipfile
+    from drafter import config, dota_paths, hero_grid
+
+    dota = tmp_path / "dota 2 beta"
+    cdir = dota / "game" / "dota" / "resource" / "cursor"
+    cdir.mkdir(parents=True)
+    (dota / "game" / "dota" / "cfg").mkdir(parents=True)
+    (dota / "game" / "dota" / "cfg" / "boot.vcfg").write_text('"boot" { "AudioLanguage" "russian" }\n', encoding="utf-8")
+    (cdir / "cursor.res").write_bytes(b"VALVE-ORIG-RES")
+    (cdir / "cursor_default.ani").write_bytes(b"VALVE-ORIG-ANI")
+
+    monkeypatch.setattr(dota_paths, "dota_path", lambda: dota)
+    monkeypatch.setattr(dota_paths, "steam_path", lambda: None)
+    monkeypatch.setattr(hero_grid, "dota_running", lambda: False)
+    monkeypatch.setattr(config, "DATA", tmp_path / "data")
+
+    def make_cursor_zip(fname: str, tag: bytes, extra: str | None = None) -> Path:
+        zp = tmp_path / fname
+        with zipfile.ZipFile(zp, "w") as zf:
+            zf.writestr("Pack/cursor/cursor.res", b"RES-" + tag)
+            zf.writestr("Pack/cursor/cursor_default.ani", b"ANI-" + tag)
+            zf.writestr("Pack/Install.bat", b"@echo off\r\necho dangerous")
+            if extra:
+                zf.writestr(f"Pack/cursor/{extra}", b"EXTRA-" + tag)
+        return zp
+
+    z1 = make_cursor_zip("TI8 Cursor.zip", b"TI8", extra="cursor_extra.bmp")
+    r1 = I.install_zip(None, z1, "TI8 Cursor (Курсоры)", category="cursors")
+    assert r1["kind"] == "cursor"
+    assert (cdir / "cursor.res").read_bytes() == b"RES-TI8"
+    assert (cdir / "cursor_extra.bmp").read_bytes() == b"EXTRA-TI8"
+    assert not (cdir / "Install.bat").exists()
+
+    # Replacing with a second cursor pack cleans up files unique to the first pack
+    z2 = make_cursor_zip("TI9 Cursor.zip", b"TI9")
+    r2 = I.install_zip(None, z2, "TI9 Cursor (Курсоры)", category="cursors")
+    assert r2["replaced"] == ["TI8 Cursor (Курсоры)"]
+    assert (cdir / "cursor.res").read_bytes() == b"RES-TI9"
+    assert not (cdir / "cursor_extra.bmp").exists()
+
+    # Safe Mode stashes cursor and restores Valve originals; disabling with restore brings it back
+    sm = I.enable_safe_mode(None)
+    assert sm["removed"]["cursor"] is True
+    assert (cdir / "cursor.res").read_bytes() == b"VALVE-ORIG-RES"
+    assert (cdir / "cursor_default.ani").read_bytes() == b"VALVE-ORIG-ANI"
+
+    res = I.disable_safe_mode(None, restore=True)
+    assert res["restored"]["cursor"] is True
+    assert (cdir / "cursor.res").read_bytes() == b"RES-TI9"
+
+    # Explicit removal restores Valve originals cleanly
+    assert I.remove_cursor() is True
+    assert (cdir / "cursor.res").read_bytes() == b"VALVE-ORIG-RES"
+    assert I.status(None)["cursor"] is None
+
+
+def test_priority_slot_zones_and_map_dota_launch_warning(tmp_path, monkeypatch):
+    from drafter import config, dota_paths, hero_grid
+
+    dota = tmp_path / "dota 2 beta"
+    (dota / "game" / "dota" / "cfg").mkdir(parents=True)
+    (dota / "game" / "dota" / "cfg" / "boot.vcfg").write_text('"boot" { "AudioLanguage" "russian" }\n', encoding="utf-8")
+    (dota / "game" / "dota_russian").mkdir(parents=True)
+
+    steam = tmp_path / "Steam"
+    cfg = steam / "userdata" / "12345" / "config" / "localconfig.vdf"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(
+        '"UserLocalConfigStore"\n{\n "Software"\n {\n  "Valve"\n  {\n   "Steam"\n   {\n    "apps"\n    {\n'
+        '     "570"\n     {\n      "LaunchOptions" "-novid -map dota -language russian"\n     }\n    }\n   }\n  }\n }\n}\n',
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(dota_paths, "dota_path", lambda: dota)
+    monkeypatch.setattr(dota_paths, "steam_path", lambda: steam)
+    monkeypatch.setattr(dota_paths, "active_steam_user", lambda: 12345)
+    monkeypatch.setattr(hero_grid, "dota_running", lambda: False)
+    monkeypatch.setattr(config, "DATA", tmp_path / "data")
+
+    warn = I.launch_language_warning(12345)
+    assert warn and "-map dota" in warn
+
+    hero_vpk = V.build_vpk([("models/heroes/pudge/pudge.vmdl_c", b"hero")])
+    terrain_vpk = V.build_vpk([("materials/blends/mod_radiant_000.vmat_c", b"ter")])
+    rh = I.install_pack(12345, hero_vpk, "Pudge Skin", category="heroes")
+    rt = I.install_pack(12345, terrain_vpk, "DarkPoly", category="terrains")
+    assert Path(rh["path"]).name == "pak30_dir.vpk"
+    assert Path(rt["path"]).name == "pak03_dir.vpk"

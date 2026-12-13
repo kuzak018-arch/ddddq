@@ -23,12 +23,14 @@ export interface ModsStatus {
   background: { path: string; bytes: number; language: string; time: number; clean: boolean; hero: string; grid: string; menu: boolean; label: string } | null;
   fonts: string[];
   packs?: { id: string; name: string; path: string; bytes: number; files: number; top: string[]; intact: boolean; kind?: string; is_terrain?: boolean; map_stale?: boolean }[];
+  cursor?: { id: string; name: string; path: string; count: number; bytes: number; time: number } | null;
+  cursor_intact?: boolean | null;
   fonts_intact: boolean | null;
   background_intact: boolean | null;
   menu_client: string | null;
   safe_mode?: boolean;
   safe_mode_since?: number | null;
-  stashed?: { background: boolean; fonts: number; packs: number };
+  stashed?: { background: boolean; fonts: number; packs: number; cursor?: boolean };
   dota_clean?: boolean;
   error: string | null;
 }
@@ -69,8 +71,8 @@ export function SafeModeBar() {
   });
 
   const safeOn = !!s?.safe_mode;
-  const activeCount = (s?.background ? 1 : 0) + (s?.fonts?.length ? 1 : 0) + (s?.packs?.length ?? 0);
-  const stashedCount = (s?.stashed?.background ? 1 : 0) + (s?.stashed?.fonts ? 1 : 0) + (s?.stashed?.packs ?? 0);
+  const activeCount = (s?.background ? 1 : 0) + (s?.fonts?.length ? 1 : 0) + (s?.packs?.length ?? 0) + (s?.cursor ? 1 : 0);
+  const stashedCount = (s?.stashed?.background ? 1 : 0) + (s?.stashed?.fonts ? 1 : 0) + (s?.stashed?.packs ?? 0) + (s?.stashed?.cursor ? 1 : 0);
   const stray = s?.all_other_packs ?? [];
 
   return (
@@ -182,10 +184,10 @@ export function ModsGate() {
   const qc = useQueryClient();
   const s = status.data;
   const remove = useMutation({
-    mutationFn: () => api<{ removed: { background: boolean; fonts: boolean; packs: boolean } }>('/game-mods/remove', { body: { what: 'all' } }),
+    mutationFn: () => api<{ removed: { background: boolean; fonts: boolean; packs: boolean; cursor?: boolean } }>('/game-mods/remove', { body: { what: 'all' } }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['game-mods'] }),
   });
-  const installed = !!s?.background || !!s?.fonts.length || !!s?.packs?.length;
+  const installed = !!s?.background || !!s?.fonts.length || !!s?.packs?.length || !!s?.cursor;
   return (
     <div className={`mods-gate ${enabled ? 'is-on' : ''}`}>
       <details className="mods-gate__warn" open={!enabled}>
@@ -246,6 +248,11 @@ export function ModsGate() {
                 </p>
               )}
               {!!s.packs?.length && <p className="small">Своих VPK стоит: {s.packs.length}.</p>}
+              {s.cursor && (
+                <p className="small">
+                  Курсор стоит: <b>{s.cursor.name}</b> ({s.cursor.count} файлов{s.cursor_intact === false ? ' — часть изменена или возвращена Steam' : ''}).
+                </p>
+              )}
               {!!s.fonts.length && (
                 <p className="small">
                   Шрифт стоит: {s.fonts.length} файлов Доты заменено{s.fonts_intact === false ? ' — но Steam вернул часть оригиналов (проверка целостности?)' : ''}.
@@ -259,7 +266,7 @@ export function ModsGate() {
               {remove.isPending ? 'Убираю…' : 'Убрать всё'}
             </button>
           )}
-          {remove.data && <p className="small c-good">Убрано: {[remove.data.removed.background && 'фон', remove.data.removed.fonts && 'шрифт', remove.data.removed.packs && 'свои VPK'].filter(Boolean).join(', ') || 'ничего не стояло'}. Оригиналы Доты на месте.</p>}
+          {remove.data && <p className="small c-good">Убрано: {[remove.data.removed.background && 'фон', remove.data.removed.fonts && 'шрифт', remove.data.removed.packs && 'свои VPK', remove.data.removed.cursor && 'курсор'].filter(Boolean).join(', ') || 'ничего не стояло'}. Оригиналы Доты на месте.</p>}
           {remove.error && <ErrorBox error={remove.error} />}
         </div>
       )}

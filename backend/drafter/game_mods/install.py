@@ -89,11 +89,12 @@ def manifest() -> dict:
             m.setdefault("background", None)
             m.setdefault("fonts", {})
             m.setdefault("packs", [])
+            m.setdefault("cursor", None)
             m.setdefault("safe_mode", False)
             return m
     except (OSError, ValueError):
         pass
-    return {"background": None, "fonts": {}, "packs": [], "safe_mode": False}
+    return {"background": None, "fonts": {}, "packs": [], "cursor": None, "safe_mode": False}
 
 
 def is_safe_mode() -> bool:
@@ -142,35 +143,44 @@ def _file_sha(path: Path) -> str | None:
 
 # ---------- where things are -------------------------------------------------------------------
 
-def _read_launch_language(account_id: int | None) -> str | None:
-    """Read Steam `-language <val>` launch option for `account_id` (falling back to the active Steam user)."""
+def _read_launch_options(account_id: int | None) -> str:
+    """Read raw Steam LaunchOptions string for Dota 2 (app 570)."""
     steam = dota_paths.steam_path()
     if not steam:
-        return None
+        return ""
     acc = account_id or dota_paths.active_steam_user()
     if not acc:
-        return None
+        return ""
     cfg = steam / "userdata" / str(acc) / "config" / "localconfig.vdf"
     if not cfg.exists():
-        return None
+        return ""
     try:
         node = kv.loads(cfg.read_text(encoding="utf-8", errors="replace"))
         for key in ("userlocalconfigstore", "software", "valve", "steam", "apps", "570"):
             node = _child(node, key)
-        options = str(_child(node, "launchoptions") or "")
-        m = re.search(r"-language\s+([A-Za-z0-9_]+)", options)
-        if m:
-            return m.group(1).lower()
+        return str(_child(node, "launchoptions") or "")
     except Exception:  # a broken localconfig.vdf must not stop the rest
-        pass
-    return None
+        return ""
+
+
+def _read_launch_language(account_id: int | None) -> str | None:
+    """Read Steam `-language <val>` launch option for `account_id` (falling back to the active Steam user)."""
+    options = _read_launch_options(account_id)
+    if not options:
+        return None
+    m = re.search(r"-language\s+([A-Za-z0-9_]+)", options)
+    return m.group(1).lower() if m else None
 
 
 def launch_language_warning(account_id: int | None) -> str | None:
-    """Warn if Steam Launch Options carry a `-language` value that Dota 2 no longer mounts."""
-    forced = _read_launch_language(account_id)
-    if not forced:
+    """Warn if Steam Launch Options carry a broken `-language` value or `-map dota` before `-language`."""
+    options = _read_launch_options(account_id)
+    if not options:
         return None
+    m = re.search(r"-language\s+([A-Za-z0-9_]+)", options)
+    if not m:
+        return None
+    forced = m.group(1).lower()
     if forced == DEFAULT_LANGUAGE:
         return (
             "В параметрах запуска Steam стоит «-language english»: Dota 2 не читает папку dota_english, "
@@ -180,6 +190,14 @@ def launch_language_warning(account_id: int | None) -> str | None:
         return (
             f"В параметрах запуска Steam стоит устаревший флаг «-language {forced}»: Dota 2 больше не монтирует "
             f"папку dota_{forced}. Замени его в Steam на «-language russian» (или язык озвучки Доты)."
+        )
+    # `-map dota` before `-language <lang>` can preload Valve's stock map before the language mount applies.
+    m_map = re.search(r"-map\s+dota\b", options, re.I)
+    if m_map and m_map.start() < m.start():
+        return (
+            f"В параметрах запуска Steam «-map dota» стоит раньше «-language {forced}» — игра может предзагружать "
+            f"стандартную карту до подключения ландшафта. Перенеси «-language {forced}» в самое начало параметров запуска "
+            f"(или убери «-map dota»)."
         )
     return None
 
@@ -224,6 +242,25 @@ def _language_dir(dota: Path, language: str) -> Path:
 
 def _fonts_dir(dota: Path) -> Path:
     return dota / "game" / "dota" / "panorama" / "fonts"
+
+
+def _cursor_dir(dota: Path) -> Path:
+    return dota / "game" / "dota" / "resource" / "cursor"
+
+
+def _free_pak_for_category(folder: Path, category: str, is_terrain: bool) -> Path:
+    """Two-zone slot order matching Source 2's lower-number-wins priority:
+      - terrains & environment/FX categories (`PRIORITY_CATEGORIES`) -> pak03..pak29 (fallback 30..99);
+      - normal catalog mods (heroes, creeps, HUDs, audio...) -> pak30..pak99 (fallback 03..29);
+      - uncategorized manual uploads -> pak03..pak99 (preserves legacy numbering)."""
+    cat = (category or "").lower()
+    if is_terrain or cat in PRIORITY_CATEGORIES or not cat:
+        return _free_pak(folder, 3)
+    for n in range(30, 100):
+        p = folder / f"pak{n:02d}_dir.vpk"
+        if not p.exists():
+            return p
+    return _free_pak(folder, 3)
 
 
 def _pick_pak(folder: Path, m: dict) -> Path:
@@ -277,10 +314,12 @@ def status(account_id: int | None) -> dict:
         "background": stashed.get("background") is not None and (stash_dir() / "background.vpk").is_file(),
         "fonts": len(stashed.get("fonts") or {}),
         "packs": len(stashed.get("packs") or []),
+        "cursor": bool(stashed.get("cursor")),
     }
     out: dict = {"dota": None, "running": None, "language": None, "language_source": None, "folder": None,
                  "usable": False, "launch_language_warning": None, "other_packs": [], "all_other_packs": [],
                  "background": m.get("background"), "fonts": sorted(m.get("fonts", {})), "packs": [],
+                 "cursor": m.get("cursor"), "cursor_intact": None,
                  "fonts_intact": None, "background_intact": None, "menu_client": None,
                  "safe_mode": bool(m.get("safe_mode")), "safe_mode_since": m.get("safe_mode_since"),
                  "stashed": stashed_summary, "dota_clean": False, "error": None}
@@ -319,7 +358,17 @@ def status(account_id: int | None) -> dict:
     if m.get("fonts"):
         fonts = _fonts_dir(dota)
         out["fonts_intact"] = all(_file_sha(fonts / name) == sha for name, sha in m["fonts"].items())
-    out["dota_clean"] = (not m.get("background")) and (not m.get("fonts")) and (not m.get("packs")) and (not all_other)
+    if m.get("cursor"):
+        cdir = _cursor_dir(dota)
+        cfiles = (m["cursor"] or {}).get("files") or {}
+        out["cursor_intact"] = bool(cfiles) and all(_file_sha(cdir / name) == sha for name, sha in cfiles.items())
+    out["dota_clean"] = (
+        (not m.get("background"))
+        and (not m.get("fonts"))
+        and (not m.get("packs"))
+        and (not m.get("cursor"))
+        and (not all_other)
+    )
     return out
 
 
@@ -625,8 +674,8 @@ def install_pack(
             if not saved.exists():
                 shutil.copy2(target, saved)
     else:
-        # the background pack keeps pak02; user packs start after it (priority mods & terrains grab the lowest free slot)
-        target = _free_pak(folder, 3)
+        # Priority mods & custom terrains grab pak03..29; normal catalog mods grab pak30..99.
+        target = _free_pak_for_category(folder, category, is_terrain)
         # which files another pack in the folder also changes: Dota uses one of them, not both
         for other in sorted(folder.glob("pak*_dir.vpk")):
             if other.name == "pak01_dir.vpk":
@@ -665,12 +714,167 @@ def install_pack(
 
 ZIP_MAGIC = b"PK\x03\x04"
 _CHUNK = re.compile(r"_\d{3}\.vpk$", re.I)
+_CURSOR_EXTS = frozenset({".res", ".ani", ".bmp", ".png", ".cur"})
+_CURSOR_MAX_BYTES = 30_000_000
+_CURSOR_MAX_FILES = 400
+
+
+def _collect_cursor_members(z, category: str = "") -> list:
+    """Extract flat cursor files (`.res`, `.ani`, `.bmp`, `.png`, `.cur`) from a cursor ZIP archive."""
+    candidates = []
+    for info in z.infolist():
+        if info.is_dir() or _is_os_junk(info.filename):
+            continue
+        norm = info.filename.replace("\\", "/")
+        base = Path(norm).name
+        if not base or Path(base).suffix.lower() not in _CURSOR_EXTS:
+            continue
+        parts = [p.lower() for p in norm.split("/") if p]
+        in_cursor_dir = "cursor" in parts[:-1]
+        is_cursor_name = base.lower() == "cursor.res" or base.lower().startswith("cursor_")
+        if in_cursor_dir or is_cursor_name or category.lower() == "cursors":
+            candidates.append(info)
+    if not candidates:
+        return []
+    has_res = any(Path(i.filename).name.lower() == "cursor.res" for i in candidates)
+    cursor_files = sum(1 for i in candidates if Path(i.filename).name.lower().startswith("cursor_"))
+    if category.lower() == "cursors" or has_res or cursor_files >= 5:
+        return candidates
+    return []
+
+
+def _restore_cursor_files(cdir: Path, entry: dict) -> None:
+    """Restore Valve's backed-up cursor files and remove cursor files added only by this mod."""
+    orig_dir = backup_dir() / "cursor_orig"
+    added = set(entry.get("added") or [])
+    for fname, sha in (entry.get("files") or {}).items():
+        if "/" in fname or "\\" in fname or fname in ("", ".", ".."):
+            continue
+        dst = cdir / fname
+        if dst.exists() and _file_sha(dst) != sha:
+            continue  # user or Valve updated this file since we wrote it
+        orig = orig_dir / fname
+        if orig.is_file():
+            tmp = dst.with_name(dst.name + ".drafter-tmp")
+            shutil.copyfile(orig, tmp)
+            os.replace(tmp, dst)
+        elif fname in added and dst.exists():
+            dst.unlink(missing_ok=True)
+
+
+@_locked
+def install_cursor_zip(path: Path, name: str, *, category: str = "cursors") -> dict:
+    """Install a Dota 2 cursor set into `game/dota/resource/cursor/` (loose `.res`/`.ani`/`.bmp`
+    files, matching Valve's native cursor loader) with one-time backup of Valve originals."""
+    _require_not_safe_mode()
+    import zipfile
+    dota = _dota()
+    _closed()
+    try:
+        z = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as e:
+        raise ModError("архив курсора не читается") from e
+    with z:
+        members = _collect_cursor_members(z, category)
+        if not members:
+            raise ModError("в архиве нет файлов курсора (cursor.res / cursor_*.ani / *.bmp)")
+        if len(members) > _CURSOR_MAX_FILES:
+            raise ModError("в архиве курсора слишком много файлов")
+        total_size = sum(i.file_size for i in members)
+        if total_size > _CURSOR_MAX_BYTES:
+            raise ModError("архив курсора больше 30 МБ")
+        blobs: dict[str, bytes] = {}
+        for info in members:
+            fname = Path(info.filename.replace("\\", "/")).name
+            if not fname or fname in (".", "..") or "/" in fname or "\\" in fname:
+                continue
+            blobs[fname] = z.read(info)
+    if not blobs:
+        raise ModError("не удалось извлечь файлы курсора из архива")
+    return _deploy_cursor_blobs(dota, blobs, Path(name).stem[:120] or "Курсор")
+
+
+def _deploy_cursor_blobs(dota: Path, blobs: dict[str, bytes], label: str) -> dict:
+    cdir = _cursor_dir(dota)
+    cdir.mkdir(parents=True, exist_ok=True)
+    orig_dir = backup_dir() / "cursor_orig"
+    orig_dir.mkdir(parents=True, exist_ok=True)
+
+    m = manifest()
+    prev = m.get("cursor")
+    replaced = [prev["name"]] if prev and prev.get("name") else []
+    if prev:
+        _restore_cursor_files(cdir, prev)
+
+    deployed: dict[str, str] = {}
+    added: list[str] = []
+    h_all = hashlib.sha256()
+    total_bytes = 0
+    for fname in sorted(blobs):
+        data = blobs[fname]
+        dst = cdir / fname
+        orig = orig_dir / fname
+        if dst.exists():
+            if not orig.exists():
+                shutil.copy2(dst, orig)
+        elif not orig.exists():
+            added.append(fname)
+        tmp = dst.with_name(dst.name + ".drafter-tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, dst)
+        fsha = sha256(data)
+        deployed[fname] = fsha
+        total_bytes += len(data)
+        h_all.update(fname.encode("utf-8"))
+        h_all.update(fsha.encode("ascii"))
+
+    entry = {
+        "id": h_all.hexdigest()[:12],
+        "name": label,
+        "path": str(cdir),
+        "files": deployed,
+        "added": added,
+        "count": len(deployed),
+        "bytes": total_bytes,
+        "time": time.time(),
+    }
+    m["cursor"] = entry
+    _save_manifest(m)
+    return {
+        "id": entry["id"],
+        "name": label,
+        "path": str(cdir),
+        "files": len(deployed),
+        "bytes": total_bytes,
+        "kind": "cursor",
+        "overlaps": [],
+        "replaced": replaced,
+    }
+
+
+@_locked
+def remove_cursor() -> bool:
+    """Restore Valve's original cursors and clear the installed cursor pack."""
+    _closed()
+    m = manifest()
+    prev = m.get("cursor")
+    if not prev:
+        return False
+    dota = dota_paths.dota_path()
+    if dota is not None:
+        cdir = _cursor_dir(dota)
+        if cdir.is_dir():
+            _restore_cursor_files(cdir, prev)
+    m["cursor"] = None
+    _save_manifest(m)
+    return True
 
 
 def install_zip(account_id: int | None, path: Path, name: str, *, category: str = "") -> dict:
     """Mods are often shared as a .zip with the VPK inside (downloaded by hand, for one's own game):
     every single-file VPK in the archive goes in like «Добавить .vpk». A split VPK (pakNN_000.vpk…)
-    is refused, as a single upload of one is."""
+    is refused, as a single upload of one is. Cursor archives (loose `.res`/`.ani`/`.bmp` files)
+    are installed into `game/dota/resource/cursor/` with backup of Valve originals."""
     _require_not_safe_mode()
     import datetime
     import zipfile
@@ -684,6 +888,8 @@ def install_zip(account_id: int | None, path: Path, name: str, *, category: str 
             if not i.is_dir() and not _is_os_junk(i.filename) and i.filename.lower().endswith(".vpk")
         ]
         if not members:
+            if _collect_cursor_members(z, category):
+                return install_cursor_zip(path, name, category=category or "cursors")
             raise ModError("в архиве нет файла .vpk")
         if any(_CHUNK.search(i.filename) for i in members):
             raise ModError("в архиве многотомный VPK (_000.vpk, _001.vpk…): такой мод так не поставить")
@@ -766,7 +972,12 @@ def remove_packs() -> bool:
 @_locked
 def remove_all() -> dict:
     _closed()
-    return {"background": remove_background(), "fonts": remove_fonts(), "packs": remove_packs()}
+    return {
+        "background": remove_background(),
+        "fonts": remove_fonts(),
+        "packs": remove_packs(),
+        "cursor": remove_cursor(),
+    }
 
 
 # ---------- Safe Mode («СЕЙВ»): strip all custom mods from Dota and lock installs --------------
@@ -775,7 +986,7 @@ def _sweep_temp_files(dota: Path | None) -> int:
     if not dota:
         return 0
     swept = 0
-    for pattern_dir in [*(dota / "game").glob("dota_*"), *(dota / "game").glob("dota_*/maps"), _fonts_dir(dota)]:
+    for pattern_dir in [*(dota / "game").glob("dota_*"), *(dota / "game").glob("dota_*/maps"), _fonts_dir(dota), _cursor_dir(dota)]:
         if not pattern_dir.is_dir():
             continue
         for tmp in pattern_dir.glob("*.drafter-tmp"):
@@ -794,9 +1005,9 @@ def enable_safe_mode(account_id: int | None = None) -> dict:
     _closed()
     dota = dota_paths.dota_path()
     m = manifest()
-    had_active = bool(m.get("background") or m.get("fonts") or m.get("packs"))
+    had_active = bool(m.get("background") or m.get("fonts") or m.get("packs") or m.get("cursor"))
     stashed = dict(m.get("stashed") or {})
-    removed = {"background": False, "fonts": False, "packs": 0}
+    removed = {"background": False, "fonts": False, "packs": 0, "cursor": False}
 
     if had_active:
         sdir = stash_dir()
@@ -847,6 +1058,24 @@ def enable_safe_mode(account_id: int | None = None) -> dict:
                 removed["packs"] += 1
             m["packs"] = []
 
+        # 4) Stash and restore Valve original cursors
+        cur = m.get("cursor")
+        if cur and dota is not None:
+            cdir = _cursor_dir(dota)
+            scdir = sdir / "cursor"
+            scdir.mkdir(parents=True, exist_ok=True)
+            saved_cursor_files: dict[str, str] = {}
+            for fname, sha in (cur.get("files") or {}).items():
+                fp = cdir / fname
+                if fp.is_file() and _file_sha(fp) == sha:
+                    shutil.copyfile(fp, scdir / fname)
+                    saved_cursor_files[fname] = sha
+            if saved_cursor_files:
+                stashed["cursor"] = {"name": cur.get("name") or "Курсор", "files": saved_cursor_files}
+            _restore_cursor_files(cdir, cur)
+            m["cursor"] = None
+            removed["cursor"] = True
+
     _sweep_temp_files(dota)
     m["safe_mode"] = True
     m["safe_mode_since"] = time.time()
@@ -873,7 +1102,7 @@ def disable_safe_mode(account_id: int | None = None, restore: bool = False) -> d
     m.pop("safe_mode_since", None)
     _save_manifest(m)
 
-    restored = {"background": False, "fonts": False, "packs": 0}
+    restored = {"background": False, "fonts": False, "packs": 0, "cursor": False}
     errors: list[str] = []
     if restore and stashed:
         sdir = stash_dir()
@@ -908,6 +1137,20 @@ def disable_safe_mode(account_id: int | None = None, restore: bool = False) -> d
                 stashed["packs"].remove(p)
             except (ModError, OSError) as e:
                 errors.append(f"VPK {p['name']}: {e}")
+
+        # 4) Restore custom cursor pack
+        scdir = sdir / "cursor"
+        if stashed.get("cursor") and scdir.is_dir():
+            try:
+                dota = _dota()
+                cmeta = stashed["cursor"]
+                blobs = {fname: (scdir / fname).read_bytes() for fname in (cmeta.get("files") or {}) if (scdir / fname).is_file()}
+                if blobs:
+                    _deploy_cursor_blobs(dota, blobs, str(cmeta.get("name") or "Курсор"))
+                    restored["cursor"] = True
+                stashed.pop("cursor", None)
+            except (ModError, OSError) as e:
+                errors.append(f"Курсор: {e}")
 
         m2 = manifest()
         if errors:

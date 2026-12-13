@@ -29,7 +29,10 @@ const MAX = 1_500_000_000;
 const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`);
 const shortRelPath = (p: string) => {
   const norm = p.replace(/\\/g, '/');
-  const idx = norm.toLowerCase().lastIndexOf('/dota_');
+  const low = norm.toLowerCase();
+  const cIdx = low.lastIndexOf('/dota/resource/cursor');
+  if (cIdx >= 0) return norm.slice(cIdx + 1);
+  const idx = low.lastIndexOf('/dota_');
   return idx >= 0 ? norm.slice(idx + 1) : (norm.split('/').pop() ?? p);
 };
 
@@ -55,7 +58,15 @@ export function PackManager() {
       void qc.invalidateQueries({ queryKey: ['look-downloads'] });
     },
   });
+  const removeCursor = useMutation({
+    mutationFn: () => api('/game-mods/remove', { body: { what: 'cursor' } }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['game-mods'] });
+      void qc.invalidateQueries({ queryKey: ['look-downloads'] });
+    },
+  });
   const packs = s?.packs ?? [];
+  const cursor = s?.cursor ?? null;
   return (
     <div className="packs">
       <div className="panel__head">
@@ -118,6 +129,34 @@ export function PackManager() {
           ))}
         </div>
       )}
+      {cursor && (
+        <ul className="packs__list" style={{ marginBottom: packs.length ? 8 : 0 }}>
+          <li className="packs__row">
+            <Ti icon={FileArchive} />
+            <div>
+              <b>
+                {cursor.name}
+                <span className="pill pill--gold" style={{ marginLeft: 8 }}>
+                  Курсор · resource/cursor
+                </span>
+              </b>
+              <span className="muted small">
+                {shortRelPath(cursor.path)} · {cursor.count} файлов · {size(cursor.bytes)}
+                {s?.cursor_intact === false ? ' · часть файлов изменена' : ''}
+              </span>
+            </div>
+            <button
+              className="btn btn--sm btn--ghost"
+              disabled={!!s?.running || removeCursor.isPending}
+              onClick={() => removeCursor.mutate()}
+              title="Вернуть стандартный курсор Dota 2"
+              aria-label={`Убрать ${cursor.name}`}
+            >
+              <Ti icon={Trash2} />
+            </button>
+          </li>
+        </ul>
+      )}
       {packs.length > 0 ? (
         <ul className="packs__list">
           {packs.map((p) => (
@@ -151,11 +190,12 @@ export function PackManager() {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !cursor ? (
         <p className="muted small">Своих VPK пока нет.</p>
-      )}
+      ) : null}
       {remove.error && <ErrorBox error={remove.error} />}
-      <ModProfilesSection block={block} hasAnyMod={!!(s?.packs?.length || s?.background || s?.fonts?.length)} />
+      {removeCursor.error && <ErrorBox error={removeCursor.error} />}
+      <ModProfilesSection block={block} hasAnyMod={!!(s?.packs?.length || s?.background || s?.fonts?.length || s?.cursor)} />
     </div>
   );
 }

@@ -371,45 +371,47 @@ function WinPanel({ req, search, taken }: { req: DraftRequest; search: React.Ref
   );
 }
 
-/** The win chance as a precision dial: Radiant emerald is us, Dire crimson the enemy, the number in the middle. */
+/** The win chance as a precision dial: Radiant emerald is us, Dire crimson the enemy, verdict pill cleanly below. */
 function Ring({ p }: { p: number }) {
-  const r = 70;
+  const r = 72;
   const c = 2 * Math.PI * r;
   const verdict = p >= 0.54 ? 'Преимущество' : p <= 0.46 ? 'Сложный драфт' : 'Равный драфт';
   const verdictCls = p >= 0.54 ? 'is-good' : p <= 0.46 ? 'is-bad' : '';
   return (
-    <div className="ring" title={`Шанс на победу ${fmtPct(p)}`}>
-      <svg viewBox="0 0 170 170" aria-hidden>
-        <defs>
-          <linearGradient id="ring-rad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#2ad685" />
-            <stop offset="100%" stopColor="#6cf5b3" />
-          </linearGradient>
-          <linearGradient id="ring-dire" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#d9483b" />
-            <stop offset="100%" stopColor="#ff8476" />
-          </linearGradient>
-        </defs>
-        <circle className="ring__inner" cx="85" cy="85" r="56" />
-        <circle className="ring__ticks" cx="85" cy="85" r="59" />
-        <circle className="ring__bad" cx="85" cy="85" r={r} style={{ stroke: 'url(#ring-dire)' }} />
-        <motion.circle
-          className="ring__good"
-          cx="85"
-          cy="85"
-          r={r}
-          style={{ stroke: 'url(#ring-rad)' }}
-          strokeDasharray={c}
-          initial={false}
-          animate={{ strokeDashoffset: c * (1 - p) }}
-          transition={{ type: 'spring', stiffness: 120, damping: 22 }}
-        />
-      </svg>
-      <div className="ring__text">
-        <AnimatedPercent value={p} className="ring__num" digits={0} />
-        <span>шанс на победу</span>
-        <b className={`ring__verdict ${verdictCls}`}>{verdict}</b>
+    <div className="ring-wrap" title={`Шанс на победу ${fmtPct(p)}`}>
+      <div className="ring">
+        <svg viewBox="0 0 170 170" aria-hidden>
+          <defs>
+            <linearGradient id="ring-rad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#2ad685" />
+              <stop offset="100%" stopColor="#6cf5b3" />
+            </linearGradient>
+            <linearGradient id="ring-dire" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#d9483b" />
+              <stop offset="100%" stopColor="#ff8476" />
+            </linearGradient>
+          </defs>
+          <circle className="ring__inner" cx="85" cy="85" r="58" />
+          <circle className="ring__ticks" cx="85" cy="85" r="61" />
+          <circle className="ring__bad" cx="85" cy="85" r={r} style={{ stroke: 'url(#ring-dire)' }} />
+          <motion.circle
+            className="ring__good"
+            cx="85"
+            cy="85"
+            r={r}
+            style={{ stroke: 'url(#ring-rad)' }}
+            strokeDasharray={c}
+            initial={false}
+            animate={{ strokeDashoffset: c * (1 - p) }}
+            transition={{ type: 'spring', stiffness: 120, damping: 22 }}
+          />
+        </svg>
+        <div className="ring__text">
+          <AnimatedPercent value={p} className="ring__num" digits={0} />
+          <span>шанс на победу</span>
+        </div>
       </div>
+      <b className={`ring__verdict ${verdictCls}`}>{verdict}</b>
     </div>
   );
 }

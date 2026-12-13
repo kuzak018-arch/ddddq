@@ -11,6 +11,7 @@ import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 import { useSettingsFromOtherWindow } from '../api/hooks';
 import { computeAlerts } from '../lib/alerts';
 import { onOverlayStatus, overlayStatus } from '../lib/overlay';
+import { applyAccent } from '../lib/accent';
 import { useResolvedTheme } from '../lib/theme';
 import { Check, LayoutGrid } from '../components/glyphs';
 import {
@@ -80,6 +81,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const [ready, setReady] = useState(false);
   const [edit, setEdit] = useState(false);
   const ov = useUi((s) => s.overlay);
+  const accent = useUi((s) => s.accent);
   const opacity = ov.opacity;
   const testMode = !!ov.testWidgets;
   const scale = widgetScaleOf(ov, kind);
@@ -93,7 +95,8 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
     document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    applyAccent(accent, theme === 'light');
+  }, [theme, accent]);
   useEffect(() => {
     const stopSync = startSync(() => setReady(true), () => {});
     void widgetsInteractiveNow().then(setEdit);

@@ -813,7 +813,9 @@ def d2pfx_install(mod_id: str, accept: bool = False):
             raise gm_install.ModError(st["error"])
         if st.get("running"):
             raise gm_install.ModError("Дота запущена: закрой её полностью (в том числе из трея Steam) и повтори")
-        if not st.get("usable"):
+        cat_preview = _d2pfx(d2pfx.load_catalog)
+        mod_meta = (cat_preview.get("by_id") or {}).get(mod_id) or {}
+        if not st.get("usable") and str(mod_meta.get("category") or "").lower() != "cursors":
             raise gm_install.ModError("язык озвучки — английский: Дота не читает папку dota_english. Поставь другой язык озвучки и повтори")
     except gm_install.ModError as e:
         raise HTTPException(400, str(e))
@@ -1847,7 +1849,7 @@ def game_mods_remove(body: dict):
     if what == "pack":
         return {"removed": _mods_call(mod_install.remove_pack, str(body.get("id", "")))}
     fn = {"all": mod_install.remove_all, "background": mod_install.remove_background, "fonts": mod_install.remove_fonts,
-          "packs": mod_install.remove_packs}.get(what)
+          "packs": mod_install.remove_packs, "cursor": mod_install.remove_cursor}.get(what)
     if fn is None:
         raise HTTPException(422, "непонятно, что убрать")
     return {"removed": _mods_call(fn)}

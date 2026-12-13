@@ -116,7 +116,10 @@ const fmtSize = (n: number) =>
   n <= 0 ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} МБ` : `${Math.max(1, Math.round(n / 1e3))} КБ`;
 const shortRelPath = (p: string) => {
   const norm = p.replace(/\\/g, '/');
-  const idx = norm.toLowerCase().lastIndexOf('/dota_');
+  const low = norm.toLowerCase();
+  const cIdx = low.lastIndexOf('/dota/resource/cursor');
+  if (cIdx >= 0) return norm.slice(cIdx + 1);
+  const idx = low.lastIndexOf('/dota_');
   return idx >= 0 ? norm.slice(idx + 1) : (norm.split('/').pop() ?? p);
 };
 
@@ -148,9 +151,11 @@ export function D2PfxCatalog() {
     return () => clearTimeout(t);
   }, [searchText]);
 
-  const block =
-    blocker(s, enabled) ??
-    (s && !s.usable ? 'Дота не читает папку английской озвучки — поставь другой язык озвучки в Доте (подробно выше).' : null);
+  const baseBlock = blocker(s, enabled);
+  const langBlock =
+    s && !s.usable ? 'Дота не читает папку английской озвучки — поставь другой язык озвучки в Доте (подробно выше).' : null;
+  const blockFor = (m?: ModItem) => (m?.category === 'cursors' ? baseBlock : baseBlock ?? langBlock);
+  const block = baseBlock ?? langBlock;
 
   const meta = useQuery({
     queryKey: ['d2pfx-meta'],
@@ -213,7 +218,10 @@ export function D2PfxCatalog() {
     onSettled: () => setInstallingId(null),
   });
 
-  const installedNames = new Set((s?.packs ?? []).map((p) => p.name.toLowerCase()));
+  const installedNames = new Set([
+    ...(s?.packs ?? []).map((p) => p.name.toLowerCase()),
+    ...(s?.cursor ? [s.cursor.name.toLowerCase()] : []),
+  ]);
   const isInstalled = (m: ModItem) =>
     installedNames.has(`${m.name} (${m.category_label})`.toLowerCase()) || installedNames.has(m.name.toLowerCase());
 
@@ -258,6 +266,7 @@ export function D2PfxCatalog() {
       {install.error && <ErrorBox error={install.error} />}
       {notice && (() => {
         const list = notice.installed ?? [notice];
+        const isCursor = !!(notice.kind === 'cursor' || list.some((x) => x.kind === 'cursor'));
         const isTerrain = !!(notice.is_terrain || notice.kind === 'map' || notice.kind === 'terrain' || list.some((x) => x.is_terrain || x.kind === 'map' || x.kind === 'terrain'));
         const isMap = !!(notice.kind === 'map' || list.some((x) => x.kind === 'map'));
         const mapStale = !!(notice.map_stale || list.some((x) => x.map_stale));
@@ -270,8 +279,15 @@ export function D2PfxCatalog() {
                 <b>{notice.mod_name}</b> установлен в <code>{shortRelPath(x.path)}</code> · {x.files} файлов.
               </p>
             ))}
+            {isCursor && (
+              <p className="muted">
+                Оригинальные курсоры Dota 2 сохранены в резервную копию — вернуть стандартный курсор можно в 1 клик во вкладке «Свои VPK» или кнопкой «Убрать всё».
+              </p>
+            )}
             {replaced.length > 0 && (
-              <p className="muted">Предыдущий ландшафт автоматически заменён: {replaced.join(', ')} (чтобы моды не перекрывали друг друга).</p>
+              <p className="muted">
+                Предыдущий {isCursor ? 'курсор' : 'ландшафт'} автоматически заменён: {replaced.join(', ')}.
+              </p>
             )}
             {isTerrain && (
               <div className="terrain-checklist">
@@ -281,9 +297,14 @@ export function D2PfxCatalog() {
                     В самой Доте открой <b>Арсенал → Мир → Ландшафты</b> и выбери <b>«Стандартный»</b> (если надет сезонный ландшафт Dota+ Зима/Весна/Лето/Осень или другой — игра проигнорирует мод!).
                   </li>
                   {isMap && (
-                    <li>
-                      Карты <code>maps/dota.vpk</code> отображаются только <b>в обычном матче или лобби</b> — в режиме «Опробовать героя» (демо) Dota 2 грузит другую карту.
-                    </li>
+                    <>
+                      <li>
+                        Карты <code>maps/dota.vpk</code> отображаются <b>ТОЛЬКО в реальном матче или Своём лобби</b> («Играть → Своё лобби»). В режиме <b>«Опробовать героя» / «Опробовать ландшафт» (Демо)</b> Dota 2 игнорирует <code>maps/dota.vpk</code>!
+                      </li>
+                      <li>
+                        В свойствах Dota 2 в Steam (Параметры запуска) пропиши <code>-language {s?.language ?? 'russian'}</code> <b>в самом начале строки</b> (раньше <code>-map dota</code>, если он у тебя указан).
+                      </li>
+                    </>
                   )}
                 </ul>
               </div>
@@ -506,8 +527,8 @@ export function D2PfxCatalog() {
                       <button
                         type="button"
                         className={`btn btn--sm ${done ? '' : 'btn--accent'}`}
-                        disabled={!!block || busy || install.isPending || done}
-                        title={block ?? (done ? 'Уже установлен (можно убрать в «Свои VPK»)' : `Скачать и поставить ${m.file}`)}
+                        disabled={!!blockFor(m) || busy || install.isPending || done}
+                        title={blockFor(m) ?? (done ? 'Уже установлен (можно убрать в «Свои VPK»)' : `Скачать и поставить ${m.file}`)}
                         onClick={() => install.mutate(m)}
                       >
                         <Ti icon={done ? Check : Download} />
@@ -533,7 +554,7 @@ export function D2PfxCatalog() {
             isInstalled={isInstalled}
             installingId={installingId}
             installPending={install.isPending}
-            block={block}
+            block={blockFor(previewIdx != null ? list.data.items[previewIdx] : undefined)}
             onInstall={(mod) => install.mutate(mod)}
           />
         </>

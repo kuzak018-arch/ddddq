@@ -49,6 +49,8 @@ interface UiState {
   /** the same hero (kept for old saved state and the overlay; always set with heroPageId) */
   buildHero: number | null;
   theme: Theme;
+  /** App-wide customizable accent color (#rrggbb) applied to main app, overlay, and widgets. */
+  accent?: string;
   background: Background;
   bgBlur: number;      // px applied to the wallpaper itself
   bgDim: number;       // 0..0.8 dark overlay over the wallpaper
@@ -152,6 +154,7 @@ export const useUi = create<UiState>()(
       heroPageId: null,
       buildHero: null,
       theme: 'dark',
+      accent: '#4c8dff',
       background: { kind: 'preset', id: 'night' },
       bgBlur: 0,
       bgDim: 0.15,

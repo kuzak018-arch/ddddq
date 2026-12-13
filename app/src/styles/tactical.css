@@ -20,11 +20,11 @@
   font-weight: 600;
 }
 .pill--gold {
-  background: var(--gold-soft);
+  background: var(--accent-soft);
   box-shadow:
-    inset 0 1px 0 rgba(255, 232, 165, 0.25),
-    inset 0 0 0 1px var(--gold-rim);
-  color: var(--gold);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px var(--accent-rim);
+  color: var(--accent);
 }
 .section-title {
   display: flex;
@@ -62,9 +62,9 @@
   margin-top: 2px;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
-  background: var(--gold-soft);
-  box-shadow: inset 0 0 0 1px var(--gold-rim);
-  color: var(--gold);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
+  color: var(--accent);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
@@ -193,13 +193,13 @@
 }
 .slider input {
   height: 5px;
-  background: linear-gradient(90deg, var(--gold) var(--pct), var(--control-bg-active) var(--pct));
+  background: linear-gradient(90deg, var(--accent) var(--pct), var(--control-bg-active) var(--pct));
 }
 .slider input::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   box-shadow:
-    0 0 0 2px rgba(232, 190, 86, 0.35),
+    0 0 0 2px var(--accent-glow),
     0 3px 8px rgba(0, 0, 0, 0.45);
 }
 .hero-search__field {
@@ -283,11 +283,11 @@
 }
 .dr-team--ally .dr-row.is-filled.is-mine {
   background:
-    linear-gradient(90deg, rgba(232, 190, 86, 0.14) 0%, rgba(78, 230, 154, 0.06) 55%, var(--row-bg) 100%);
+    linear-gradient(90deg, var(--accent-soft) 0%, rgba(78, 230, 154, 0.05) 58%, var(--row-bg) 100%);
   box-shadow:
-    inset 3px 0 0 var(--gold),
-    inset 0 1px 0 rgba(255, 232, 165, 0.22),
-    inset 0 0 0 1px var(--gold-rim);
+    inset 3px 0 0 var(--accent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px var(--accent-rim);
 }
 .dr-row:not(.is-filled) {
   background: var(--slot-bg);
@@ -321,9 +321,9 @@
   margin-top: 2px;
 }
 .dr-row__me.is-on {
-  background: var(--gold);
-  color: #14110a;
-  box-shadow: 0 2px 8px rgba(232, 190, 86, 0.35);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 8px var(--accent-glow);
 }
 
 .dr-bans {
@@ -339,53 +339,65 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dire) 38%, transparent);
 }
 
-/* Precision Win Probability Dial (DraftPage Ring) */
+/* Precision Win Probability Dial (DraftPage Ring): verdict sits cleanly below the circle */
+.ring-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 2px auto 4px;
+}
 .ring {
-  width: min(100%, 152px);
-  padding: 6px;
+  width: min(100%, 148px);
+  padding: 0;
+  margin: 0;
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.06) 0%, rgba(7, 10, 18, 0.44) 68%, rgba(7, 10, 18, 0.65) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 0 0 1px var(--hairline),
-    0 12px 28px -12px rgba(0, 0, 0, 0.65);
+  background: transparent;
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.65);
 }
 .ring circle {
-  stroke-width: 11;
+  stroke-width: 10;
 }
 .ring circle.ring__ticks {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.14);
-  stroke-width: 3;
-  stroke-dasharray: 1.5 9.6;
+  stroke: rgba(255, 255, 255, 0.13);
+  stroke-width: 2.2;
+  stroke-dasharray: 1.4 9.2;
   stroke-linecap: butt;
 }
 .ring circle.ring__inner {
-  fill: rgba(8, 12, 20, 0.48);
-  stroke: rgba(255, 255, 255, 0.08);
+  fill: rgba(8, 12, 20, 0.56);
+  stroke: rgba(255, 255, 255, 0.09);
   stroke-width: 1;
 }
 .ring__num {
-  font-size: 30px;
+  font-size: 32px;
+}
+.ring__text span {
+  font-size: 11px;
+  letter-spacing: 0.01em;
 }
 .ring__verdict {
-  margin-top: 2px;
-  padding: 1px 7px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
   border-radius: var(--radius-pill);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   background: var(--control-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--hairline);
   color: var(--text-2);
 }
 .ring__verdict.is-good {
-  background: color-mix(in srgb, var(--radiant) 16%, transparent);
+  background: color-mix(in srgb, var(--radiant) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--radiant) 38%, transparent);
   color: var(--radiant);
 }
 .ring__verdict.is-bad {
-  background: color-mix(in srgb, var(--dire) 16%, transparent);
+  background: color-mix(in srgb, var(--dire) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dire) 38%, transparent);
   color: var(--dire);
 }
 .dr-reasons .term {
@@ -418,15 +430,15 @@
   background: var(--row-bg-hover);
 }
 .picks__row.is-top1 {
-  background: linear-gradient(90deg, var(--gold-soft) 0%, rgba(232, 190, 86, 0.03) 55%, transparent 100%);
+  background: linear-gradient(90deg, var(--accent-soft) 0%, transparent 62%);
 }
 .picks__row.is-top1 td:first-child {
-  box-shadow: inset 3px 0 0 var(--gold);
-  color: var(--gold);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--accent);
   font-weight: 800;
 }
 .picks__row.is-top1:hover {
-  background: linear-gradient(90deg, rgba(232, 190, 86, 0.2) 0%, rgba(232, 190, 86, 0.06) 60%, var(--row-bg) 100%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent) 0%, var(--row-bg) 65%);
 }
 .picks__rank {
   display: inline-grid;
@@ -439,9 +451,9 @@
   font-weight: 700;
 }
 .picks__row.is-top1 .picks__rank {
-  background: var(--gold-soft);
-  box-shadow: inset 0 0 0 1px var(--gold-rim);
-  color: var(--gold);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
+  color: var(--accent);
 }
 .picks__win-cell {
   display: inline-flex;
@@ -504,11 +516,11 @@
 .dhud__skill.is-on,
 .dhud__slot.is-on {
   box-shadow:
-    0 0 0 2px var(--gold),
-    0 6px 18px -6px rgba(232, 190, 86, 0.52);
+    0 0 0 2px var(--accent),
+    0 6px 18px -6px var(--accent-glow);
 }
 .dhud__skill.is-ult {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
 }
 .dtip {
   background:
@@ -526,9 +538,9 @@
   flex-wrap: wrap;
 }
 .dtree__lvl {
-  background: var(--gold-soft);
-  box-shadow: inset 0 0 0 1px var(--gold-rim);
-  color: var(--gold);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
+  color: var(--accent);
   font-family: var(--font-mono);
   font-weight: 800;
 }
@@ -619,14 +631,14 @@
   margin-top: 8px;
   padding: 10px 13px;
   border-radius: var(--radius-sm);
-  border-left: 3px solid var(--gold);
-  background: var(--gold-soft);
-  box-shadow: inset 0 0 0 1px var(--gold-rim);
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
   color: var(--text);
   line-height: 1.48;
 }
 .terrain-checklist b {
-  color: var(--gold);
+  color: var(--accent);
 }
 .terrain-checklist ul {
   margin: 5px 0 0;
@@ -655,14 +667,88 @@
     var(--glass-tint-inset);
 }
 
+/* ---------- App Accent Color Picker (SettingsPage.tsx) ---------- */
+.accent-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.accent-dot {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sw);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: var(--sw-ink, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 4px 12px -4px rgba(0, 0, 0, 0.55);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.18s ease;
+}
+.accent-dot:hover {
+  transform: scale(1.1);
+}
+.accent-dot:active {
+  transform: scale(0.95);
+}
+.accent-dot.is-on {
+  box-shadow:
+    0 0 0 2px var(--page-bg),
+    0 0 0 4px var(--sw),
+    0 6px 16px -4px rgba(0, 0, 0, 0.65);
+}
+.accent-custom {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px var(--hairline);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.accent-custom:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.accent-custom.is-on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
+  color: var(--accent);
+}
+.accent-custom input[type='color'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.accent-custom__chip {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: conic-gradient(#4c8dff, #4ee69a, #e8be56, #ff6b60, #a975ff, #4c8dff);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
 /* ---------- Light Theme Parity ---------- */
 :root[data-theme='light'] .ring {
-  background:
-    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.92) 0%, rgba(232, 238, 248, 0.86) 100%);
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 0 0 1px rgba(15, 22, 42, 0.09),
-    0 10px 24px -12px rgba(15, 22, 42, 0.22);
+  background: transparent;
+  box-shadow: 0 10px 22px -14px rgba(15, 22, 42, 0.28);
 }
 :root[data-theme='light'] .ring circle.ring__ticks {
   stroke: rgba(15, 22, 42, 0.15);
