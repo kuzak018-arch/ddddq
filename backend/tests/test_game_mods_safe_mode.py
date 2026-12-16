@@ -49,7 +49,7 @@ def test_safe_mode_strips_all_mods_blocks_installs_and_restores(mod_env):
     # Turn ON Safe Mode -> removes all mods, restores Valve's original font, sets dota_clean=True
     on = install.enable_safe_mode(None)
     assert on["safe_mode"] is True
-    assert on["removed"] == {"background": True, "fonts": True, "packs": 1}
+    assert on["removed"] == {"background": True, "fonts": True, "packs": 1, "cursor": False}
     assert on["dota_clean"] is True
     assert not (mod_env["lang"] / "pak02_dir.vpk").exists()
     assert not (mod_env["lang"] / "pak03_dir.vpk").exists()
@@ -59,7 +59,7 @@ def test_safe_mode_strips_all_mods_blocks_installs_and_restores(mod_env):
     st = install.status(None)
     assert st["safe_mode"] is True
     assert st["dota_clean"] is True
-    assert st["stashed"] == {"background": True, "fonts": 1, "packs": 1}
+    assert st["stashed"] == {"background": True, "fonts": 1, "packs": 1, "cursor": False}
 
     # While Safe Mode is ON, every install attempt is blocked
     with pytest.raises(install.ModError, match="СЕЙВ-режим"):
@@ -72,7 +72,7 @@ def test_safe_mode_strips_all_mods_blocks_installs_and_restores(mod_env):
     # Turn OFF Safe Mode with restore=True -> all 3 mods come back cleanly
     off = install.disable_safe_mode(None, restore=True)
     assert off["safe_mode"] is False
-    assert off["restored"] == {"background": True, "fonts": True, "packs": 1}
+    assert off["restored"] == {"background": True, "fonts": True, "packs": 1, "cursor": False}
     assert off["errors"] == []
     assert (mod_env["lang"] / "pak02_dir.vpk").is_file()
     assert (mod_env["lang"] / "pak03_dir.vpk").is_file()

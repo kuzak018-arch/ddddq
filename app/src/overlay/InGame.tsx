@@ -13,14 +13,12 @@ import { NeutralTip } from '../components/NeutralItems';
 import { Tip } from '../components/Tip';
 import { Check } from '../components/glyphs';
 import { fmtPct, HeroIcon, ItemIcon } from '../components/ui';
+import { fmtMmss } from '../lib/alerts';
 import { matchCounterItems, type HeroBrief } from '../lib/counterItems';
 import { useUi } from '../state/ui';
 import { togglePinnedItem } from './live';
 
-export const mmss = (s: number) => {
-  const total = Math.round(Math.abs(s));
-  return `${s < 0 ? '-' : ''}${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-};
+export const mmss = fmtMmss;
 
 export interface SkillNext {
   key: string;
@@ -91,10 +89,10 @@ export function SkillAnnounce({ s, order, ab }: { s: SkillNext | null | undefine
         <motion.div
           key={`${show.key}-${show.at}`}
           className={`ov__skillnow ${now ? 'is-now' : 'is-done'}`}
-          initial={{ opacity: 0, y: 14, scale: 0.94 }}
+          initial={{ opacity: 0, y: 5, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -10, scale: 0.97, transition: { duration: 0.25 } }}
-          transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+          exit={{ opacity: 0, y: -3, scale: 0.98, transition: { duration: 0.14 } }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
           {show.key === 'talent' ? <TalentIcon size={28} /> : <AbilityIcon info={ab[show.key]} name={name(show)} size={28} />}
           <span>
@@ -104,45 +102,13 @@ export function SkillAnnounce({ s, order, ab }: { s: SkillNext | null | undefine
                 {now.points > 1 && <span className="muted small"> · свободных очков {now.points}</span>}
               </>
             ) : (
-              <b className="c-good" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Check size={13} /> {name(show)}</b>
+              <b className="c-good ov__skill-confirm"><Check size={13} aria-hidden /> {name(show)}</b>
             )}
           </span>
         </motion.div>
       )}
     </AnimatePresence>
   );
-}
-
-/** Seconds since `updatedAt` (ms), ticking 4 times a second: the clock and timers move between polls. */
-export function useElapsed(updatedAt: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
-  return Math.max(0, Math.min(2, (now - updatedAt) / 1000));
-}
-
-/** Monotonic in-match clock anchored to actual integer changes of Dota GSI's `clock_time`.
- * Prevents timers from jumping backwards when two 500ms polls report the same integer second. */
-export function useSmoothClock(rawClock: number | null | undefined, paused: boolean): { clock: number | null; sub: number } {
-  const anchor = useRef<{ base: number; at: number } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (paused) return;
-    const t = setInterval(() => setNow(Date.now()), 200);
-    return () => clearInterval(t);
-  }, [paused]);
-
-  if (rawClock == null) {
-    anchor.current = null;
-    return { clock: null, sub: 0 };
-  }
-  if (!anchor.current || anchor.current.base !== rawClock || paused) {
-    anchor.current = { base: rawClock, at: Date.now() };
-  }
-  const sub = paused ? 0 : Math.max(0, Math.min(0.95, (now - anchor.current.at) / 1000));
-  return { clock: anchor.current.base + sub, sub };
 }
 
 /** The neutral tier: just opened (with the hero's popular items) or when the next one opens. */
@@ -353,6 +319,7 @@ export function EnemiesMode({ enemies, pos = 1 }: { enemies: number[]; pos?: num
   const heroes = useHeroes().data;
   const q = useThreats(enemies);
   if (!enemies.length) return <p className="muted ov__center">Заполни врагов в драфте — здесь появятся их опасные способности и контр-предметы.</p>;
+  if (q.isError && !q.data) return <button className="ov-chip" onClick={() => void q.refetch()}>Не удалось загрузить способности. Повторить</button>;
   if (!q.data) return <p className="muted ov__center">Загружаю способности…</p>;
   return (
     <div className="ov__enemies">

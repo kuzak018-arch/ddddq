@@ -5,11 +5,54 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from drafter import ai_coach, ingame, me_audit
 from drafter.api import app as api
+from drafter.data import constants
 from drafter.game_mods import install as gm_install, profiles as gm_profiles, vpk
+
+_SYNTH_HEROES = [
+    {"id": 1, "key": "antimage", "name": "Anti-Mage", "roles": ["Carry", "Escape"]},
+    {"id": 2, "key": "axe", "name": "Axe", "roles": ["Initiator", "Durable"]},
+    {"id": 14, "key": "pudge", "name": "Pudge", "roles": ["Disabler", "Initiator"]},
+    {"id": 17, "key": "storm_spirit", "name": "Storm Spirit", "roles": ["Carry", "Nuker", "Escape"]},
+    {"id": 26, "key": "lion", "name": "Lion", "roles": ["Support", "Disabler", "Nuker"]},
+    {"id": 44, "key": "phantom_assassin", "name": "Phantom Assassin", "roles": ["Carry", "Escape"]},
+    {"id": 150, "key": "bex_and_bogg", "name": "Bex & Bogg", "roles": ["Support", "Nuker"]},
+]
+_SYNTH_ITEMS = {
+    "power_treads": {"dname": "Power Treads", "cost": 1400},
+    "black_king_bar": {"dname": "Black King Bar", "cost": 4050},
+    "monkey_king_bar": {"dname": "Monkey King Bar", "cost": 4700},
+    "orchid": {"dname": "Orchid Malevolence", "cost": 3275},
+    "manta": {"dname": "Manta Style", "cost": 4650},
+    "lotus_orb": {"dname": "Lotus Orb", "cost": 3850},
+}
+
+
+@pytest.fixture(autouse=True)
+def _fallback_constants_without_data(monkeypatch):
+    """Allow v1.7.0 tests to run on clean CI runners without local data/constants/*.json."""
+    if (constants.DIR / "hero_index.json").exists() and (constants.DIR / "items.json").exists():
+        return
+    orig_load = constants._load
+
+    def fake_load(name: str):
+        if name == "hero_index":
+            return _SYNTH_HEROES
+        if name == "heroes":
+            return {str(h["id"]): h for h in _SYNTH_HEROES}
+        if name == "items":
+            return _SYNTH_ITEMS
+        if name == "ru_items":
+            return {}
+        return orig_load(name)
+
+    monkeypatch.setattr(constants, "_load", fake_load)
+    monkeypatch.setattr(constants, "hero_index", lambda: _SYNTH_HEROES)
+    monkeypatch.setattr(constants, "hero_by_id", lambda: {h["id"]: h for h in _SYNTH_HEROES})
 
 
 def test_ai_coach_local_and_item_validation(monkeypatch):

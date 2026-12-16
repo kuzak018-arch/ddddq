@@ -115,7 +115,8 @@ const STYLE_PRESETS: {
 const LAYOUTS: { id: AppLayout; name: string; hint: string }[] = [
   { id: 'top', name: 'Сверху', hint: 'Классическая шапка' },
   { id: 'left', name: 'Слева', hint: 'Боковая панель' },
-  { id: 'rail', name: 'Док слева', hint: 'Компактные иконки' },
+  { id: 'compact', name: 'Док слева', hint: 'Только иконки' },
+  { id: 'floating', name: 'Плавающая', hint: 'Док внизу' },
   { id: 'right', name: 'Справа', hint: 'Панель справа' },
 ];
 
@@ -971,10 +972,10 @@ function OverlayCard() {
         ))}
         <Slider
           label="Масштаб виджетов (также можно менять на каждом виджете отдельно кнопками − / +)"
-          value={Math.round((ov.widgetScale ?? 0.9) * 100)}
-          min={65}
-          max={125}
-          step={5}
+          value={Math.round((ov.widgetScale ?? 1) * 100)}
+          min={60}
+          max={130}
+          step={1}
           format={(v) => `${v}%`}
           onChange={(v) => setOv({ widgetScale: v / 100, widgetScales: {} })}
         />

@@ -4,7 +4,7 @@
  * Audio/Music, UI/HUD, Effects, Packs), with contextual sub-categories, instant debounced search
  * (supports Russian hero nicknames like «пудж», «сф», «инвокер») and 1-click Hero quick-filter.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -30,12 +30,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { api, asset } from '../../api/client';
+import { useCalmMotion } from '../../lib/useCalmMotion';
 import { useUi } from '../../state/ui';
 import { ExternalLink } from '../ExternalLink';
 import { HeroSearch } from '../HeroSearch';
 import { Ti } from '../Icons';
 import { Empty, ErrorBox, Loading, Segmented } from '../ui';
 import { blocker, useModsStatus } from './ModsGate';
+import { catalogRows } from './appearance';
 
 type Sort = 'downloads' | 'new' | 'name';
 
@@ -134,20 +136,13 @@ export function D2PfxCatalog() {
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('downloads');
-  const [pages, setPages] = useState(1);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<InstallResult | null>(null);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
 
   // Instant debounced live search
   useEffect(() => {
-    const t = setTimeout(() => {
-      const next = searchText.trim();
-      setQuery((prev) => {
-        if (prev !== next) setPages(1);
-        return next;
-      });
-    }, 180);
+    const t = setTimeout(() => setQuery(searchText.trim()), 180);
     return () => clearTimeout(t);
   }, [searchText]);
 
@@ -156,6 +151,7 @@ export function D2PfxCatalog() {
     s && !s.usable ? 'Дота не читает папку английской озвучки — поставь другой язык озвучки в Доте (подробно выше).' : null;
   const blockFor = (m?: ModItem) => (m?.category === 'cursors' ? baseBlock : baseBlock ?? langBlock);
   const block = baseBlock ?? langBlock;
+  const sectionBlock = category === 'cursors' ? baseBlock : block;
 
   const meta = useQuery({
     queryKey: ['d2pfx-meta'],
@@ -168,30 +164,15 @@ export function D2PfxCatalog() {
   const activeSection = sections.find((x) => x.id === section);
   const subCategories = activeSection?.categories ?? [];
 
-  const list = useQuery({
-    queryKey: ['d2pfx-mods', section, category, query, sort, pages],
-    queryFn: async () => {
-      const qs = (p: number) =>
-        new URLSearchParams({
-          section,
-          category,
-          q: query,
-          sort,
-          page: String(p),
-          limit: '24',
-        }).toString();
-      const res = await Promise.all(
-        Array.from({ length: pages }, (_, i) =>
-          api<{ items: ModItem[]; total: number; has_more: boolean; stale: boolean }>(`/d2pfx/mods?${qs(i + 1)}`),
-        ),
-      );
-      return {
-        items: res.flatMap((x) => x.items),
-        total: res[0]?.total ?? 0,
-        has_more: res[res.length - 1]?.has_more ?? false,
-        stale: res.some((x) => x.stale),
-      };
+  const list = useInfiniteQuery({
+    queryKey: ['d2pfx-mods', section, category, query, sort],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ section, category, q: query, sort, page: String(pageParam), limit: '24' });
+      return api<{ items: ModItem[]; total: number; has_more: boolean; stale: boolean }>(`/d2pfx/mods?${qs}`);
     },
+    getNextPageParam: (last, _, page) => last.has_more && last.items.length ? page + 1 : undefined,
+    select: catalogRows<ModItem>,
     staleTime: 5 * 60_000,
     retry: false,
   });
@@ -228,7 +209,6 @@ export function D2PfxCatalog() {
   const selectSection = (sec: string) => {
     setSection(sec);
     setCategory('');
-    setPages(1);
   };
 
   return (
@@ -250,18 +230,18 @@ export function D2PfxCatalog() {
             onClick={() => refresh.mutate()}
           >
             <Ti icon={RefreshCw} />
-            Обновить
+            {refresh.isPending ? 'Обновляю…' : 'Обновить'}
           </button>
         </div>
       </div>
 
       <p className="hint">
-        Моды сообщества <ExternalLink href="https://h6rd.github.io/Dota2PornFxWeb/">Dota2PornFxWeb</ExternalLink>, разложенные по
-        разделам. Поддерживается живой поиск (можно писать героев по-русски — «пудж», «сф», «антимаг»). Архив скачивается с
-        проверкой SHA-256 и ставится как <code>pakNN_dir.vpk</code> — файлы Доты не меняются.
+        Ищи по имени героя, названию или автору. Поиск понимает «пудж» и «сф».
       </p>
 
-      {block && <p className="warn small">{block}</p>}
+      {sectionBlock && <p className="warn small">{sectionBlock}</p>}
+      {refresh.error && <ErrorBox error={refresh.error} />}
+      {(meta.data?.stale || list.data?.stale) && <p className="warn small">Показана сохранённая копия каталога. Обнови её, чтобы увидеть последние изменения.</p>}
 
       {install.error && <ErrorBox error={install.error} />}
       {notice && (() => {
@@ -328,9 +308,9 @@ export function D2PfxCatalog() {
 
       {/* Top-level logical sections */}
       {sections.length > 0 && (
-        <div className="d2pfx__sections" role="tablist">
+        <div className="d2pfx__sections" role="group" aria-label="Разделы каталога">
           <button
-            role="tab"
+            aria-pressed={section === ''}
             className={`d2pfx__sec ${section === '' ? 'is-on' : ''}`}
             onClick={() => selectSection('')}
           >
@@ -343,7 +323,7 @@ export function D2PfxCatalog() {
             return (
               <button
                 key={sec.id}
-                role="tab"
+                aria-pressed={section === sec.id}
                 className={`d2pfx__sec ${section === sec.id ? 'is-on' : ''}`}
                 onClick={() => selectSection(sec.id)}
               >
@@ -361,10 +341,8 @@ export function D2PfxCatalog() {
         <div className="d2pfx__cats">
           <button
             className={`chip ${category === '' ? 'is-on' : ''}`}
-            onClick={() => {
-              setCategory('');
-              setPages(1);
-            }}
+            aria-pressed={category === ''}
+            onClick={() => setCategory('')}
           >
             Все в «{activeSection?.label}» <small>{activeSection?.count}</small>
           </button>
@@ -372,10 +350,8 @@ export function D2PfxCatalog() {
             <button
               key={c.id}
               className={`chip ${category === c.id ? 'is-on' : ''}`}
-              onClick={() => {
-                setCategory(c.id);
-                setPages(1);
-              }}
+              aria-pressed={category === c.id}
+              onClick={() => setCategory(c.id)}
             >
               {c.label} <small>{c.count}</small>
             </button>
@@ -389,15 +365,16 @@ export function D2PfxCatalog() {
           <Ti icon={Search} />
           <input
             className="d2pfx__search-input"
+            aria-label="Поиск модов"
             value={searchText}
             placeholder={
               section === 'heroes'
-                ? 'Поиск героя или скина (например: пудж, sf, arcana)…'
+                ? 'Герой или скин'
                 : section === 'audio'
-                  ? 'Поиск музыки, анонсера, звуков…'
+                  ? 'Музыка, анонсер, звуки'
                   : section === 'map'
-                    ? 'Поиск ландшафта, шейдера, деревьев, крипов…'
-                    : 'Живой поиск по названию, герою или автору…'
+                    ? 'Ландшафт, деревья, крипы'
+                    : 'Название, герой или автор'
             }
             onChange={(e) => setSearchText(e.target.value)}
           />
@@ -406,10 +383,10 @@ export function D2PfxCatalog() {
               className="d2pfx__clear"
               type="button"
               title="Очистить поиск"
+              aria-label="Очистить поиск"
               onClick={() => {
                 setSearchText('');
                 setQuery('');
-                setPages(1);
               }}
             >
               <Ti icon={X} />
@@ -426,7 +403,6 @@ export function D2PfxCatalog() {
                 setCategory('');
                 setSearchText(h.name);
                 setQuery(h.name);
-                setPages(1);
               }}
             />
           </div>
@@ -434,16 +410,13 @@ export function D2PfxCatalog() {
         <Segmented
           small
           value={sort}
-          onChange={(v) => {
-            setSort(v);
-            setPages(1);
-          }}
+          onChange={setSort}
           options={SORTS}
         />
       </div>
 
       {list.data && (
-        <div className="d2pfx__count muted small">
+        <div className="d2pfx__count muted small" role="status">
           Найдено: <b>{list.data.total.toLocaleString('ru')}</b>
           {activeSection ? ` · ${activeSection.label}` : ''}
           {category ? ` · ${subCategories.find((c) => c.id === category)?.label ?? category}` : ''}
@@ -456,6 +429,8 @@ export function D2PfxCatalog() {
 
       {list.isPending ? (
         <Loading>Загружаю каталог Dota2PornFx…</Loading>
+      ) : list.isError && !list.data ? (
+        <button className="btn btn--sm d2pfx__retry" onClick={() => void list.refetch()}>Повторить загрузку</button>
       ) : !list.data?.items.length ? (
         <Empty>
           По этому запросу в разделе модов не нашлось.
@@ -480,6 +455,8 @@ export function D2PfxCatalog() {
                   <button
                     type="button"
                     className={`d2pfx__thumb ${canPreview ? 'is-clickable' : ''}`}
+                    disabled={!canPreview}
+                    aria-label={canPreview ? `Предпросмотр — ${m.name}` : m.name}
                     title={canPreview ? 'Открыть предпросмотр' : m.name}
                     onClick={() => canPreview && setPreviewIdx(idx)}
                   >
@@ -506,7 +483,7 @@ export function D2PfxCatalog() {
                       <span title={`Автор: ${m.author}`}>{m.author}</span>
                       <span className="d2pfx__dl"><Ti icon={Download} />{m.downloads.toLocaleString('ru')}</span>
                     </div>
-                    {m.tags.length > 0 && (
+                    {(m.tags.includes('effects') || m.tags.includes('icons')) && (
                       <div className="d2pfx__tags">
                         {m.tags.includes('effects') && <span className="pill">эффекты</span>}
                         {m.tags.includes('icons') && <span className="pill">иконки</span>}
@@ -540,9 +517,9 @@ export function D2PfxCatalog() {
               );
             })}
           </div>
-          {list.data.has_more && (
+          {list.hasNextPage && (
             <div className="d2pfx__more">
-              <button className="btn" disabled={list.isFetching} onClick={() => setPages((p) => p + 1)}>
+              <button className="btn" disabled={list.isFetching} onClick={() => void list.fetchNextPage()}>
                 {list.isFetching ? 'Загружаю…' : `Показать ещё (${list.data.items.length} из ${list.data.total})`}
               </button>
             </div>
@@ -561,6 +538,12 @@ export function D2PfxCatalog() {
       )}
     </div>
   );
+}
+
+function openPreview(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  dialog.showModal();
+  return () => dialog.close();
 }
 
 function ModPreviewModal({
@@ -583,6 +566,7 @@ function ModPreviewModal({
   onInstall: (m: ModItem) => void;
 }) {
   const mod = index != null && index >= 0 && index < items.length ? items[index]! : null;
+  const calm = useCalmMotion();
   const [view, setView] = useState<'video' | 'image'>('image');
   const [zoomed, setZoomed] = useState(false);
   const [imgErr, setImgErr] = useState(false);
@@ -599,8 +583,8 @@ function ModPreviewModal({
   useEffect(() => {
     if (index == null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onIndex(null);
-      else if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1);
+      if (e.defaultPrevented || e.target instanceof HTMLVideoElement || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1);
       else if (e.key === 'ArrowRight' && index < items.length - 1) onIndex(index + 1);
     };
     window.addEventListener('keydown', onKey);
@@ -613,7 +597,12 @@ function ModPreviewModal({
   return createPortal(
     <AnimatePresence initial={false}>
       {mod && index != null && (
-        <motion.div
+        <motion.dialog
+          ref={openPreview}
+          onCancel={(event) => {
+            event.preventDefault();
+            onIndex(null);
+          }}
           className="d2pfx-lb"
           role="dialog"
           aria-modal="true"
@@ -621,7 +610,7 @@ function ModPreviewModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: calm ? 0 : 0.16 }}
           onClick={() => onIndex(null)}
         >
           <motion.div
@@ -629,7 +618,7 @@ function ModPreviewModal({
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 8 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: calm ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
             <header className="d2pfx-lb__head">
@@ -661,6 +650,7 @@ function ModPreviewModal({
                 <button
                   type="button"
                   className="d2pfx-lb__close"
+                  autoFocus
                   aria-label="Закрыть предпросмотр"
                   onClick={() => onIndex(null)}
                 >
@@ -729,7 +719,7 @@ function ModPreviewModal({
 
             <footer className="d2pfx-lb__foot">
               <div className="d2pfx-lb__meta">
-                <code>{mod.file}</code>
+                <code title={mod.file}>{mod.file}</code>
                 {mod.tags.includes('effects') && <span className="pill">эффекты</span>}
                 {mod.tags.includes('icons') && <span className="pill">иконки</span>}
                 {mod.preview_url && (
@@ -751,7 +741,7 @@ function ModPreviewModal({
               </button>
             </footer>
           </motion.div>
-        </motion.div>
+        </motion.dialog>
       )}
     </AnimatePresence>,
     document.body,

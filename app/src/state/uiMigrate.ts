@@ -7,6 +7,15 @@ export const DEFAULT_PRESET_ID = 'night';
 /** v5: the default look is «Чёткий» on the flat slate wallpaper. */
 export const NEW_DEFAULT_PRESET_ID = 'slate';
 
+/** v1.8.1 called the compact left dock 'rail'. Keep the optional right sidebar too. */
+export function resolveLayout(value: unknown) {
+  switch (value) {
+    case 'rail': return 'compact';
+    case 'left': case 'compact': case 'right': case 'floating': return value;
+    default: return 'top';
+  }
+}
+
 type Saved = Record<string, unknown> & {
   background?: { kind?: string; id?: string };
   banner?: { kind?: string; key?: string };

@@ -7,12 +7,13 @@ import { api } from '../api/client';
 import { useBuild, useSettings, useTopTimings, useTopVs } from '../api/hooks';
 import type { AbilityInfo, DraftRequest } from '../api/types';
 import { ItemIcon, Mins } from '../components/ui';
+import { secondsLeft } from '../lib/hud';
 import { orderGuideItems, orderStatBuild } from '../lib/buildOrder';
 import { widgetOn } from '../lib/widgets';
 import { picked, useDraft } from '../state/draft';
 import { useUi } from '../state/ui';
 import { BuybackHud, NeutralHud, NightHud, ObjectivesHud, TimersHud } from './HudBits';
-import { mmss, NightNote, SkillAnnounce, useElapsed, type NeutralTierNow, type Objectives, type SkillNext } from './InGame';
+import { mmss, NightNote, SkillAnnounce, type NeutralTierNow, type Objectives, type SkillNext } from './InGame';
 
 export function useDraftRequest(): DraftRequest {
   const d = useDraft();
@@ -218,13 +219,14 @@ export function PaceLines({ pace }: { pace: Pace }) {
 }
 
 /** The live GSI hints, refreshed every second: `plan` is the build's item order, `order` its skill order. */
-export function useGameLive(plan: PlanItem[], order: { key: string }[], pos: number) {
+export function useGameLive(plan: PlanItem[], order: { key: string }[], pos?: number, enabled = true, interval = 500) {
   const targets = plan.map((p) => p.key).join(',');
   const skills = order.map((s) => s.key).join(',');
   return useQuery({
     queryKey: ['game-live', targets, skills, pos],
-    queryFn: () => api<GameLive>(`/game/live?targets=${encodeURIComponent(targets)}&skills=${encodeURIComponent(skills)}&pos=${pos}`),
-    refetchInterval: 500,
+    queryFn: () => api<GameLive>(`/game/live?targets=${encodeURIComponent(targets)}&skills=${encodeURIComponent(skills)}${pos ? `&pos=${pos}` : ''}`),
+    enabled,
+    refetchInterval: interval,
   });
 }
 
@@ -308,7 +310,7 @@ export function TimersRow({ g, max = 4, elapsed = 0 }: { g: GameLive; max?: numb
   return (
     <div className="ov__timers">
       {g.timers.slice(0, max).map((t) => {
-        const left = Math.max(0, Math.round(t.in - elapsed));
+        const left = secondsLeft(t.in, elapsed);
         return (
           <span key={t.key} className={`ov__timer ${left <= 15 ? 'is-soon' : ''}`}>
             {t.name} <b>{t.key === 'night' ? `через ${mmss(left)}` : mmss(left)}</b>
@@ -345,16 +347,17 @@ export function LiveHints({ plan, pos, order, ab, hero, enemies }: {
   enemies: number[];
 }) {
   const q = useGameLive(plan, order, pos);
-  const elapsed = useElapsed(q.dataUpdatedAt);
   const widgets = useUi((s) => s.overlay.widgets);
   const timersWidgetOn = widgetOn(widgets, 'timers');
   const g = q.data;
   if (!g?.live) return null;
-  const clock = Math.floor((g.live.clock ?? 0) + (g.live.paused ? 0 : elapsed));
+  // GSI already supplies whole seconds twice per second. Interpolating from the HTTP
+  // response time made a repeated sample reset a countdown or advance early.
+  const clock = g.live.clock;
   return (
     <div className="ov__live">
       <div className="ov__live-head">
-        <span className="kicker">Сейчас · {mmss(clock)}</span>
+        <span className="kicker">Сейчас · {clock == null ? '—' : mmss(clock)}{g.live.paused ? ' · Пауза' : ''}</span>
         {g.live.gold != null && <span className="ov__gold">{g.live.gold.toLocaleString('ru')} з</span>}
       </div>
       <SkillAnnounce s={g.skill} order={order} ab={ab} />
@@ -374,7 +377,7 @@ export function LiveHints({ plan, pos, order, ab, hero, enemies }: {
       )}
       {!timersWidgetOn && (
         <>
-          <TimersHud g={g} elapsed={g.live.paused ? 0 : elapsed} />
+          <TimersHud g={g} />
           <div className="hud-line">
             {g.neutral_tier && <NeutralHud t={g.neutral_tier} hero={hero} pos={pos} held={g.live.neutral ?? null} />}
             {g.objectives && <ObjectivesHud o={g.objectives} />}
@@ -383,7 +386,7 @@ export function LiveHints({ plan, pos, order, ab, hero, enemies }: {
       )}
       <div className="hud-line">
         <BuybackHud g={g} />
-        <NightHud g={g} me={hero} enemies={enemies} elapsed={g.live.paused ? 0 : elapsed} />
+        <NightHud g={g} me={hero} enemies={enemies} />
       </div>
     </div>
   );

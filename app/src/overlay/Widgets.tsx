@@ -1,12 +1,12 @@
 /** The widget windows over the game: small glass blocks at the minimap and the gold panel, shown in
  * a match. Clicks go through them into the game; while the overlay is open and managed (its
  * click-through off) they can be dragged and their buttons pressed. */
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
+import { PhysicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
 
 import { useSettingsFromOtherWindow } from '../api/hooks';
 import { computeAlerts } from '../lib/alerts';
@@ -27,6 +27,7 @@ import {
   WIDGET_SHORT,
   widgetOn,
   widgetScaleOf,
+  widgetResizeOrigin,
   widgetTargetWidth,
   widgetsInteractiveNow,
   type WidgetKind,
@@ -36,8 +37,8 @@ import { useDraft } from '../state/draft';
 import { startSync } from '../state/sync';
 import { alertEventOn, useUi, type AlertEventKey } from '../state/ui';
 import { BuybackHud, CreepsHud, DotaTimersHud, GoldHud, NetworthHud, NightHud, WinBar } from './HudBits';
-import { SkillAnnounce, useSmoothClock } from './InGame';
-import { useBuildPlan, useGameLive, type GameLive, type PlanItem } from './live';
+import { SkillAnnounce } from './InGame';
+import { useBuildPlan, useDraftRequest, useGameLive, type GameLive, type PlanItem } from './live';
 import { MediaWidget } from './MediaBar';
 
 /** Realistic sample GSI payload used in «Тестовый режим HUD» so widgets can be arranged & scaled outside a match. */
@@ -54,6 +55,7 @@ const MOCK_LIVE: GameLive = {
     alive: true,
     respawn: 0,
   },
+  skill: { key: 'talent', at: 10, now: true, points: 1 },
   timers: [
     { key: 'water', name: 'Руна воды', in: 35, period: 120 },
     { key: 'bounty', name: 'Руны богатства', in: 95, period: 180 },
@@ -70,7 +72,7 @@ const MOCK_LIVE: GameLive = {
   next: { key: 'bottle', name: 'Bottle', cost: 675, left: 675, missing: 240, ready: false, have: [] },
   buyback: { cost: 420, enough: true, missing: 0, cooldown: 0 },
   pace: {
-    last_hits: { minute: 10, last_hits: 58, per_min: 5.8, median: 51, expected: 51, percentile: 0.72, few: false },
+    last_hits: { minute: 10, last_hits: 58, per_min: 5.8, median: 51, expected: 51, percentile: 72, few: false },
     networth: { minute: 10, now: 4850, top: 4430, diff: 420, ratio: 1.09, games: 40, estimated: false, verdict: 'good' },
   },
 };
@@ -83,6 +85,9 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   const ov = useUi((s) => s.overlay);
   const accent = useUi((s) => s.accent);
   const opacity = ov.opacity;
+  const manualPerf = useUi((s) => s.performance);
+  const inGame = useDraft((s) => s.phase === 'game');
+  const perf = manualPerf || (ov.autoPerf && inGame);
   const testMode = !!ov.testWidgets;
   const scale = widgetScaleOf(ov, kind);
   const theme = useResolvedTheme(useUi((s) => s.theme));
@@ -90,7 +95,10 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   useSettingsFromOtherWindow();
   const targetW = widgetTargetWidth(kind, scale);
   const baseMinH = kind === 'media' && ov.mediaCompact ? Math.round(104 * scale) : 0;
-  useFitToContent(box, targetW, scale, baseMinH);
+  useFitToContent(box, kind, targetW, scale, baseMinH);
+  useEffect(() => {
+    document.documentElement.classList.toggle('perf', perf);
+  }, [perf]);
   useMagneticSnap(kind, edit);
   useEffect(() => {
     document.documentElement.classList.add('is-overlay', 'is-widget');
@@ -99,13 +107,14 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
   }, [theme, accent]);
   useEffect(() => {
     const stopSync = startSync(() => setReady(true), () => {});
-    void widgetsInteractiveNow().then(setEdit);
-    void placeOnce(kind);
+    let current = true;
+    void widgetsInteractiveNow().then((on) => { if (current) setEdit(on); }).catch(() => {});
     // «Расставить заново» clears the saved place: it is put back the next time the widget shows
     const onShow = () => document.visibilityState === 'visible' && void placeOnce(kind);
     document.addEventListener('visibilitychange', onShow);
-    const un = onWidgetsInteractive(setEdit);
+    const un = onWidgetsInteractive((on) => { current = false; setEdit(on); });
     return () => {
+      current = false;
       stopSync();
       document.removeEventListener('visibilitychange', onShow);
       un();
@@ -127,11 +136,12 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
     ui.set({ overlay: { ...ui.overlay, widgetScales: nextScales } });
   };
   return (
+    <MotionConfig reducedMotion={perf ? 'always' : 'user'}>
     <div className={`wg wg--${kind} ${edit ? 'is-edit' : ''}`} style={{ opacity }}>
-      <div className="wg__edit" aria-hidden={!edit} onPointerDown={startDrag}>
-        <span className="wg__edit-lbl">тяни · {WIDGET_SHORT[kind].toLowerCase()}</span>
+      <div className="wg__edit" inert={!edit} aria-hidden={!edit} onPointerDown={startDrag}>
+        <span className="wg__edit-lbl">{WIDGET_SHORT[kind]}</span>
         <span className="wg__edit-r">
-          <button type="button" className="wg__sc" tabIndex={edit ? 0 : -1} title="Уменьшить виджет" onClick={() => stepScale(-0.05)}>
+          <button type="button" className="wg__sc" tabIndex={edit ? 0 : -1} disabled={scale <= 0.6} aria-label="Уменьшить виджет" title="Уменьшить виджет" onClick={() => stepScale(-0.05)}>
             −
           </button>
           <button
@@ -143,12 +153,13 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
           >
             {Math.round(scale * 100)}%
           </button>
-          <button type="button" className="wg__sc" tabIndex={edit ? 0 : -1} title="Увеличить виджет" onClick={() => stepScale(0.05)}>
+          <button type="button" className="wg__sc" tabIndex={edit ? 0 : -1} disabled={scale >= 1.3} aria-label="Увеличить виджет" title="Увеличить виджет" onClick={() => stepScale(0.05)}>
             +
           </button>
           <button
             type="button"
             className="wg__hide"
+            aria-label="Убрать виджет"
             tabIndex={edit ? 0 : -1}
             title="Убрать этот виджет (вернуть: «Виджеты» в оверлее или в настройках)"
             onClick={() => {
@@ -179,6 +190,7 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
           ))}
       </div>
     </div>
+    </MotionConfig>
   );
 }
 
@@ -186,96 +198,106 @@ export function WidgetApp({ kind }: { kind: WidgetKind }) {
  * put (over the HUD's top), so longer content never covers the minimap or the gold panel.
  * Reserves fixed top headroom for the floating `.wg__edit` pill so toggling edit mode NEVER
  * resizes or jumps the widget window. */
-function useFitToContent(box: React.RefObject<HTMLDivElement | null>, targetWidth: number, scale = 1, minHeight = 0) {
+function useFitToContent(box: React.RefObject<HTMLDivElement | null>, kind: WidgetKind, targetWidth: number, scale: number, minHeight: number) {
+  // One writer for the lifetime of the window, including rapid scale changes.
+  const metrics = useRef({ targetWidth, scale, minHeight });
+  const schedule = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    metrics.current = { targetWidth, scale, minHeight };
+    schedule.current?.();
+  }, [targetWidth, scale, minHeight]);
+
   useEffect(() => {
     const el = box.current;
     if (!el || !isTauri()) return;
     const w = getCurrentWindow();
+    let disposed = false;
     let busy = false;
-    let want: { w: number; h: number } | null = null;
+    let want: { width: number; height: number } | null = null;
     const fit = async () => {
       if (busy) return;
       busy = true;
       try {
-        while (want) {
+        while (!disposed && want) {
           const target = want;
           want = null;
-          const [size, pos, f] = await Promise.all([w.innerSize(), w.outerPosition(), w.scaleFactor()]);
-          const curH = Math.round(size.height / f);
-          const curW = Math.round(size.width / f);
-          const nextW = target.w;
-          const hChanged = Math.abs(curH - target.h) >= 3;
-          const wChanged = Math.abs(curW - nextW) >= 4;
-          if (!hChanged && !wChanged) continue;
-          const bottom = pos.y / f + curH;
-          const nextY = Math.max(4, Math.round(bottom - target.h));
-          await w.setSize(new LogicalSize(nextW, target.h));
-          if (hChanged) {
-            await w.setPosition(new LogicalPosition(Math.round(pos.x / f), nextY));
+          const [size, pos, f, monitor] = await Promise.all([
+            w.innerSize(), w.outerPosition(), w.scaleFactor(), currentMonitor().catch(() => null),
+          ]);
+          if (disposed || want) continue;
+          const width = Math.round(target.width * f);
+          const height = Math.round(target.height * f);
+          if (Math.abs(size.width - width) <= 1 && Math.abs(size.height - height) <= 1) continue;
+          const next = widgetResizeOrigin({ x: pos.x, y: pos.y, width: size.width, height: size.height }, { width, height }, monitor, f);
+          await w.setSize(new LogicalSize(target.width, target.height));
+          if (!disposed && (next.x !== pos.x || next.y !== pos.y)) {
+            await w.setPosition(new PhysicalPosition(next.x, next.y));
           }
         }
+      } catch {
+        // A widget can be destroyed by widget_show while the IPC calls are in flight.
       } finally {
         busy = false;
       }
     };
-    let rafId = 0;
+    let frame = 0;
     const measure = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        const rect = el.getBoundingClientRect();
-        const h = Math.max(rect.height, el.scrollHeight * scale, minHeight);
-        // 30px top padding (floating edit pill headroom) + 8px bottom padding; strictly capped
-        want = { w: targetWidth, h: Math.min(520, Math.max(76, Math.ceil(h) + 40)) };
+      if (disposed || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const { targetWidth, scale, minHeight } = metrics.current;
+        const h = Math.max(el.offsetHeight * scale, el.scrollHeight * scale, minHeight);
+        want = { width: targetWidth, height: Math.min(520, Math.max(76, Math.ceil(h) + 40)) };
         void fit();
       });
     };
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    measure();
-    const t1 = setTimeout(measure, 160);
+    void placeOnce(kind).catch(() => {}).then(() => {
+      if (disposed) return;
+      schedule.current = measure;
+      ro.observe(el);
+      measure();
+    });
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      disposed = true;
+      schedule.current = null;
+      if (frame) cancelAnimationFrame(frame);
       ro.disconnect();
-      clearTimeout(t1);
     };
-  }, [box, targetWidth, scale, minHeight]);
+  }, [box, kind]);
 }
 
 function TimersWidget({ testMode }: { testMode: boolean }) {
-  const { hero, pos } = useBuildPlan();
-  const q = useGameLive([], [], pos);
-  const g = q.data?.live ? q.data : testMode ? MOCK_LIVE : null;
-  const { sub } = useSmoothClock(q.data?.live?.clock, !!q.data?.live?.paused);
+  const live = useGameLive([], [], undefined, !testMode).data;
+  const g = testMode ? MOCK_LIVE : live;
   if (!g?.live) return null;
-  return <DotaTimersHud g={g} elapsed={q.data?.live ? sub : 0} hero={hero} pos={pos} />;
+  return <DotaTimersHud g={g} preview={testMode} />;
 }
 
 function NowWidget({ testMode }: { testMode: boolean }) {
-  const { req, hero, plan, skillOrder, ab, pos } = useBuildPlan();
-  const q = useGameLive(plan, skillOrder, pos);
-  const g = q.data?.live ? q.data : testMode ? MOCK_LIVE : null;
-  const { sub } = useSmoothClock(q.data?.live?.clock, !!q.data?.live?.paused);
+  const { req, hero, skillOrder, ab, pos } = useBuildPlan();
+  const live = useGameLive([], skillOrder, pos, !testMode).data;
+  const g = testMode ? MOCK_LIVE : live;
   if (!g?.live) return null;
   return (
     <>
       <SkillAnnounce s={g.skill} order={skillOrder} ab={ab} />
       <div className="hud-line">
         <WinBar req={req} />
-        <NightHud g={g} me={hero} enemies={req.enemies} elapsed={q.data?.live ? sub : 0} />
+        <NightHud g={g} me={hero} enemies={req.enemies} />
       </div>
     </>
   );
 }
 
 function GoldWidget({ testMode }: { testMode: boolean }) {
-  const { plan, skillOrder, pos } = useBuildPlan();
-  const live = useGameLive(plan, skillOrder, pos).data;
-  const g = live?.live ? live : testMode ? MOCK_LIVE : null;
+  const { plan, pos } = useBuildPlan();
+  const live = useGameLive(plan, [], pos, !testMode).data;
+  const g = testMode ? MOCK_LIVE : live;
   if (!g?.live) return null;
   return (
     <>
-      <GoldHud g={g} plan={live?.live ? plan : MOCK_PLAN} />
+      <GoldHud g={g} plan={testMode ? MOCK_PLAN : plan} preview={testMode} />
       <div className="hud-line">
         <BuybackHud g={g} />
       </div>
@@ -285,8 +307,8 @@ function GoldWidget({ testMode }: { testMode: boolean }) {
 
 /** Last hits now against what is usual on the hero at this minute (OpenDota benchmarks, pace.py). */
 function CreepsWidget({ edit, testMode }: { edit: boolean; testMode: boolean }) {
-  const { plan, skillOrder, pos } = useBuildPlan();
-  const g = useGameLive(plan, skillOrder, pos).data;
+  const pos = useDraftRequest().pos ?? 1;
+  const g = useGameLive([], [], pos, !testMode, 2000).data;
   const lh = g?.live ? g.pace?.last_hits : testMode ? MOCK_LIVE.pace?.last_hits : null;
   if (lh) return <CreepsHud lh={lh} />;
   return edit ? <span className="small muted">{pos > 3 ? 'для кор-ролей (1–3)' : 'появится с 4-й мин'}</span> : null;
@@ -294,8 +316,8 @@ function CreepsWidget({ edit, testMode }: { edit: boolean; testMode: boolean }) 
 
 /** Net worth now against the top players of the hero at this minute (pace.py). */
 function NetworthWidget({ edit, testMode }: { edit: boolean; testMode: boolean }) {
-  const { plan, skillOrder, pos } = useBuildPlan();
-  const g = useGameLive(plan, skillOrder, pos).data;
+  const pos = useDraftRequest().pos ?? 1;
+  const g = useGameLive([], [], pos, !testMode, 2000).data;
   const nw = g?.live ? g.pace?.networth : testMode ? MOCK_LIVE.pace?.networth : null;
   if (nw) return <NetworthHud nw={nw} />;
   return edit ? <span className="small muted">появится с 4-й мин</span> : null;
@@ -326,29 +348,24 @@ function useMagneticSnap(kind: WidgetKind, edit: boolean) {
  * wisdom runes, lotuses, tormentor, neutral tiers (2–4), night, and the exact :53–:55 camp stack
  * pull window using a monotonic GSI clock (zero backwards countdowns or duplicate chimes). */
 function AlertsWidget({ edit }: { edit: boolean }) {
-  const { pos } = useBuildPlan();
-  const q = useGameLive([], [], pos);
+  const preview = useUi((s) => !!s.overlay.testWidgets);
+  const q = useGameLive([], [], undefined, !preview);
   const sounds = useUi((s) => s.sounds);
   const alertPrefs = useUi((s) => s.overlay.alerts);
   const chimed = useRef<Set<string>>(new Set());
   const g = q.data;
   const paused = !!g?.live?.paused;
-  const { clock, sub } = useSmoothClock(g?.live?.clock, paused);
+  const clock = g?.live?.clock;
   const allow = (k: AlertEventKey) => alertEventOn(alertPrefs, k);
 
-  const tormentor = g?.objectives?.tormentor
-    ? {
-        ...g.objectives.tormentor,
-        in: g.objectives.tormentor.in != null ? Math.max(0, g.objectives.tormentor.in - sub) : null,
-      }
-    : null;
+  const tormentor = g?.objectives?.tormentor;
 
   const mapAlerts =
     g?.live && clock != null
       ? computeAlerts({ clock, daytime: g.live.daytime, paused, tormentor }, allow)
       : [];
   const spikeAlerts =
-    g?.live && g.spikes?.length
+    !paused && g?.live && g.spikes?.length
       ? g.spikes.slice(0, Math.max(0, 3 - mapAlerts.length)).map((sp) => ({
           id: `spike-${sp.id}`,
           label: sp.title,
@@ -370,13 +387,13 @@ function AlertsWidget({ edit }: { edit: boolean }) {
         ring = true;
       }
     }
-    if (chimed.current.size > 80) chimed.current.clear();
+    if (chimed.current.size > 80) chimed.current = new Set(alerts.map((a) => a.id));
     if (ring) play('done', sounds.volume * 0.6);
   }, [alertKey, sounds.on, sounds.volume]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = alerts.length
     ? alerts
-    : edit
+    : edit && !g?.live
       ? [
           { id: 'preview-stack', label: 'Стак кемпа', time: 'тяни!', color: '#ffd166', urgent: true, priority: 0 },
           { id: 'preview-water', label: 'Руна воды', time: '0:12', color: '#4fb3ff', priority: 1 },
@@ -452,10 +469,11 @@ export function WidgetsMenu() {
       if (!r) return;
       setCoords({
         top: Math.round(r.bottom + 8),
-        right: Math.max(8, Math.round(window.innerWidth - r.right)),
+        right: Math.max(8, Math.min(window.innerWidth - 256, Math.round(window.innerWidth - r.right))),
       });
     };
     place();
+    menuRef.current?.querySelector('input')?.focus({ preventScroll: true });
     const onPointerDown = (e: PointerEvent) => {
       const t = e.target as Node | null;
       if (!t) return;
@@ -463,7 +481,10 @@ export function WidgetsMenu() {
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btnRef.current?.focus();
+      }
     };
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKey);
@@ -483,7 +504,8 @@ export function WidgetsMenu() {
         className={`ov-round ${open ? 'is-on' : ''}`}
         title="Виджеты поверх игры: добавить или убрать"
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
+        aria-label="Виджеты поверх игры"
         onClick={() => setOpen((v) => !v)}
       >
         <LayoutGrid size={15} />
@@ -493,8 +515,9 @@ export function WidgetsMenu() {
           <div
             ref={menuRef}
             className="ov-wmenu__list"
-            role="menu"
-            style={{ top: coords.top, right: coords.right }}
+            role="dialog"
+            aria-label="Виджеты поверх игры"
+            style={{ top: coords.top, right: coords.right, maxHeight: `calc(100vh - ${coords.top + 8}px)` }}
           >
             <span className="ov-wmenu__title">Виджеты поверх игры</span>
             {WIDGET_KINDS.map((k) => {
@@ -511,9 +534,10 @@ export function WidgetsMenu() {
                 <span>Размер</span>
                 <input
                   type="range"
-                  min={65}
-                  max={125}
-                  step={5}
+                  aria-label="Размер всех виджетов"
+                  min={60}
+                  max={130}
+                  step={1}
                   value={Math.round(globalScale * 100)}
                   onChange={(e) => setScale(Number(e.target.value) / 100)}
                 />
@@ -540,7 +564,7 @@ export function WidgetsMenu() {
                 )}
               </button>
             </div>
-            <span className="ov-wmenu__hint">Тяни виджет за верхнюю полоску; масштаб каждого меняется кнопками − / +.</span>
+            <span className="ov-wmenu__hint">Перетащи виджет за верхнюю полоску. Кнопки − и + меняют его размер.</span>
           </div>,
           document.body,
         )}

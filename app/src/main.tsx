@@ -6,6 +6,9 @@ import './styles/glass.css';
 import './styles/app.css';
 import './styles/crisp.css';
 import './styles/tactical.css';
+import './styles/workspace.css';
+import './styles/hero-detail.css';
+import './styles/appearance.css';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';

@@ -9,6 +9,7 @@ import { useUi } from '../../state/ui';
 import { Ti } from '../Icons';
 import { Check, KeyRound, RotateCcw, Shield, TriangleAlert } from '../glyphs';
 import { ErrorBox, plural, Toggle } from '../ui';
+import { modIndicator } from './appearance';
 
 export interface ModsStatus {
   dota: string | null;
@@ -74,6 +75,7 @@ export function SafeModeBar() {
   const activeCount = (s?.background ? 1 : 0) + (s?.fonts?.length ? 1 : 0) + (s?.packs?.length ?? 0) + (s?.cursor ? 1 : 0);
   const stashedCount = (s?.stashed?.background ? 1 : 0) + (s?.stashed?.fonts ? 1 : 0) + (s?.stashed?.packs ?? 0) + (s?.stashed?.cursor ? 1 : 0);
   const stray = s?.all_other_packs ?? [];
+  const indicator = modIndicator(s, status.isError, activeCount, stray.length);
 
   return (
     <div className={`safe-bar glass ${safeOn ? 'is-on' : ''}`}>
@@ -83,35 +85,18 @@ export function SafeModeBar() {
             <Ti icon={safeOn ? KeyRound : Shield} />
           </span>
           <div>
-            <div className="safe-bar__head">
-              <b>СЕЙВ-режим {safeOn ? 'ВКЛЮЧЁН' : ''}</b>
-              {safeOn ? (
-                stray.length === 0 ? (
-                  <span className="safe-bar__pill is-ok">
-                    <Ti icon={Check} />
-                    Файлы Доты чистые (0 модов)
-                  </span>
-                ) : (
-                  <span className="safe-bar__pill is-warn">
-                    <Ti icon={TriangleAlert} />
-                    Найдено сторонних VPK: {stray.length}
-                  </span>
-                )
-              ) : activeCount > 0 ? (
-                <span className="safe-bar__pill">
-                  Активно модов: {activeCount}
-                </span>
-              ) : (
-                <span className="safe-bar__pill is-ok">
-                  <Ti icon={Check} />
-                  Моды не стоят
-                </span>
-              )}
+            <div className="safe-bar__head" role="status">
+              <b>СЕЙВ-режим{safeOn ? ' включён' : ''}</b>
+              <span className={`safe-bar__pill is-${indicator.tone}`}>
+                {indicator.tone === 'ok' && <Ti icon={Check} />}
+                {indicator.tone === 'warn' && <Ti icon={TriangleAlert} />}
+                {indicator.text}
+              </span>
             </div>
             <p className="muted small" style={{ margin: '2px 0 0' }}>
               {safeOn
-                ? 'Фон меню, кастомные шрифты и VPK полностью убраны из папок Dota 2 и заблокированы до выключения. Сетки героев и конфиги клавиш работают как обычно.'
-                : 'Убирает из папок Dota 2 все VPK, кастомный фон и шрифты (возвращает оригиналы Valve) и блокирует их включение, пока сам не выключишь.'}
+                ? 'Установка модов заблокирована. Сетки героев и конфиги доступны.'
+                : 'Временно убирает моды Драфтера, включая фон, шрифты и курсор. Блокирует установку новых.'}
             </p>
             {safeOn && stray.length > 0 && (
               <p className="warn small" style={{ margin: '6px 0 0' }}>
@@ -139,7 +124,7 @@ export function SafeModeBar() {
               {stashedCount > 0 && (
                 <button
                   className="btn btn--sm"
-                  disabled={!!s?.running || mut.isPending}
+                  disabled={s?.running !== false || status.isError || mut.isPending}
                   onClick={() => mut.mutate({ enabled: false, restore: true })}
                   title="Выключить СЕЙВ-режим и вернуть сохранённые ранее фон, шрифт и VPK"
                 >
@@ -149,7 +134,7 @@ export function SafeModeBar() {
               )}
               <button
                 className="btn btn--sm btn--ghost"
-                disabled={mut.isPending}
+                disabled={status.isError || mut.isPending}
                 onClick={() => mut.mutate({ enabled: false, restore: false })}
                 title="Выключить СЕЙВ-режим, оставив Dota 2 чистой"
               >
@@ -159,7 +144,7 @@ export function SafeModeBar() {
           ) : (
             <button
               className="btn btn--sm btn--accent"
-              disabled={!!s?.running || mut.isPending}
+              disabled={s?.running !== false || status.isError || mut.isPending}
               onClick={() => mut.mutate({ enabled: true })}
               title="Убрать все VPK, фон и шрифты из Dota 2 и заблокировать их до выключения"
             >
@@ -192,16 +177,15 @@ export function ModsGate() {
     <div className={`mods-gate ${enabled ? 'is-on' : ''}`}>
       <details className="mods-gate__warn" open={!enabled}>
         <summary>
-          <b>{enabled ? 'Оформление игры включено — изменение файлов игры на свой риск' : 'Это изменение файлов игры — на свой риск.'}</b>
+          <b>Изменение файлов Dota 2 на свой риск</b>
         </summary>
         <ul>
-          <li>Правила Steam формально запрещают менять файлы игры. Банов за фон меню и шрифты не известно.</li>
-          <li>В 2022 году Valve на время отключала вход в онлайн с изменёнными файлами. Если такое повторится — нажми «Убрать всё».</li>
-          <li>После патча Доты мод может перестать работать или спрятать новые элементы меню — тогда убери его и собери заново после обновления программы.</li>
-          <li>Ставится только при закрытой Доте. Фон — отдельным файлом в папке языка озвучки, файлы Доты не меняются. Свои VPK — тоже отдельными файлами там же. Шрифт заменяет файлы Доты, но оригиналы сначала копируются к нам, и «Убрать всё» их возвращает (или «Проверить целостность» в Steam).</li>
+          <li>Моды могут нарушать правила Steam. Valve уже ограничивала доступ к онлайн-игре с изменёнными файлами.</li>
+          <li>Закрой игру перед установкой. Фон и VPK лежат отдельно. Перед заменой шрифтов и курсора Драфтер сохраняет оригиналы.</li>
+          <li>Если после патча пропали элементы меню или игра не запускается, нажми «Убрать всё» и проверь целостность файлов в Steam.</li>
         </ul>
       </details>
-      <div className="mods-gate__toggle">
+      <fieldset className="mods-gate__toggle" disabled={s?.safe_mode}>
         <Toggle
           on={enabled && !s?.safe_mode}
           onChange={(gameMods) => {
@@ -209,7 +193,7 @@ export function ModsGate() {
           }}
           label={<b>{s?.safe_mode ? 'Оформление игры заблокировано СЕЙВ-режимом' : 'Включить «Оформление игры»'}</b>}
         />
-      </div>
+      </fieldset>
       {s && (
         <div className="mods-gate__state">
           {!s.dota ? (

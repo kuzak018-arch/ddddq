@@ -76,7 +76,7 @@ export function ProfilePage() {
   const qc = useQueryClient();
   const refresh = useMutation({
     mutationFn: () => api('/me/refresh', { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
   });
   const p = prof.data;
   const exp = p?.experience;
@@ -103,7 +103,7 @@ export function ProfilePage() {
   );
 
   return (
-    <div className={`profile ${tab === 'pool' ? 'profile--wide' : ''}`}>
+    <div className={`profile ${tab === 'pool' || inMatches ? 'profile--wide' : ''}`}>
       <Panel className="profile__head" refracting>
         <Banner>
           {p ? (
@@ -390,7 +390,7 @@ function ProfileLook({ open, onClose, profile }: { open: boolean; onClose: () =>
 
   const previewSrc = b.kind === 'hero' && b.key ? heroArt(b.key) : b.kind === 'file' ? fileUrl : null;
   const previewPreset = b.kind === 'preset' ? ALL_BANNER_PRESETS.find((x) => x.id === b.key) : null;
-  const previewAccent = b.accent === 'auto' ? (heroColor ?? '#9db4ff') : b.accent;
+  const previewAccent = b.accent === 'auto' ? (heroColor ?? 'var(--accent)') : b.accent;
   const topHeroes = (profile?.heroes ?? []).slice(0, 6);
 
   return (
@@ -743,7 +743,7 @@ function Banner({ children }: { children: ReactNode }) {
 
   const src = banner.kind === 'hero' && banner.key ? heroArt(banner.key) : banner.kind === 'file' ? fileUrl : null;
   const preset = banner.kind === 'preset' ? ALL_BANNER_PRESETS.find((x) => x.id === banner.key) : null;
-  const accent = banner.accent === 'auto' ? (heroColor ?? '#9db4ff') : banner.accent;
+  const accent = banner.accent === 'auto' ? (heroColor ?? 'var(--accent)') : banner.accent;
   const update = (patch: Partial<typeof banner>) => set({ banner: { ...banner, ...patch } });
 
   const onDown = (e: PointerEvent) => {

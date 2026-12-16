@@ -10,7 +10,7 @@
  *    - Liquid Glass Talent Tree (25 / 20 / 15 / 10)
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useId, useState } from 'react';
 
 import { api, asset } from '../api/client';
 import type { AbilityInfo } from '../api/types';
@@ -18,7 +18,7 @@ import { AbilityIcon, TalentIcon } from './Ability';
 import { AttrIcon } from './DotaIcons';
 import { Clock, Footprints, Gem, Shield, Sparkles, Swords, Target, Wand, Zap } from './glyphs';
 import { Ti } from './Icons';
-import { HeroIcon, ItemIcon, Loading } from './ui';
+import { ErrorBox, HeroIcon, ItemIcon, Loading } from './ui';
 
 interface AbilityFull {
   key: string;
@@ -132,7 +132,7 @@ export function HeroSidebarStats({ hero }: { hero: number }) {
           <b>{s.ms}</b>
         </span>
         {d.complexity != null && (
-          <span className="hero-side__cmplx" title={`Сложность: ${d.complexity} из 3`}>
+          <span className="hero-side__cmplx" role="img" aria-label={`Сложность: ${d.complexity} из 3`} title={`Сложность: ${d.complexity} из 3`}>
             <span className="dhud__diamonds" aria-hidden>
               {[1, 2, 3].map((n) => (
                 <i key={n} className={n <= d.complexity! ? 'is-on' : ''} />
@@ -151,7 +151,7 @@ export function HeroSidebarStats({ hero }: { hero: number }) {
           setTimeout(() => window.dispatchEvent(new Event('glass-relayout')), 280);
         }}
       >
-        <span>Атрибуты, роли и статы</span>
+        <span>Характеристики и роли</span>
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="m6 9 6 6 6-6" />
         </svg>
@@ -361,11 +361,14 @@ export function HeroDotaBar({ hero }: { hero: number }) {
 export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: string }) {
   const q = useHeroDetails(hero);
   const [sel, setSel] = useState<Selection | null>(null);
-  useEffect(() => setSel(null), [hero]);
+  const detailId = useId();
 
   const d = q.data;
   if (q.isLoading) return <Loading>Загружаю способности…</Loading>;
-  if (!d) return null;
+  if (!d) return <ErrorBox error={q.error ?? 'Не удалось загрузить способности'} />;
+  if (!d.abilities.length && !d.talents.length && !d.facets?.length) {
+    return <p className="muted small">Нет данных о способностях этого героя.</p>;
+  }
 
   const innate = d.abilities.find((a) => a.innate);
   const regular = d.abilities.filter((a) => !a.innate);
@@ -378,25 +381,43 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
     activeSel.kind === 'ability'
       ? d.abilities.find((a) => a.key === activeSel.key) ?? regular[0] ?? d.abilities[0]
       : null;
+  const selectedTab = activeAbility?.key ?? activeSel.kind;
+  const tabProps = (id: string) => ({
+    id: `${detailId}-${id}`,
+    'aria-controls': detailId,
+    'aria-selected': id === selectedTab,
+    tabIndex: id === selectedTab ? 0 : -1,
+  });
 
   return (
     <div className="dhud">
-      {/* Compact 2-column dota2.com stage: Left = Video + Skill Selector Bar | Right = Active Tooltip / Talents / Aghanim */}
       <div className="dhud__stage">
         <div className="dhud__media">
-          {d.hype && <p className="dhud__hype glass glass--inset">{d.hype}</p>}
-
-          {activeSel.kind === 'ability' && activeAbility && heroKey && (
-            <AbilityVideoPreview key={`${heroKey}-${activeAbility.key}`} heroKey={heroKey} ability={activeAbility} />
-          )}
+          {d.hype && <p className="dhud__hype">{d.hype}</p>}
 
           {/* Glass Ability Selector Strip */}
-          <div className="dhud__bar glass glass--inset" role="tablist" aria-label="Панель способностей героя">
+          {(d.abilities.length > 0 || d.talents.length > 0) && (
+          <div
+            className="dhud__bar glass glass--inset"
+            role="tablist"
+            aria-label="Способности и улучшения"
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return;
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+              const index = tabs.indexOf(event.target as HTMLButtonElement);
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+              tabs[next]?.focus();
+              tabs[next]?.click();
+            }}
+          >
             {d.talents.length > 0 && (
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeSel.kind === 'talents'}
+                {...tabProps('talents')}
                 className={`dhud__slot dhud__slot--talent ${activeSel.kind === 'talents' ? 'is-on' : ''}`}
                 onClick={() => setSel({ kind: 'talents' })}
                 title="Древо талантов (10 / 15 / 20 / 25)"
@@ -410,7 +431,8 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeSel.kind === 'ability' && activeAbility?.key === innate.key}
+                {...tabProps(innate.key)}
+                aria-label={`Врождённая способность — ${innate.name}`}
                 className={`dhud__slot dhud__slot--innate ${activeSel.kind === 'ability' && activeAbility?.key === innate.key ? 'is-on' : ''}`}
                 onClick={() => setSel({ kind: 'ability', key: innate.key })}
                 title={`Врождённая: ${innate.name}`}
@@ -431,7 +453,8 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
                     key={a.key}
                     type="button"
                     role="tab"
-                    aria-selected={on}
+                    {...tabProps(a.key)}
+                    aria-label={hk ? `${hk} — ${a.name}` : a.name}
                     className={`dhud__skill ${a.ultimate ? 'is-ult' : ''} ${on ? 'is-on' : ''}`}
                     onClick={() => setSel({ kind: 'ability', key: a.key })}
                     title={a.name}
@@ -453,7 +476,8 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeSel.kind === 'aghanim'}
+                {...tabProps('aghanim')}
+                aria-label="Улучшения Аганима и Шарда"
                 className={`dhud__slot dhud__slot--aghs ${activeSel.kind === 'aghanim' ? 'is-on' : ''}`}
                 onClick={() => setSel({ kind: 'aghanim' })}
                 title="Улучшения Aghanim's Scepter и Shard"
@@ -463,30 +487,36 @@ export function HeroAbilities({ hero, heroKey }: { hero: number; heroKey?: strin
               </button>
             )}
           </div>
-
-          {d.facets && d.facets.length > 0 && (
-            <div className="dhud__facets">
-              {d.facets.map((f) => (
-                <div key={f.name || f.title} className={`dhud-facet glass glass--inset dhud-facet--c${f.color % 6}`}>
-                  <b>
-                    <Ti icon={Sparkles} />
-                    {f.title}
-                  </b>
-                  {f.desc && <p>{f.desc}</p>}
-                </div>
-              ))}
-            </div>
           )}
         </div>
 
-        <div className="dhud__detail">
+        {(d.abilities.length > 0 || d.talents.length > 0) && (
+        <div className="dhud__detail" role="tabpanel" id={detailId} aria-labelledby={`${detailId}-${selectedTab}`} tabIndex={0}>
+          {activeAbility && heroKey && (
+            <AbilityVideoPreview key={`${heroKey}-${activeAbility.key}`} heroKey={heroKey} ability={activeAbility} />
+          )}
           {activeSel.kind === 'ability' && activeAbility && (
-            <DotaAbilityTooltip a={activeAbility} hotkey={hotkeys.get(activeAbility.key)} />
+            <DotaAbilityTooltip key={activeAbility.key} a={activeAbility} hotkey={hotkeys.get(activeAbility.key)} />
           )}
           {activeSel.kind === 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} />}
           {activeSel.kind === 'aghanim' && <DotaAghanimCard abilities={aghsAbilities} />}
         </div>
+        )}
       </div>
+
+      {d.facets && d.facets.length > 0 && (
+        <section>
+          <h3 className="section-title"><Ti icon={Sparkles} />Аспекты</h3>
+          <div className="dhud__facets">
+            {d.facets.map((f) => (
+              <div key={f.name || f.title} className={`dhud-facet glass glass--inset dhud-facet--c${f.color % 6}`}>
+                <b>{f.title}</b>
+                {f.desc && <p>{f.desc}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Compact Liquid Glass Talent Tree right below stage */}
       {activeSel.kind !== 'talents' && d.talents.length > 0 && <DotaTalentTree talents={d.talents} compact />}
@@ -552,28 +582,28 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
         )}
       </header>
 
-      {(a.behavior || a.damage_type || a.pierces_bkb != null || a.dispel) && (
+      {((a.behavior && (a.innate || a.ultimate)) || a.damage_type || a.pierces_bkb != null || a.dispel) && (
         <div className="dtip__meta">
-          {a.behavior && (
+          {a.behavior && (a.innate || a.ultimate) && (
             <span>
-              <small>Способность:</small> <b>{a.behavior}</b>
+              <small>Применение</small> <b>{a.behavior}</b>
             </span>
           )}
           {a.damage_type && (
             <span>
-              <Ti icon={{ physical: Swords, magical: Zap, pure: Gem }[a.damage_type.key]} /> <small>Тип урона:</small>{' '}
+              <Ti icon={{ physical: Swords, magical: Zap, pure: Gem }[a.damage_type.key]} /> <small>Тип урона</small>{' '}
               <b className={`dtip__dmg dtip__dmg--${a.damage_type.key}`}>{a.damage_type.label}</b>
             </span>
           )}
           {a.pierces_bkb != null && (
             <span>
-              <Ti icon={Shield} /> <small>Сквозь невосприимчивость:</small>{' '}
+              <Ti icon={Shield} /> <small>Сквозь невосприимчивость</small>{' '}
               <b className={a.pierces_bkb ? 'c-good' : 'muted'}>{a.pierces_bkb ? 'Да' : 'Нет'}</b>
             </span>
           )}
           {a.dispel && (
             <span>
-              <Ti icon={Sparkles} /> <small>Развеивание:</small> <b>{a.dispel}</b>
+              <Ti icon={Sparkles} /> <small>Развеивание</small> <b>{a.dispel}</b>
             </span>
           )}
         </div>
@@ -585,13 +615,13 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
         <dl className="dtip__vals">
           {a.values.map((v) => (
             <div key={v.label}>
-              <dt>{v.label}:</dt>
+              <dt>{v.label}</dt>
               <dd>{v.value}</dd>
             </div>
           ))}
           {a.range && (
             <div>
-              <dt><Ti icon={Target} /> Дальность применения:</dt>
+              <dt><Ti icon={Target} /> Дальность применения</dt>
               <dd>{a.range}</dd>
             </div>
           )}
@@ -602,7 +632,7 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
         <div className="dtip__aghs dtip__aghs--scepter">
           <ItemIcon k="ultimate_scepter" title="Aghanim's Scepter" size={26} />
           <div>
-            <b>Улучшение от Aghanim&apos;s Scepter</b>
+            <b>Aghanim&apos;s Scepter</b>
             <p>{a.scepter}</p>
           </div>
         </div>
@@ -611,7 +641,7 @@ function DotaAbilityTooltip({ a, hotkey }: { a: AbilityFull; hotkey?: string }) 
         <div className="dtip__aghs dtip__aghs--shard">
           <ItemIcon k="aghanims_shard" title="Aghanim's Shard" size={26} />
           <div>
-            <b>Улучшение от Aghanim&apos;s Shard</b>
+            <b>Aghanim&apos;s Shard</b>
             <p>{a.shard}</p>
           </div>
         </div>

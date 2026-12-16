@@ -5,7 +5,7 @@ import pytest
 from drafter import topgames as T
 from drafter.builds import sequences as sq
 
-ITEMS = {k: {"dname": k, "cost": 3000} for k in ("power_treads", "phase_boots", "black_king_bar", "desolator", "butterfly", "monkey_king_bar", "skadi")}
+ITEMS = {k: {"dname": k, "cost": 3000, "components": ["component"]} for k in ("power_treads", "phase_boots", "black_king_bar", "desolator", "butterfly", "monkey_king_bar", "skadi")}
 HERO = 1
 
 
@@ -22,6 +22,7 @@ def cache(monkeypatch):
     monkeypatch.setattr(T, "_read", lambda source, hero: {"fetched": 9e12, "matches": store[source]})
     monkeypatch.setattr(T, "load_const", lambda name: ITEMS)
     monkeypatch.setattr(T, "_ru_items", lambda: {})
+    monkeypatch.setattr(sq, "_items", lambda: ITEMS)
     monkeypatch.setattr(sq, "_parents", lambda: {})
     monkeypatch.setattr(sq, "_is_finished_item", lambda k: k not in ("power_treads", "phase_boots"))
     monkeypatch.setattr(sq, "_cost", lambda k: 3000)

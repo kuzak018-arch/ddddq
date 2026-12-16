@@ -14,7 +14,7 @@ import { useUi } from '../state/ui';
 
 const RANKS = ['', 'Herald', 'Guardian', 'Crusader', 'Archon', 'Legend', 'Ancient', 'Divine', 'Immortal'];
 const ROLE_NAMES = ['', 'Керри', 'Мид', 'Хард', 'Роумер', 'Саппорт'];
-type SortKey = 'score' | 'wr' | 'pick_rate' | 'ban_share' | 'contest_rate' | 'trend_delta' | 'pos_wr';
+import { compareMetric, metaPeriods, visibleMetric, type SortKey } from '../lib/metaSort';
 
 const SOURCE_OPTIONS: { value: MetaSource; label: string; title: string }[] = [
   { value: 'stratz', label: 'Stratz', title: 'Точная статистика Stratz по каждой из 5 позиций и дивизиону' },
@@ -31,23 +31,26 @@ export function MetaPage() {
   const [days, setDays] = useState<number | null>(null);
   const [view, setView] = useState<'tiers' | 'table'>('tiers');
   const [sort, setSort] = useState<SortKey>('score');
+  const [ascending, setAscending] = useState(false);
+  const metric = visibleMetric(sort, source, pos);
+  const asc = metric === sort && ascending;
   const effDays = days ?? settings?.tier_days ?? 14;
-  const effTiers = tier ? [tier] : null;
+  const showRanks = source === 'opendota' || source === 'stratz';
+  const effTiers = tier && showRanks ? [tier] : null;
   const tl = useTierList(pos, effTiers, effDays, source);
   const refresh = useRefreshTierList();
   const heroes = useHeroes().data;
   const openHero = useUi((s) => s.openHero);
   const rows = useMemo(() => {
     const xs = [...(tl.data?.heroes ?? [])];
-    return xs.sort((a, b) => ((b[sort] ?? -1) as number) - ((a[sort] ?? -1) as number));
-  }, [tl.data, sort]);
-  const myTier = tl.data?.tiers[0];
-  const showRanks = source === 'opendota' || source === 'stratz';
+    return xs.sort((a, b) => compareMetric(a[metric], b[metric], asc));
+  }, [tl.data, metric, asc]);
+  const myTier = settings?.rank_tier ? Math.floor(settings.rank_tier / 10) : !tier ? tl.data?.tiers[0] : null;
   const showDays = source === 'opendota';
 
   return (
     <Panel className="meta" refracting>
-      <div className="panel__head panel__head--wrap">
+      <div className="panel__head panel__head--wrap meta__filters">
         {DEMO ? (
           <h2>
             <Ti icon={ChartColumnIncreasing} />
@@ -61,7 +64,10 @@ export function MetaPage() {
             value={source}
             onChange={(s) => {
               setSource(s);
-              if (sort === 'contest_rate' && s !== 'pro') setSort('score');
+              if (visibleMetric(sort, s, pos) !== sort) {
+                setSort('score');
+                setAscending(false);
+              }
             }}
             options={SOURCE_OPTIONS.map((o) => ({
               value: o.value,
@@ -78,7 +84,13 @@ export function MetaPage() {
         )}
         <Segmented
           value={pos}
-          onChange={setPos}
+          onChange={(v) => {
+            setPos(v);
+            if (!v && sort === 'pos_wr') {
+              setSort('score');
+              setAscending(false);
+            }
+          }}
           options={[{ value: null, label: 'Все' }, ...[1, 2, 3, 4, 5].map((p) => ({
             value: p,
             title: `Позиция ${p} · ${ROLE_NAMES[p]}`,
@@ -108,12 +120,16 @@ export function MetaPage() {
           />
         )}
         {showDays && (
-          <Segmented small value={days} onChange={setDays} options={[{ value: 7, label: <><Ti icon={CalendarDays} />7 дн</> }, { value: null, label: `${settings?.tier_days ?? 14} дн` }, { value: 30, label: '30 дн' }]} />
+          <Segmented small value={effDays} onChange={setDays}
+            options={metaPeriods(settings?.tier_days ?? 14).map(value => ({
+              value, label: <>{value === 7 && <Ti icon={CalendarDays} />}{value} дн</>,
+            }))} />
         )}
         <Segmented small value={view} onChange={setView} options={[{ value: 'tiers', label: <><Ti icon={Layers} />Тиры</> }, { value: 'table', label: <><Ti icon={Table2} />Таблица</> }]} />
         {!DEMO && source !== 'opendota' && (
           <button
-            className="btn"
+            className="btn btn--icon"
+            aria-label="Обновить статистику"
             title="Обновить статистику с сервера сейчас"
             disabled={refresh.isPending || tl.isFetching}
             onClick={() => refresh.mutate({ source, pos, tiers: effTiers, days: effDays })}
@@ -154,10 +170,10 @@ export function MetaPage() {
                       key={r.hero}
                       content={<HeroMetaTip r={r} hero={heroes?.byId.get(r.hero)} heroes={heroes?.byId} source={source} pos={pos} />}
                     >
-                      <span className="tier__hero" onClick={() => openHero(r.hero)}>
+                      <button className="tier__hero" onClick={() => openHero(r.hero)}>
                         <HeroIcon id={r.hero} size="md" />
                         <small className={r.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.wr)}</small>
-                      </span>
+                      </button>
                     </Tip>
                   ))}
               </div>
@@ -184,7 +200,7 @@ export function MetaPage() {
                   <th
                     key={k}
                     className={`is-sortable ${sort === k ? 'is-sorted' : ''}`}
-                    onClick={() => setSort(k)}
+                    aria-sort={metric === k ? (asc ? 'ascending' : 'descending') : undefined}
                     title={
                       k === 'ban_share'
                         ? 'Доля героя среди всех банов (Stratz / OpenDota Pro).'
@@ -193,8 +209,15 @@ export function MetaPage() {
                           : undefined
                     }
                   >
-                    <Ti icon={icon} />
-                    {label}
+                    <button className="sort-label" onClick={() => {
+                      setAscending(metric === k && !asc);
+                      setSort(k);
+                    }}>
+                      <Ti icon={icon} />{label}
+                      {metric === k && <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+                        <path d={asc ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'} stroke="currentColor" fill="none" strokeWidth="1.6" />
+                      </svg>}
+                    </button>
                   </th>
                 ))}
               </tr>
@@ -204,10 +227,10 @@ export function MetaPage() {
                 <tr key={r.hero} onClick={() => openHero(r.hero)}>
                   <td className="table__hero">
                     <Tip content={<HeroMetaTip r={r} hero={heroes?.byId.get(r.hero)} heroes={heroes?.byId} source={source} pos={pos} />}>
-                      <span className="meta__hero-cell">
+                      <button className="meta__hero-cell">
                         <HeroIcon id={r.hero} size="sm" /> <AttrIcon attr={heroes?.byId.get(r.hero)?.attr ?? ''} size={14} />{' '}
                         {heroes?.byId.get(r.hero)?.name}
-                      </span>
+                      </button>
                     </Tip>
                   </td>
                   <td>

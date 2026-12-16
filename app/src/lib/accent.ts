@@ -26,7 +26,7 @@ export const APP_ACCENTS: AccentPreset[] = [
 const HEX_RE = /^#([0-9a-f]{6})$/i;
 
 export function normalizeHex(raw: string | undefined | null): string {
-  if (!raw) return DEFAULT_ACCENT;
+  if (typeof raw !== 'string' || !raw) return DEFAULT_ACCENT;
   const s = raw.trim();
   if (HEX_RE.test(s)) return s.toLowerCase();
   if (/^#([0-9a-f]{3})$/i.test(s)) {
@@ -58,30 +58,44 @@ export interface AccentTokens {
   focus: string;
 }
 
-/** Compute readable accent CSS variable values for either Dark or Light theme. */
-export function computeAccentTokens(rawHex: string | undefined | null, light: boolean): AccentTokens {
-  let [r, g, b] = hexToRgb(normalizeHex(rawHex));
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+// Relative luminance in linear sRGB. Compare the *rounded* color that CSS will paint.
+function luminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map(c => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
 
-  // On Light Theme, gently deepen bright/pastel colors so badges, sliders, and text stay legible.
-  if (light && lum > 0.56) {
-    const k = lum > 0.78 ? 0.52 : 0.72;
-    r = r * k + 18 * (1 - k);
-    g = g * k + 26 * (1 - k);
-    b = b * k + 42 * (1 - k);
+// Keep the chosen hue wherever possible. Only mix toward white/black until text on the
+// reference panel and the contrasting ink on a solid button both meet 4.5:1.
+export function computeAccentTokens(rawHex: string | undefined | null, light: boolean): AccentTokens {
+  const [r, g, b] = hexToRgb(rawHex ?? DEFAULT_ACCENT);
+  const target = light ? 0 : 255;
+  const panel = luminance(light ? '#eef0f4' : '#202634') + 0.05;
+  const mix = (k: number) => rgbToHex(r + (target - r) * k, g + (target - g) * k, b + (target - b) * k);
+  const readable = (hex: string) => {
+    const value = luminance(hex) + 0.05;
+    return (light ? panel / value : value / panel) >= 4.5;
+  };
+  let accent = mix(0);
+  if (!readable(accent)) {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) / 2;
+      if (readable(mix(mid))) hi = mid;
+      else lo = mid;
+    }
+    accent = mix(hi);
   }
-  const finalLum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  const accent = rgbToHex(r, g, b);
-  const ri = Math.round(r);
-  const gi = Math.round(g);
-  const bi = Math.round(b);
+  const [ri, gi, bi] = hexToRgb(accent);
   return {
     accent,
     soft: `rgba(${ri}, ${gi}, ${bi}, ${light ? 0.13 : 0.15})`,
     rim: `rgba(${ri}, ${gi}, ${bi}, ${light ? 0.36 : 0.4})`,
     glow: `rgba(${ri}, ${gi}, ${bi}, ${light ? 0.24 : 0.38})`,
-    ink: finalLum >= 0.58 ? '#10131c' : '#ffffff',
-    focus: `rgba(${ri}, ${gi}, ${bi}, ${light ? 0.65 : 0.82})`,
+    ink: light ? '#ffffff' : '#10131c',
+    focus: accent,
   };
 }
 

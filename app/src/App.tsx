@@ -49,7 +49,12 @@ const PAGES: Record<Page, () => React.JSX.Element> = {
 const ORDER: Page[] = ['draft', 'hero', 'meta', 'profile', 'grids', 'settings'];
 
 function useAppearance() {
-  const { theme, accent, refraction, tilt, material, layout } = useUi();
+  const theme = useUi((s) => s.theme);
+  const accent = useUi((s) => s.accent);
+  const refraction = useUi((s) => s.refraction);
+  const tilt = useUi((s) => s.tilt);
+  const material = useUi((s) => s.material);
+  const layout = useUi((s) => s.layout);
   const calm = useCalmBackground(); // performance mode or a running match: no blur, no animations
   const shown = useResolvedTheme(theme);
   useEffect(() => {
@@ -166,10 +171,11 @@ export default function App() {
   }, [go]);
 
   // global hotkeys live in Rust; the main window (re)registers them from the saved settings
-  const ov = useUi((s) => s.overlay);
+  const toggle = useUi((s) => s.overlay.toggle);
+  const interact = useUi((s) => s.overlay.interact);
   useEffect(() => {
-    void applyHotkeys(ov.toggle, ov.interact);
-  }, [ov.toggle, ov.interact]);
+    void applyHotkeys(toggle, interact);
+  }, [toggle, interact]);
 
   // GSI: hero selection started -> bring up the overlay (once per transition, the user can hide it)
   const phase = useDraft((s) => s.phase);
@@ -238,6 +244,12 @@ export default function App() {
             <TitleBar />
             {mainBody}
           </>
+        ) : layout === 'floating' ? (
+          <>
+            <SlimTopBar showPos />
+            {mainBody}
+            <SideNav side="left" floating />
+          </>
         ) : layout === 'right' ? (
           <>
             <div className="app__col">
@@ -248,7 +260,7 @@ export default function App() {
           </>
         ) : (
           <>
-            <SideNav side="left" compact={layout === 'rail'} />
+            <SideNav side="left" compact={layout === 'compact'} />
             <div className="app__col">
               <SlimTopBar />
               {mainBody}

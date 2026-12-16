@@ -1,4 +1,4 @@
-import { Ban, BookOpen, Hammer, HeartHandshake, Percent, Shield, Star, Swords, ThumbsDown, TrendingUp, User, type LucideIcon } from '../components/glyphs';
+import { Ban, BookOpen, Hammer, HeartHandshake, LayoutGrid, Percent, Shield, Star, Swords, ThumbsDown, TrendingUp, User, type LucideIcon } from '../components/glyphs';
 import type { CSSProperties } from 'react';
 import { useState } from 'react';
 
@@ -22,6 +22,7 @@ import { useUi } from '../state/ui';
 export function HeroPage() {
   const id = useUi((s) => s.heroPageId);
   const openHero = useUi((s) => s.openHero);
+  const pickHero = useUi((s) => s.pickHero);
   const page = useHeroPage(id);
   const p = page.data;
   const [myPos] = useMyPos();
@@ -35,9 +36,14 @@ export function HeroPage() {
 
   return (
     <div className={`hero-page ${id ? '' : 'is-empty'}`}>
-      <Panel className={`hero-page__head ${p ? 'is-compact-bar' : ''}`} refracting>
+      <Panel className={`hero-page__head ${id ? 'is-compact-bar' : ''}`} refracting>
         <div className="hero-page__bar">
           <HeroModeSwitch />
+          {id != null && (
+            <button type="button" className="btn hero-page__all" onClick={() => pickHero(null)}>
+              <Ti icon={LayoutGrid} />Все герои
+            </button>
+          )}
           <HeroSearch placeholder="Найти героя…" onPick={(h) => openHero(h.id)} compact />
         </div>
         {!id && <HeroPicks onPick={openHero} />}
@@ -47,14 +53,14 @@ export function HeroPage() {
 
       {p && (
         <>
-          <Panel className="hero-page__aside" refracting>
+          <Panel key={`aside-${id}`} className="hero-page__aside" refracting>
             <HeroSidebar p={p} />
           </Panel>
-          <Panel className="hero-page__matchups" refracting>
+          <Panel key={`details-${id}`} className="hero-page__matchups" refracting>
             <section className="hero-page__dota">
               <h3 className="section-title">
                 <Ti icon={Swords} />
-                Подробности способностей
+                Способности
               </h3>
               {id && <HeroAbilities hero={id} heroKey={p.hero.key} />}
             </section>
@@ -63,7 +69,7 @@ export function HeroPage() {
             <MatchupList icon={HeartHandshake} title="Лучшие союзники" rows={p.matchups.synergy} />
             <MatchupList icon={ThumbsDown} title="Плохо сочетается" rows={p.matchups.anti_synergy} />
           </Panel>
-          <Panel className="hero-page__build" refracting>
+          <Panel key={`build-${id}`} className="hero-page__build" refracting>
             <div className="panel__head">
               <h2>
                 <Ti icon={Hammer} />
@@ -126,7 +132,7 @@ function HeroSidebar({ p }: { p: HeroPageData }) {
         {ATTR_RU[p.hero.attr]} · {p.hero.attack === 'Melee' ? 'ближний бой' : 'дальний бой'}
       </p>
       <h1 className="hero-side__name">{p.hero.name}</h1>
-      <p className="hero-side__ru muted small">{p.hero.ru.slice(0, 3).join(' · ')}</p>
+      {p.hero.ru.length > 0 && <p className="hero-side__ru muted small">{p.hero.ru.slice(0, 3).join(' · ')}</p>}
 
       <div className="hero-hdr__roles">
         {p.hero.roles.map((r) => (
@@ -152,7 +158,7 @@ function HeroSidebar({ p }: { p: HeroPageData }) {
           />
         )}
         {p.me && p.me.games > 0 && (
-          <Stat icon={User} label="Мои игры" value={`${p.me.games} · ${fmtPct(p.me.wins / p.me.games, 0)}`} good={p.me.wins / p.me.games >= 0.5} />
+          <Stat icon={User} label={`Мои игры (${p.me.games})`} title={`Побед — ${p.me.wins} из ${p.me.games}`} value={fmtPct(p.me.wins / p.me.games)} good={p.me.wins / p.me.games >= 0.5} />
         )}
       </div>
 
@@ -164,7 +170,9 @@ function HeroSidebar({ p }: { p: HeroPageData }) {
           {p.positions.map((s, i) => (
             <div key={i} className={`posbar ${i + 1 === best ? 'is-best' : ''}`} title={`Позиция ${i + 1}: ${fmtPct(s)} игр`}>
               <small>{Math.round(s * 100)}%</small>
-              <div className="posbar__fill" style={{ height: `${Math.max(4, s * 100)}%` }} />
+              <div className="hero-side__track">
+                <div className="posbar__fill" style={{ height: `${s * 100}%` }} />
+              </div>
               <span>
                 <RoleIcon pos={i + 1} size={14} />
               </span>
@@ -197,13 +205,18 @@ function MatchupList({ icon, title, rows }: { icon: LucideIcon; title: string; r
         <Ti icon={icon} />
         {title}
       </h3>
+      {!rows.length && <p className="muted small">Пока мало матчей</p>}
       <ul className="matchups__rows">
         {rows.map((r) => (
-          <li key={r.hero} onClick={() => openHero(r.hero)} title={`${r.games.toLocaleString('ru')} игр`}>
-            <HeroIcon id={r.hero} size="sm" />
-            <span className="matchups__name">{heroes?.byId.get(r.hero)?.name}</span>
-            <small className="muted">{r.games.toLocaleString('ru')}</small>
-            <b className={r.delta >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(r.delta)}%</b>
+          <li key={r.hero}>
+            <button type="button" className="matchups__hero" onClick={() => openHero(r.hero)}>
+              <HeroIcon id={r.hero} size="sm" />
+              <span className="matchups__name">
+                {heroes?.byId.get(r.hero)?.name}
+                <small className="muted">{r.games.toLocaleString('ru')} игр</small>
+              </span>
+              <b className={r.delta >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(r.delta)}%</b>
+            </button>
           </li>
         ))}
       </ul>
@@ -214,13 +227,15 @@ function MatchupList({ icon, title, rows }: { icon: LucideIcon; title: string; r
 /** Empty hero page: the user's most played heroes, then every hero by attribute, one click away. */
 function HeroPicks({ onPick }: { onPick: (id: number) => void }) {
   const pool = useProfile().data?.heroes.slice(0, 8) ?? [];
-  const heroes = useHeroes().data;
+  const { data: heroes, isPending, error } = useHeroes();
   const groups: { attr: string; name: string }[] = [
     { attr: 'str', name: 'Сила' },
     { attr: 'agi', name: 'Ловкость' },
     { attr: 'int', name: 'Интеллект' },
     { attr: 'all', name: 'Универсальные' },
   ];
+  if (isPending) return <Loading>Загружаю героев…</Loading>;
+  if (error) return <ErrorBox error={error} />;
   return (
     <div className="hero-picks">
       {pool.length > 0 && (
@@ -241,24 +256,26 @@ function HeroPicks({ onPick }: { onPick: (id: number) => void }) {
         </>
       )}
       <div className="all-heroes">
-        {groups.map((g) => (
+        {groups.map((g) => {
+          const roster = heroes.heroes.filter((h) => h.attr === g.attr).sort((a, b) => a.name.localeCompare(b.name));
+          if (!roster.length) return null;
+          return (
           <section key={g.attr}>
             <h3 className="section-title">
               <AttrIcon attr={g.attr} size={18} className="title-attr" />
               {g.name}
+              <small>{roster.length}</small>
             </h3>
             <div className="all-heroes__grid">
-              {heroes?.heroes
-                .filter((h) => h.attr === g.attr)
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((h) => (
+              {roster.map((h) => (
                   <button key={h.id} className="all-heroes__item tilt" data-tilt="14" onClick={() => onPick(h.id)} title={h.name}>
                     <HeroIcon id={h.id} size="md" />
                   </button>
                 ))}
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

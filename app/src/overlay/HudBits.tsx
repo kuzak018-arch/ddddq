@@ -14,8 +14,6 @@ import {
   RotateCcw,
   Skull,
   Sun,
-  
-  
   Trophy,
   X,
   Zap,
@@ -23,6 +21,7 @@ import {
 } from '../components/glyphs';
 import type { CSSProperties } from 'react';
 
+import { neutralPeriod, secondsLeft } from '../lib/hud';
 import { api, asset } from '../api/client';
 import type { DraftRequest } from '../api/types';
 import { useEvaluate } from '../api/hooks';
@@ -66,7 +65,7 @@ export function Ring({ icon: Icon, item, src, color, left, period, label, size =
   const done = left != null && period ? Math.min(1, Math.max(0, 1 - left / period)) : 1;
   return (
     <span className={`hud-ring ${pulse ? 'is-soon' : ''}`} style={{ '--c': color, width: size, height: size } as CSSProperties} title={label}>
-      <svg className="hud-ring__svg" width={size} height={size} aria-hidden>
+      <svg className="hud-ring__svg" viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={r} className="hud-ring__track" />
         <circle
           cx={size / 2}
@@ -177,13 +176,11 @@ function DotaToken({
 export function DotaTimersHud({
   g,
   elapsed = 0,
-  hero,
-  pos,
+  preview = false,
 }: {
   g: GameLive;
   elapsed?: number;
-  hero: number | null;
-  pos: number;
+  preview?: boolean;
 }) {
   const qc = useQueryClient();
   const mark = useMutation({
@@ -205,11 +202,10 @@ export function DotaTimersHud({
 
   const nt = g.neutral_tier;
   const ntFresh = nt != null && nt.tier != null && nt.ago != null && nt.ago < 120;
-  const ntLeft = nt?.in != null ? Math.max(0, Math.round(nt.in - elapsed)) : null;
-  const ntPeriods: Record<number, number> = { 1: 300, 2: 900, 3: 900, 4: 1200 };
+  const ntLeft = nt?.in != null ? secondsLeft(nt.in, elapsed) : null;
   const ntTierNum = ntFresh ? nt?.tier : (nt?.next ?? nt?.tier ?? null);
 
-  const nightLeft = night ? Math.max(0, Math.round(night.in - elapsed)) : null;
+  const nightLeft = night ? secondsLeft(night.in, elapsed) : null;
   const nightLabel = night ? (night.name === 'Ночь' ? 'ДО ЗАКАТА' : 'ДО РАССВЕТА') : null;
 
   const obj = g.objectives;
@@ -217,9 +213,9 @@ export function DotaTimersHud({
   const t = obj?.tormentor;
   const objColor = (s: string) => (s === 'alive' ? '#5ad07a' : s === 'maybe' ? '#f2c14e' : '#ff6b6b');
   const rPeriod = r?.state === 'dead' ? 8 * 60 : r?.state === 'maybe' ? 3 * 60 : null;
-  const rIn = r?.in != null ? Math.max(0, Math.round(r.in - elapsed)) : null;
-  const tIn = t?.in != null ? Math.max(0, Math.round(t.in - elapsed)) : null;
-  const rAegis = r?.aegis != null ? Math.max(0, Math.round(r.aegis - elapsed)) : null;
+  const rIn = r?.in != null ? secondsLeft(r.in, elapsed) : null;
+  const tIn = t?.in != null ? secondsLeft(t.in, elapsed) : null;
+  const rAegis = r?.aegis != null ? secondsLeft(r.aegis, elapsed) : null;
   const pit = r?.pit === 'top' ? 'верхнее логово' : r?.pit === 'bottom' ? 'нижнее логово' : '';
   const rTitle = r
     ? r.state === 'alive'
@@ -229,14 +225,12 @@ export function DotaTimersHud({
         : 'Рошан мёртв'
     : '';
   const tSide = t?.side === 'radiant' ? 'Свет' : 'Тьма';
-  void hero;
-  void pos;
 
   return (
     <div className="dota-timers">
       <div className="dota-timers__row">
         {runeItems.map((it) => {
-          const left = Math.max(0, Math.round(it.in - elapsed));
+          const left = secondsLeft(it.in, elapsed);
           const look = LOOK[it.key] ?? { icon: Clock, color: '#e6dcc5', label: it.name };
           return (
             <DotaToken
@@ -257,7 +251,7 @@ export function DotaTimersHud({
             src={HUD('neutral_timer')}
             color="#59d7c8"
             left={ntFresh ? 0 : ntLeft}
-            period={nt.next ? (ntPeriods[nt.next] ?? 900) : null}
+            period={neutralPeriod(nt.next)}
             label={ntFresh ? `Открылся тир ${nt.tier}` : `Нейтралки тир ${nt.next} через ${mmss(ntLeft ?? 0)}`}
             timeText={ntFresh ? 'открыт' : ntLeft != null ? mmss(ntLeft) : '—'}
             badge={ntTierNum}
@@ -286,11 +280,11 @@ export function DotaTimersHud({
             )}
             {r.source !== 'dota' &&
               (r.source === 'mark' ? (
-                <button className="dota-obj__btn" title="Отменить отметку Рошана" onClick={() => mark.mutate({ kind: 'roshan', undo: true })}>
+                <button className="dota-obj__btn" disabled={preview || mark.isPending} title="Отменить отметку Рошана" onClick={() => mark.mutate({ kind: 'roshan', undo: true })}>
                   <X size={11} />
                 </button>
               ) : (
-                <button className="dota-obj__btn" title="Отметить: Рошана убили сейчас" onClick={() => mark.mutate({ kind: 'roshan' })}>
+                <button className="dota-obj__btn" disabled={preview || mark.isPending} title="Отметить: Рошана убили сейчас" onClick={() => mark.mutate({ kind: 'roshan' })}>
                   <Crosshair size={11} />
                 </button>
               ))}
@@ -308,12 +302,12 @@ export function DotaTimersHud({
             />
             <b>{t.state === 'alive' ? `жив · ${tSide}` : mmss(tIn ?? 0)}</b>
             {t.source === 'mark' ? (
-              <button className="dota-obj__btn" title="Отменить отметку Терзателя" onClick={() => mark.mutate({ kind: 'tormentor', undo: true })}>
+              <button className="dota-obj__btn" disabled={preview || mark.isPending} title="Отменить отметку Терзателя" onClick={() => mark.mutate({ kind: 'tormentor', undo: true })}>
                 <X size={11} />
               </button>
             ) : (
               t.state === 'alive' && (
-                <button className="dota-obj__btn" title="Отметить: Терзателя убили сейчас" onClick={() => mark.mutate({ kind: 'tormentor' })}>
+                <button className="dota-obj__btn" disabled={preview || mark.isPending} title="Отметить: Терзателя убили сейчас" onClick={() => mark.mutate({ kind: 'tormentor' })}>
                   <Crosshair size={11} />
                 </button>
               )
@@ -330,7 +324,7 @@ export function TimersHud({ g, elapsed = 0, max = 5 }: { g: GameLive; elapsed?: 
   return (
     <div className="hud-timers">
       {g.timers.slice(0, max).map((t) => {
-        const left = Math.max(0, Math.round(t.in - elapsed));
+        const left = secondsLeft(t.in, elapsed);
         const night = t.key === 'night';
         const look: { icon: LucideIcon; color: string; label: string; item?: string; src?: string } = night
           ? { icon: t.name === 'Ночь' ? Moon : Sun, color: t.name === 'Ночь' ? '#9db4ff' : '#ffcf5a', label: t.name }
@@ -376,11 +370,11 @@ export function ObjectivesHud({ o }: { o: Objectives }) {
         )}
         {r.source !== 'dota' &&
           (r.source === 'mark' ? (
-            <button className="hud-btn" title="Отменить отметку" onClick={() => mark.mutate({ kind: 'roshan', undo: true })}>
+            <button className="hud-btn" disabled={mark.isPending} title="Отменить отметку" onClick={() => mark.mutate({ kind: 'roshan', undo: true })}>
               <X size={12} />
             </button>
           ) : (
-            <button className="hud-btn" title="Рошана убили сейчас" onClick={() => mark.mutate({ kind: 'roshan' })}>
+            <button className="hud-btn" disabled={mark.isPending} title="Рошана убили сейчас" onClick={() => mark.mutate({ kind: 'roshan' })}>
               <Crosshair size={12} />
             </button>
           ))}
@@ -392,12 +386,12 @@ export function ObjectivesHud({ o }: { o: Objectives }) {
           <small>Терзатель</small>
         </span>
         {t.source === 'mark' ? (
-          <button className="hud-btn" title="Отменить отметку" onClick={() => mark.mutate({ kind: 'tormentor', undo: true })}>
+          <button className="hud-btn" disabled={mark.isPending} title="Отменить отметку" onClick={() => mark.mutate({ kind: 'tormentor', undo: true })}>
             <X size={12} />
           </button>
         ) : (
           t.state === 'alive' && (
-            <button className="hud-btn" title="Терзателя убили сейчас" onClick={() => mark.mutate({ kind: 'tormentor' })}>
+            <button className="hud-btn" disabled={mark.isPending} title="Терзателя убили сейчас" onClick={() => mark.mutate({ kind: 'tormentor' })}>
               <Crosshair size={12} />
             </button>
           )
@@ -413,12 +407,11 @@ export function NeutralHud({ t, hero, pos, held }: { t: NeutralTierNow; hero: nu
   const fresh = t.tier != null && t.ago != null && t.ago < 120;
   const row = fresh ? d?.tiers.find((x) => x.tier === t.tier) : undefined;
   const pop = row?.items.filter((i) => i.popular) ?? [];
-  const periods: Record<number, number> = { 1: 300, 2: 600, 3: 600, 4: 600, 5: 1500 };
   return (
     <div className={`hud-neutral ${fresh ? 'is-fresh' : ''}`}>
       <Chip className="hud-chip--col" title={fresh ? `Открылся тир ${t.tier}` : t.next ? `Тир ${t.next} через ${mmss(t.in ?? 0)}` : 'Открыты все тиры'}>
         <span className="hud-gem">
-          <Ring icon={Gem} src={HUD('neutral_timer')} color="#59d7c8" left={fresh ? 0 : t.in} period={t.next ? periods[t.next] ?? 600 : null} label="Нейтралки" />
+          <Ring icon={Gem} src={HUD('neutral_timer')} color="#59d7c8" left={fresh ? 0 : t.in} period={neutralPeriod(t.next)} label="Нейтралки" />
           <i>{fresh ? t.tier : (t.next ?? t.tier ?? '')}</i>
         </span>
         <b>{fresh ? 'открыт' : t.in != null ? mmss(t.in) : '—'}</b>
@@ -441,7 +434,7 @@ export function NeutralHud({ t, hero, pos, held }: { t: NeutralTierNow; hero: nu
 }
 
 /** The next item: its icon filling up with the gold, then coins missing, my pace, top players'. */
-export function GoldHud({ g, plan }: { g: GameLive; plan: PlanItem[] }) {
+export function GoldHud({ g, plan, preview = false }: { g: GameLive; plan: PlanItem[]; preview?: boolean }) {
   const qc = useQueryClient();
   const skip = useMutation({
     mutationFn: (key: string) => api('/game/skip', { body: { key } }),
@@ -483,13 +476,13 @@ export function GoldHud({ g, plan }: { g: GameLive; plan: PlanItem[] }) {
         {top != null && (
           <span className="hud-stat">
             <Chip className="muted" title={planned?.top ? 'У топов в выигранных играх' : 'Обычно на твоём ранге'}>
-              <Trophy size={12} /> {Math.floor(top)}:{String(Math.round((top % 1) * 60)).padStart(2, '0')}
+              <Trophy size={12} /> {mmss(top * 60)}
             </Chip>
             <small>{planned?.top ? 'у топов' : 'обычно'}</small>
           </span>
         )}
       </div>
-      <button className="hud-btn hud-btn--corner" title="Не собираю — показать следующий предмет" onClick={() => skip.mutate(n.key)}>
+      <button className="hud-btn hud-btn--corner" disabled={preview || skip.isPending} title="Не собираю — показать следующий предмет" onClick={() => skip.mutate(n.key)}>
         <X size={12} />
       </button>
       {replaced && (
@@ -527,14 +520,14 @@ export function NetworthHud({ nw }: { nw: NonNullable<Pace['networth']> }) {
       <span className="hud-pace__now">
         <HudImg name="gold_small" size={16} />
         <b>{nw.estimated ? '≈ ' : ''}{fmtN(nw.now)}</b>
-        <small>нетворс · {nw.minute} мин</small>
+        <small>Нетворс · {nw.minute} мин</small>
       </span>
       <span className="hud-pace__vs">
         <b className={cls}>
           {signed(nw.now - nw.top)} ({pct > 0 ? '+' : ''}
           {pct}%)
         </b>
-        <small>к топам · у них {fmtN(nw.top)}</small>
+        <small>У топов {fmtN(nw.top)}</small>
       </span>
     </div>
   );
@@ -552,12 +545,12 @@ export function CreepsHud({ lh }: { lh: NonNullable<Pace['last_hits']> }) {
       <span className="hud-pace__now">
         <Skull size={15} />
         <b>{lh.last_hits}</b>
-        <small>крипов · {lh.minute} мин</small>
+        <small>Крипы · {lh.minute} мин</small>
       </span>
       {gap != null && (
         <span className="hud-pace__vs">
           <b className={cls}>{signed(gap)}</b>
-          <small>к обычному · обычно {lh.expected}</small>
+          <small>Обычно {lh.expected}</small>
         </span>
       )}
     </div>
@@ -571,7 +564,7 @@ export function NightHud({ g, me, enemies, elapsed = 0 }: { g: GameLive; me: num
   if (!who.length) return null;
   const t = g.timers.find((x) => x.key === 'night');
   const isNight = g.live?.daytime === false;
-  const left = t ? Math.max(0, Math.round(t.in - elapsed)) : null;
+  const left = t ? secondsLeft(t.in, elapsed) : null;
   return (
     <span className={`hud-night ${isNight ? 'is-night' : ''}`} title={isNight ? 'Сейчас ночь — эти герои сильнее' : 'Ночью эти герои сильнее'}>
       <Moon size={14} />
@@ -596,7 +589,7 @@ export function WinBar({ req }: { req: DraftRequest }) {
     <span className="hud-win" title={`Шанс победы по драфту ${p}%`}>
       <small>драфт</small>
       <span className="hud-win__bar">
-        <i style={{ width: `${p}%` }} />
+        <i style={{ transform: `scaleX(${p / 100})` }} />
       </span>
       <b className={p >= 50 ? 'c-good' : 'c-bad'}>{p}%</b>
     </span>

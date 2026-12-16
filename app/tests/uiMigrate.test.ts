@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { migrateUi, PRESET_IDS } from '../src/state/uiMigrate.ts';
+import { migrateUi, PRESET_IDS, resolveLayout } from '../src/state/uiMigrate.ts';
 
 test('a wallpaper that is no longer offered falls back to the default', () => {
   for (const id of ['default', 'dire', 'radiant', 'aurora', 'sunrise']) {
@@ -47,4 +47,10 @@ test('version 6: removed «Чёткий» (dota) material migrates to liquid gla
   assert.equal(chosen.background.id, 'graphite');
   const fromV3 = migrateUi({ background: { kind: 'preset', id: 'aurora' } }, 3) as { background: { id: string } };
   assert.equal(fromV3.background.id, 'slate');
+});
+
+test('legacy icon rail becomes compact, right sidebar stays available', () => {
+  for (const id of ['top', 'left', 'right', 'compact', 'floating']) assert.equal(resolveLayout(id), id);
+  assert.equal(resolveLayout('rail'), 'compact');
+  assert.equal(resolveLayout('broken'), 'top');
 });

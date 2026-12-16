@@ -30,7 +30,7 @@ export function GridSide({ onEditArt }: { onEditArt: (id: string) => void }) {
   const item = grid.items.find((i) => i.id === selected) ?? null;
   return (
     <div className="gside">
-      {item ? <Inspector item={item} onEditArt={onEditArt} /> : <p className="hint">Выбери группу, подпись или арт на сетке, чтобы поменять их. Героев тяни в группы.</p>}
+      {item ? <Inspector item={item} onEditArt={onEditArt} /> : <p className="hint">Выбери на сетке группу, подпись или арт для редактирования.</p>}
       <Palette group={item?.type === 'group' ? item : null} placed={new Set(grid.items.flatMap((i) => (i.type === 'group' ? i.heroes : [])))} />
     </div>
   );
@@ -105,7 +105,7 @@ function GroupInspector({ g, patch, remove }: { g: GroupItem; patch: (p: Partial
         <Ti icon={Layers} />
         Группа
       </h3>
-      <input className="input" value={g.name} maxLength={120} placeholder="Без названия" onChange={(e) => patch({ name: cleanName(e.target.value) }, true)} />
+      <input className="input" value={g.name} maxLength={120} aria-label="Название группы" placeholder="Без названия" onChange={(e) => patch({ name: cleanName(e.target.value) }, true)} />
       <Warnings text={g.name} />
       <p className="hint">
         Героев: {g.heroes.length}. Размер {Math.round(g.w)}×{Math.round(g.h)} — Дота сама подгоняет карточки под него. Правый щелчок по герою убирает его.
@@ -149,16 +149,19 @@ function Palette({ group, placed }: { group: GroupItem | null; placed: Set<numbe
       <h3>
         <Ti icon={Users} />
         Герои
+        {heroes && <small className="muted">{list.length} из {heroes.length}</small>}
       </h3>
       <input
         className="input"
         value={q}
-        placeholder="Поиск: имя или сленг (пудж, вр, сф)"
+        aria-label="Поиск героев"
+        placeholder="Имя или сленг, например «сф»"
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && list[0] && add(list[0])}
       />
       {!q && <Segmented small value={attr} options={ATTRS.map((a) => ({ value: a.value, title: a.label, label: a.value === 'all-heroes' ? a.label : <><AttrIcon attr={a.value} size={15} className="seg-role" />{a.label}</> }))} onChange={setAttr} />}
-      <p className="hint">{group ? `Щелчок или Enter — в «${group.name || 'группу'}», или тяни в любую группу.` : 'Тяни героя в группу на сетке.'}</p>
+      <p className="hint">{group ? `Клик или Enter добавит героя в «${group.name || 'группу'}». Можно перетащить его в другую группу.` : 'Перетащи героя в группу на сетке.'}</p>
+      {heroes && !list.length && <p className="hint" role="status">Никого не нашли. Попробуй другое имя.</p>}
       {heroes && placed.size > 0 && placed.size < heroes.length && (
         <p className="hint">
           На сетке {placed.size} из {heroes.length} героев: остальных в этой сетке Доты не будет видно (бледные — уже стоят).

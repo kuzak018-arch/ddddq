@@ -33,6 +33,7 @@ export const DEFAULT_WIDGET_SCALE: Partial<Record<WidgetKind, number>> = {
 };
 
 export function clampWidgetScale(v: number): number {
+  if (!Number.isFinite(v)) return 1;
   return Math.round(Math.max(0.6, Math.min(1.3, v)) * 100) / 100;
 }
 
@@ -99,6 +100,26 @@ export function widgetTargetWidth(kind: WidgetKind, scale: number): number {
   const s = clampWidgetScale(scale);
   const contentBase = SIZE[kind].w - 16;
   return Math.max(214, Math.min(620, Math.round(contentBase * s) + 20));
+}
+
+interface Point { x: number; y: number }
+interface Bounds { width: number; height: number }
+
+/** Work in physical pixels: Windows monitor origins can be negative, and rounding the
+ * current position to logical pixels on each resize makes a stationary widget drift. */
+export function widgetResizeOrigin(
+  current: Point & Bounds, target: Bounds, screen: { position: Point; size: Bounds } | null, dpi: number,
+): Point {
+  let x = current.x;
+  let y = current.y + current.height - target.height;
+  if (screen) {
+    const right = screen.position.x + screen.size.width;
+    const bottom = screen.position.y + screen.size.height;
+    if (Math.abs(right - current.x - current.width) <= 24 * dpi) x += current.width - target.width;
+    x = Math.max(screen.position.x, Math.min(right - target.width, x));
+    y = Math.max(screen.position.y, Math.min(bottom - target.height, y));
+  }
+  return { x, y };
 }
 // Dota's HUD at its default scale: the minimap is about 27% of the screen height square in the
 // bottom-left corner; the gold and the shop button are in the bottom-right, the same height

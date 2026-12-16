@@ -9,6 +9,7 @@ import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
+import { adjustMusic, musicVolumeAvailable, type MusicLevel } from '../lib/hud';
 import { useUi } from '../state/ui';
 
 interface MediaNow {
@@ -31,7 +32,7 @@ function sourceAccent(source: string): string {
   if (s.includes('soundcloud')) return '#ff7328';
   if (s.includes('spotify')) return '#26d468';
   if (s.includes('яндекс') || s.includes('yandex')) return '#ffcc38';
-  return '#68a4ff';
+  return 'var(--accent)';
 }
 
 const artVariants = {
@@ -51,12 +52,9 @@ export function MediaWidget() {
   const compact = useUi((s) => !!s.overlay.mediaCompact);
   const [hovered, setHovered] = useState(false);
   const [dir, setDir] = useState<1 | -1>(1);
-  const [swapPulse, setSwapPulse] = useState(0);
-  const [localVol, setLocalVol] = useState<number | null>(null);
-  const [localMuted, setLocalMuted] = useState<boolean | null>(null);
-  const lastDir = useRef<1 | -1>(1);
+  const [optimistic, setOptimistic] = useState<MusicLevel | null>(null);
+  const local = useRef<MusicLevel | null>(null);
   const volTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const volHoldUntil = useRef(0);
 
   const q = useQuery({
     queryKey: ['media-now'],
@@ -66,46 +64,57 @@ export function MediaWidget() {
     retry: false,
   });
 
+  const m = q.data;
+  const canAdjust = musicVolumeAvailable(m?.volume_scope, m?.volume) && !q.isError;
+  const session = canAdjust ? m?.volume_app ?? '' : null;
+  const current = optimistic ?? { percent: Math.round((m?.volume ?? 0) * 100), muted: !!m?.muted };
+  const volPct = current.percent;
+  const muted = current.muted || volPct === 0;
+  const shownVol = muted ? 0 : volPct;
+
   useEffect(() => {
-    if (!q.data || Date.now() < volHoldUntil.current) return;
-    if (typeof q.data.volume === 'number') setLocalVol(Math.round(q.data.volume * 100));
-    if (typeof q.data.muted === 'boolean') setLocalMuted(q.data.muted);
-  }, [q.data?.volume, q.data?.muted]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => () => { if (volTimer.current) clearTimeout(volTimer.current); }, []);
-
-  const pushVolume = (nextVol?: number, nextMuted?: boolean, immediate = false) => {
-    volHoldUntil.current = Date.now() + 900;
-    const send = () => {
-      void api<{ ok: boolean; volume: number; muted: boolean; volume_scope?: 'app' | 'system' | 'none'; volume_app?: string }>(
-        '/media/volume',
-        {
-          method: 'POST',
-          body: {
-            ...(nextVol !== undefined ? { volume: Math.max(0, Math.min(1, nextVol / 100)) } : {}),
-            ...(nextMuted !== undefined ? { muted: nextMuted } : {}),
-          },
-        },
-      ).then((res) => {
-        qc.setQueryData<MediaNow>(['media-now'], (old) =>
-          old
-            ? {
-                ...old,
-                volume: res.volume,
-                muted: res.muted,
-                volume_scope: res.volume_scope ?? old.volume_scope,
-                volume_app: res.volume_app ?? old.volume_app,
-              }
-            : old,
-        );
-      }).catch(() => {});
+    local.current = null;
+    setOptimistic(null);
+    return () => {
+      if (volTimer.current) clearTimeout(volTimer.current);
+      local.current = null;
     };
+  }, [session]);
+
+  // Serialize writes. Coalesce a drag and always submit the final level together with
+  // its mute state, even when the user clicks mute before the debounce expires.
+  const volume = useMutation({
+    scope: { id: 'media-volume' },
+    mutationFn: async (level: MusicLevel) => {
+      if (local.current !== level) return;
+      const res = await api<Pick<MediaNow, 'volume' | 'muted' | 'volume_scope' | 'volume_app'>>(
+        '/media/volume', { body: { volume: level.percent / 100, muted: level.muted } },
+      );
+      if (!musicVolumeAvailable(res.volume_scope, res.volume)) throw new Error('Нет аудиосессии плеера');
+      return res;
+    },
+    onSuccess: (res, level) => {
+      if (!res || local.current !== level) return;
+      qc.setQueryData<MediaNow>(['media-now'], (old) =>
+        old && old.volume_app === session ? { ...old, volume: res.volume, muted: res.muted } : old,
+      );
+    },
+    onSettled: (_, error, level) => {
+      if (local.current !== level) return;
+      local.current = null;
+      setOptimistic(null);
+      if (error) void qc.invalidateQueries({ queryKey: ['media-now'] });
+    },
+  });
+
+  const setVolume = (action: Parameters<typeof adjustMusic>[1]) => {
+    if (!canAdjust) return;
+    const level = adjustMusic(local.current ?? current, action);
+    local.current = level;
+    setOptimistic(level);
     if (volTimer.current) clearTimeout(volTimer.current);
-    if (immediate) {
-      send();
-    } else {
-      volTimer.current = setTimeout(send, 45);
-    }
+    if (action === 'toggle') volume.mutate(level);
+    else volTimer.current = setTimeout(() => volume.mutate(level), 45);
   };
 
   const ctrl = useMutation({
@@ -114,47 +123,43 @@ export function MediaWidget() {
     onMutate: (action) => {
       if (action === 'next' || action === 'prev') {
         const d: 1 | -1 = action === 'next' ? 1 : -1;
-        lastDir.current = d;
         setDir(d);
-        setSwapPulse((n) => n + 1);
       }
     },
     onSuccess: (res, action) => {
       if (action === 'toggle') {
         qc.setQueryData<MediaNow>(['media-now'], (old) => (old ? { ...old, playing: res.playing } : old));
       }
-      // Refresh promptly twice so cover art and title arrive right after the player switches tracks
-      setTimeout(() => void qc.invalidateQueries({ queryKey: ['media-now'] }), 420);
-      setTimeout(() => void qc.invalidateQueries({ queryKey: ['media-now'] }), 1100);
     },
   });
 
-  const m = q.data;
-  const playing = !!m?.playing;
+  // GSMTC publishes metadata after the control response. Retire both delayed
+  // refreshes on a second action or when the player window is closed.
+  useEffect(() => {
+    if (!ctrl.isSuccess) return;
+    const refresh = () => void qc.invalidateQueries({ queryKey: ['media-now'] });
+    const first = setTimeout(refresh, 520);
+    const second = setTimeout(refresh, 1200);
+    return () => { clearTimeout(first); clearTimeout(second); };
+  }, [ctrl.isSuccess, ctrl.submittedAt, qc]);
+
+  const playing = !!m?.available && !!m.playing;
   const hasTrack = !!(m?.title?.trim() || m?.artist?.trim());
-  const title = m?.title?.trim() || 'SoundCloud / Музыка';
-  const artist = m?.artist?.trim() || (m?.source ? m.source : 'Включи трек в браузере');
+  const title = q.isError ? 'Плеер недоступен' : m?.title?.trim() || 'Музыка';
+  const artist = q.isError ? 'Повторяю подключение…' : m?.artist?.trim() || m?.source || 'Включи трек в браузере';
   const source = m?.source?.trim() || '';
   const cover = m?.cover || '';
   const accent = m?.accent || sourceAccent(source);
-  const trackKey = hasTrack ? `${m?.title ?? ''}|${m?.artist ?? ''}` : `idle-${swapPulse}`;
+  const trackKey = hasTrack ? JSON.stringify([source, title, artist]) : 'idle';
   const coverKey = cover ? (m?.cover_hash || trackKey) : `art-${trackKey}`;
-  const volPct = localVol ?? Math.round((m?.volume ?? 1) * 100);
-  const muted = localMuted ?? !!m?.muted;
-  const shownVol = muted ? 0 : volPct;
-  const volHint =
-    m?.volume_scope === 'app' && m.volume_app
-      ? `Громкость музыки (${m.volume_app}) — звук Доты не меняется (можно крутить колёсиком мыши)`
-      : 'Громкость музыки (можно крутить колёсиком мыши)';
+  const volHint = !canAdjust
+    ? 'Громкость доступна, когда Windows обнаружит аудиосессию плеера'
+    : volume.isError ? 'Не удалось изменить громкость. Попробуй ещё раз'
+    : `Громкость музыки${session ? ' (' + session + ')' : ''} · колёсико мыши`;
 
   const onWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const step = e.deltaY < 0 ? 5 : -5;
-    const base = muted ? 0 : volPct;
-    const next = Math.max(0, Math.min(100, base + step));
-    setLocalVol(next);
-    setLocalMuted(next === 0);
-    pushVolume(next, next === 0);
+    if (!e.deltaY || e.ctrlKey || !canAdjust) return;
+    setVolume(e.deltaY < 0 ? 'up' : 'down');
   };
 
   const toggleCompact = () => {
@@ -168,7 +173,7 @@ export function MediaWidget() {
     <div
       className={`wg-media ${playing ? 'is-playing' : ''} ${cover ? 'has-cover' : ''} ${collapsedNow ? 'is-compact' : ''}`}
       style={{ '--media-accent': accent } as CSSProperties}
-      title={`${title}${artist ? ` — ${artist}` : ''} · Колёсико: громкость`}
+      title={ctrl.isError ? 'Не удалось переключить трек' : `${title} — ${artist}`}
       onWheel={onWheel}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -310,13 +315,10 @@ export function MediaWidget() {
         <button
           type="button"
           className={`wg-media__mute ${muted || volPct === 0 ? 'is-muted' : ''}`}
-          title={muted ? 'Включить звук музыки' : 'Заглушить музыку'}
+          title={!canAdjust ? volHint : muted ? 'Включить звук музыки' : 'Заглушить музыку'}
           aria-label={muted ? 'Включить звук музыки' : 'Заглушить музыку'}
-          onClick={() => {
-            const next = !muted;
-            setLocalMuted(next);
-            pushVolume(undefined, next, true);
-          }}
+          disabled={!canAdjust}
+          onClick={() => setVolume('toggle')}
         >
           {muted || volPct === 0 ? (
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -342,22 +344,19 @@ export function MediaWidget() {
           min={0}
           max={100}
           step={1}
-          value={shownVol}
+          disabled={!canAdjust}
+          value={canAdjust ? shownVol : 0}
           aria-label={volHint}
-          style={{ '--vol': `${shownVol}%` } as CSSProperties}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            setLocalVol(v);
-            if (muted && v > 0) setLocalMuted(false);
-            pushVolume(v, v === 0 ? true : false);
-          }}
+          style={{ '--vol': `${canAdjust ? shownVol : 0}%` } as CSSProperties}
+          onChange={(e) => setVolume(Number(e.target.value))}
         />
-        <span className="wg-media__pct">{muted ? 'выкл' : `${volPct}%`}</span>
+        <span className="wg-media__pct">{!canAdjust ? '—' : muted ? 'выкл' : `${volPct}%`}</span>
         <button
           type="button"
           className={`wg-media__compact-btn ${compact ? 'is-on' : ''}`}
           title={compact ? 'Всегда держать раскрытым' : 'Компактный режим: сворачивать в обложку до наведения'}
           aria-label={compact ? 'Всегда держать раскрытым' : 'Компактный режим'}
+          aria-pressed={compact}
           onClick={toggleCompact}
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

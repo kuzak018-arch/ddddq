@@ -137,7 +137,7 @@ export function computeAlerts(input: AlertInputs, allow: (k: AlertEventKey) => b
       if (diff > 0 && diff <= 20) {
         const leftSec = Math.ceil(diff);
         out.push({
-          id: `nt-soon-${nt.tier}`,
+          id: `nt-${nt.tier}`,
           label: `Тир ${nt.tier} нейтралок`,
           time: fmtMmss(leftSec),
           color: '#59d7c8',
@@ -146,7 +146,7 @@ export function computeAlerts(input: AlertInputs, allow: (k: AlertEventKey) => b
         });
       } else if (diff <= 0 && diff >= -18) {
         out.push({
-          id: `nt-open-${nt.tier}`,
+          id: `nt-${nt.tier}`,
           label: `Тир ${nt.tier} открыт`,
           time: 'бери',
           color: '#59d7c8',

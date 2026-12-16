@@ -64,7 +64,7 @@ function WindowButtons() {
 }
 
 /** Vertical navigation sidebar or compact icon rail (used for «Слева», «Док слева», «Справа»). */
-export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'; compact?: boolean; showWinBtns?: boolean }) {
+export function SideNav({ side, compact, floating, showWinBtns }: { floating?: boolean; side: 'left' | 'right'; compact?: boolean; showWinBtns?: boolean }) {
   const health = useHealth().data;
   const logo = useLogoUrl();
   const page = useUi((s) => s.page);
@@ -99,7 +99,7 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
           <WindowButtons />
         </div>
       )}
-      <div className="sidenav__brand" data-tauri-drag-region>
+      {!floating && <div className="sidenav__brand" data-tauri-drag-region>
         {logo ? (
           <img className="brand-logo brand-logo--img" src={logo} alt="" draggable={false} data-tauri-drag-region />
         ) : (
@@ -113,16 +113,16 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
             {health?.patch && <small data-tauri-drag-region>патч {health.patch}</small>}
           </span>
         )}
-      </div>
+      </div>}
 
       <button
-        className={`sidenav__search ${compact ? 'is-compact' : ''}`}
+        className={`sidenav__search ${compact || floating ? 'is-compact' : ''}`}
         onClick={openSearch}
         title="Поиск: герой, игрок, раздел (Ctrl+K)"
         aria-label="Поиск"
       >
         <Ti icon={Search} />
-        {!compact && (
+        {!compact && !floating && (
           <>
             <span>Поиск…</span>
             <kbd>Ctrl K</kbd>
@@ -173,17 +173,20 @@ export function SideNav({ side, compact, showWinBtns }: { side: 'left' | 'right'
         })}
       </nav>
 
-      <div className={`sidenav__foot ${compact ? 'sidenav__foot--rail' : ''}`}>
+      {!floating && <div className={`sidenav__foot ${compact ? 'sidenav__foot--rail' : ''}`}>
         {!compact && <span className="sidenav__foot-label">Моя позиция</span>}
         <PositionPicker vertical={compact} />
-      </div>
+      </div>}
     </Glass>
   );
 }
 
 /** Compact draggable top strip paired with sidebar/rail layouts. */
 function HistoryButtons() {
-  const { canBack, canForward, goBack, goForward } = useUi();
+  const canBack = useUi((s) => s.canBack);
+  const canForward = useUi((s) => s.canForward);
+  const goBack = useUi((s) => s.goBack);
+  const goForward = useUi((s) => s.goForward);
   return (
     <div className="history-buttons" role="group" aria-label="История переходов">
       <button className="round-btn glass glass--pill" title="Назад (Alt+←)" aria-label="Назад" disabled={!canBack} onClick={goBack}><Ti icon={ArrowLeft} /></button>
@@ -428,7 +431,9 @@ export function useCalmBackground(): boolean {
  * Refraction samples the same picture through the viewport-aligned lens.
  */
 function useGlassPicture(bg: Background, presetCss: string | null, file: { url: string; video: boolean } | null, video: React.RefObject<HTMLVideoElement | null>, calm: boolean) {
-  const { bgPos, material, refraction } = useUi();
+  const bgPos = useUi((s) => s.bgPos);
+  const material = useUi((s) => s.material);
+  const refraction = useUi((s) => s.refraction);
   const [view, setView] = useState({ w: window.innerWidth, h: window.innerHeight });
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -477,7 +482,11 @@ function useGlassPicture(bg: Background, presetCss: string | null, file: { url: 
 }
 
 export function Wallpaper() {
-  const { background: bg, bgBlur, bgDim, bgPos, theme } = useUi();
+  const bg = useUi((s) => s.background);
+  const bgBlur = useUi((s) => s.bgBlur);
+  const bgDim = useUi((s) => s.bgDim);
+  const bgPos = useUi((s) => s.bgPos);
+  const theme = useUi((s) => s.theme);
   const dark = useResolvedTheme(theme) === 'dark';
   const calm = useCalmBackground();
   const file = useWallFile(bg);

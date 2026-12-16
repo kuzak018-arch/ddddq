@@ -101,13 +101,15 @@
 }
 .tabs__pill,
 .posnav__pill,
-.sidenav__pill {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(235, 240, 250, 0.94) 100%);
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 -1px 0 rgba(15, 20, 35, 0.08),
-    0 6px 18px -6px rgba(0, 0, 0, 0.55);
+.sidenav__pill,
+.segmented__thumb {
+  background: var(--accent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), 0 2px 6px rgb(0 0 0 / 15%);
+}
+:is(.tabs__item, .posnav__btn, .sidenav__item).is-active,
+:is(.tabs__item, .posnav__btn, .sidenav__item).is-active:hover,
+.segmented__opt.is-on {
+  color: var(--accent-ink);
 }
 .posnav {
   padding: 4px;
@@ -163,12 +165,12 @@
   font-size: 12px;
 }
 .btn--accent {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(235, 240, 250, 0.93) 100%);
-  color: var(--chip-on-text);
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    0 8px 20px -8px rgba(0, 0, 0, 0.55);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), 0 3px 8px rgb(0 0 0 / 14%);
+}
+.btn--accent:hover {
+  background: color-mix(in srgb, var(--accent), var(--accent-ink) 6%);
 }
 .btn--ghost {
   background: transparent;
@@ -188,8 +190,8 @@
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3), inset 0 0 0 1px var(--hairline);
 }
 .toggle__track.is-on {
-  background: linear-gradient(135deg, #35d484, #22b86d);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(78, 230, 154, 0.45);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-rim);
 }
 .slider input {
   height: 5px;
@@ -218,10 +220,6 @@
 /* ---------- Draft War-Room (DraftPage.tsx) ---------- */
 .dr-team {
   position: relative;
-}
-.dr-team--ally::before,
-.dr-team--enemy::before {
-  /* preserve glass-img wallpaper layer on ::before; paint faction edge cleanly inside .panel__body */
 }
 .dr-team--ally > .panel__body {
   background:
@@ -297,10 +295,9 @@
   background: rgba(255, 255, 255, 0.055);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
-.dr-row.is-focus {
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.82),
-    0 4px 14px -6px rgba(0, 0, 0, 0.45);
+.dr-team .dr-row.is-focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .dr-row__empty {
   position: relative;
@@ -655,7 +652,7 @@
 /* ---------- Profile, AI Coach & MMR Audit Polish ---------- */
 .ai-coach {
   background:
-    linear-gradient(165deg, rgba(76, 141, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 100%),
+    linear-gradient(165deg, color-mix(in srgb, var(--accent) 8%, transparent) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 100%),
     var(--glass-tint-inset);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
@@ -766,23 +763,6 @@
 }
 :root[data-theme='light'] .dr-row.is-focus {
   box-shadow: inset 0 0 0 2px var(--accent);
-}
-:root[data-theme='light'] .tabs__pill,
-:root[data-theme='light'] .posnav__pill,
-:root[data-theme='light'] .sidenav__pill {
-  background: #ffffff;
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    0 4px 14px -6px rgba(15, 22, 42, 0.22),
-    0 0 0 1px rgba(15, 22, 42, 0.06);
-}
-:root[data-theme='light'] .btn--accent {
-  background: #141824;
-  color: #ffffff;
-  box-shadow: 0 6px 16px -6px rgba(15, 22, 42, 0.35);
-}
-:root[data-theme='light'] .btn--accent:hover {
-  background: #1f2536;
 }
 :root[data-theme='light'] .table th {
   background: rgba(248, 250, 253, 0.96);

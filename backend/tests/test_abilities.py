@@ -73,6 +73,7 @@ def test_details_from_a_synthetic_feed(monkeypatch):
                     {"name": "special_bonus_unique_x_radius", "name_loc": "+{s:bonus_radius} к радиусу Удара"}],
     }
     monkeypatch.setattr(constants, "valve_hero", lambda h: feed)
+    monkeypatch.setattr(constants, "_load", lambda name: {})
     monkeypatch.setattr(abilities, "hero_abilities", lambda h, download=True: {"x_nuke": {"icon": "/icons/abilities/x_nuke.png"}})
     d = abilities.details(5, download=False)
     assert d["source"] == "valve"

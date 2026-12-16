@@ -74,7 +74,7 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
     setOffset(0);
   };
   return (
-    <div className="myh">
+    <div className="myh" aria-busy={q.isFetching}>
       <div className="myh__filters">
         <div className="myh__hero">
           {hero ? (
@@ -101,7 +101,7 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
           <span className="muted small">
             {p.total.toLocaleString('ru')} матчей · <b className={p.wr != null && p.wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(p.wr)}</b> побед
             {p.fetched ? ` · обновлено ${ago(p.fetched)}` : ''}
-            {p.refreshing ? ' · обновляю…' : ''}
+            {p.refreshing || q.isPlaceholderData ? ' · обновляю…' : ''}
           </span>
         )}
       </div>
@@ -109,6 +109,7 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
       {q.error && <ErrorBox error={q.error} />}
       {p && !p.rows.length && <Empty>Нет матчей с такими фильтрами.</Empty>}
       {p && p.rows.length > 0 && (
+        <div className="myh__scroll">
         <table className="table myh__table">
           <thead>
             <tr>
@@ -151,22 +152,23 @@ export function MyHistory({ onAnalyze }: { onAnalyze: (matchId: number) => void 
                   )}
                 </td>
                 <td>
-                  <span className="btn btn--sm btn--ghost">Разбор <ArrowRight size={13} /></span>
+                  <button className="btn btn--sm btn--ghost" aria-label={`Разбор матча ${r.match}`}>Разбор <ArrowRight size={13} /></button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {p && p.total > PAGE && (
         <div className="myh__pages">
-          <button className="btn btn--sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+          <button className="btn btn--sm" disabled={q.isPlaceholderData || offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
             <ArrowLeft size={13} /> Новее
           </button>
           <span className="muted small">
             {offset + 1}–{Math.min(offset + PAGE, p.total)} из {p.total}
           </span>
-          <button className="btn btn--sm" disabled={offset + PAGE >= p.total} onClick={() => setOffset(offset + PAGE)}>
+          <button className="btn btn--sm" disabled={q.isPlaceholderData || offset + PAGE >= p.total} onClick={() => setOffset(offset + PAGE)}>
             Старше <ArrowRight size={13} />
           </button>
         </div>

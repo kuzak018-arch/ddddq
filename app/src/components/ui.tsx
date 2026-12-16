@@ -61,10 +61,23 @@ export function Segmented<T extends string | number | null>({ value, options, on
   const id = useId(); // the thumb slides between options of this control only
   return (
     <div className={`segmented glass glass--inset ${small ? 'segmented--sm' : ''}`} role="radiogroup">
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={String(o.value)}
           role="radio"
+          tabIndex={o.value === value || (i === 0 && !options.some(opt => opt.value === value)) ? 0 : -1}
+          onKeyDown={(e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End'];
+            if (!keys.includes(e.key)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const n = options.length;
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1
+              : (i + (keys.indexOf(e.key) < 2 ? -1 : 1) + n) % n;
+            (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+            onChange(options[next]!.value);
+          }}
           aria-checked={o.value === value}
           title={o.title}
           className={`segmented__opt ${o.value === value ? 'is-on' : ''}`}

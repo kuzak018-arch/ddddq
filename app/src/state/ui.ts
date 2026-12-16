@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-import { migrateUi } from './uiMigrate.ts';
+import { migrateUi, resolveLayout } from './uiMigrate.ts';
 import type { Material } from '../lib/glassBackdrop';
 import type { PageAnim } from '../lib/pageAnim';
 import type { WidgetKind } from '../lib/widgets';
@@ -12,18 +12,18 @@ export type SettingsSection = 'account' | 'draft' | 'overlay' | 'look' | 'app';
 export type Page = 'draft' | 'meta' | 'hero' | 'builds' | 'top' | 'patches' | 'grids' | 'profile' | 'settings' | 'vision';
 export type Theme = 'system' | 'light' | 'dark';
 export type Effect = 'none' | 'rain' | 'snow' | 'stars' | 'fog' | 'particles';
-export type AppLayout = 'top' | 'left' | 'rail' | 'right';
+export type AppLayout = ReturnType<typeof resolveLayout>;
 export type AlertEventKey = 'wisdom' | 'lotus' | 'power' | 'bounty' | 'water' | 'tormentor' | 'neutral' | 'stack' | 'night';
 
 export const ALERT_EVENT_LABELS: { key: AlertEventKey; label: string; hint: string }[] = [
   { key: 'wisdom', label: 'Руна мудрости', hint: 'Каждые 7 мин (7:00, 14:00…)' },
   { key: 'lotus', label: 'Лотосы', hint: 'Каждые 3 мин (3:00, 6:00…)' },
   { key: 'tormentor', label: 'Терзатель', hint: '15:00 и после респавна' },
-  { key: 'stack', label: 'Стак кемпа (:48)', hint: 'Напоминание тянуть крипов с 1:30 до 20:00' },
+  { key: 'stack', label: 'Стак кемпа', hint: 'Сигнал на :43, тяни на :53–:55 до 35:00' },
   { key: 'power', label: 'Руны силы', hint: 'С 6:00 каждые 2 мин' },
   { key: 'bounty', label: 'Руны богатства', hint: 'Каждые 3 мин' },
   { key: 'water', label: 'Руны воды', hint: 'На 2:00 и 4:00' },
-  { key: 'neutral', label: 'Нейтральные предметы', hint: 'Открытие нового тира (5, 15, 25, 35, 60)' },
+  { key: 'neutral', label: 'Нейтральные предметы', hint: 'Новые тиры в 15:00, 30:00 и 50:00' },
   { key: 'night', label: 'Смена дня и ночи', hint: 'Каждые 5 мин' },
 ];
 
@@ -61,7 +61,7 @@ interface UiState {
   refraction: boolean; // SVG edge refraction (Chromium only): needs the live blur, see lib/glassBackdrop.ts
   /** what the panels are made of (lib/glassBackdrop.ts) */
   material: Material;
-  /** app shell layout: top bar, left sidebar, compact left icon rail, or right sidebar */
+  /** Position and density of the main navigation. */
   layout: AppLayout;
   performance: boolean; // no blur, no refraction, no animations
   /** how one tab turns into another (lib/pageAnim.ts) */
@@ -198,6 +198,7 @@ export const useUi = create<UiState>()(
       merge: (persisted, current) => keepUnchanged({
         ...current,
         ...(persisted as Partial<UiState>),
+        layout: resolveLayout((persisted as Partial<UiState>)?.layout ?? current.layout),
         overlay: { ...current.overlay, ...((persisted as Partial<UiState>)?.overlay ?? {}) },
         banner: { ...current.banner, ...((persisted as Partial<UiState>)?.banner ?? {}) },
         fx: { ...current.fx, ...((persisted as Partial<UiState>)?.fx ?? {}) },

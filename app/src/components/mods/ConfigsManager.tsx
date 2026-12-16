@@ -314,7 +314,7 @@ export function ConfigsManager() {
             <div>
               <h2>Конфиги аккаунтов Dota 2</h2>
               <p className="muted small">
-                Сохрани конфиг с основного аккаунта (бинды, настройки игры, графика, autoexec) и переноси на любые аккаунты Steam — вручную или автоматически при смене аккаунта.
+                Сохраняй бинды, графику, настройки игры и autoexec. Применяй их к другим аккаунтам Steam вручную или при входе.
               </p>
             </div>
           </div>
@@ -325,7 +325,7 @@ export function ConfigsManager() {
             </span>
             <span className={`cfg__pill ${data.dota_running ? 'is-warn' : 'is-ok'}`}>
               <span className="cfg__dot" />
-              {data.dota_running ? 'Dota 2 запущена — закрой перед записью' : 'Dota 2 закрыта — можно записывать'}
+              {data.dota_running ? 'Закрой Dota 2 перед записью' : 'Dota 2 закрыта'}
             </span>
             <button className="btn btn--sm btn--ghost" onClick={() => void q.refetch()} title="Пересканировать папки Steam">
               <Ti icon={RefreshCw} />
@@ -341,8 +341,8 @@ export function ConfigsManager() {
               onChange={(auto_switch) => autoMut.mutate({ auto_switch })}
               label={
                 <span className="cfg__auto-label">
-                  <b>Авто-конфиг при смене аккаунта</b>
-                  <small className="muted">Следит за активным аккаунтом Steam и включает его конфиг, пока Дота закрыта</small>
+                  <b>Конфиг при смене аккаунта</b>
+                  <small className="muted">Применять профиль Steam, когда Dota 2 закрыта</small>
                 </span>
               }
             />
@@ -354,14 +354,14 @@ export function ConfigsManager() {
               label={
                 <span className="cfg__auto-label">
                   <b>Параметры запуска Steam</b>
-                  <small className="muted">Флаги запуска Доты (-novid, -high, +fps_max, -language russian…)</small>
+                  <small className="muted">Показать редактор параметров Dota 2</small>
                 </span>
               }
             />
           </div>
           <div className="cfg__auto-controls">
             <label className="cfg__select-wrap">
-              <span className="small muted">По умолчанию (если не привязан свой):</span>
+              <span className="small muted">Если профиль не назначен</span>
               <select
                 className="input cfg__select"
                 value={data.default_profile ?? ''}
@@ -382,7 +382,7 @@ export function ConfigsManager() {
               title="Проверить активный аккаунт и применить его конфиг прямо сейчас"
             >
               <Ti icon={Sparkles} />
-              {syncMut.isPending ? 'Применяю…' : 'Синхронизировать'}
+              {syncMut.isPending ? 'Применяю…' : 'Применить сейчас'}
             </button>
           </div>
         </div>
@@ -407,6 +407,7 @@ export function ConfigsManager() {
         {notice && (
           <motion.div
             key="notice"
+            role={notice.kind === 'err' ? 'alert' : 'status'}
             className={`cfg__banner ${notice.kind === 'err' ? 'cfg__banner--err' : 'cfg__banner--ok'}`}
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -448,7 +449,7 @@ export function ConfigsManager() {
       </AnimatePresence>
 
       {/* Sub-tabs: «Мои конфиги» vs «Автоконфиги» (daily automatic snapshots) */}
-      <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+      <div className="cfg__tabs">
         <Segmented
           value={subTab}
           onChange={(v) => setSubTab(v as 'my' | 'daily')}
@@ -461,8 +462,8 @@ export function ConfigsManager() {
 
       {subTab === 'daily' ? (
         <section className="cfg__daily">
-          <div className="cfg__auto-card glass glass--inset" style={{ marginBottom: 14 }}>
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div className="cfg__auto-card glass glass--inset">
+            <div className="row">
               <Toggle
                 on={data.auto_backup_enabled !== false}
                 onChange={(enabled) => dailySettingsMut.mutate({ enabled })}
@@ -470,7 +471,7 @@ export function ConfigsManager() {
                   <span className="cfg__auto-label">
                     <b>Ежедневные автоконфиги</b>
                     <small className="muted">
-                      Раз в день сохраняет настройки твоих аккаунтов (пока Дота закрыта), чтобы всегда можно было откатиться. Свои профили во вкладке «Мои конфиги» никогда не удаляются.
+                      Раз в день, пока Dota 2 закрыта. Очистка старых снимков не затронет «Мои конфиги».
                     </small>
                   </span>
                 }
@@ -484,8 +485,8 @@ export function ConfigsManager() {
                 {dailyCaptureMut.isPending ? 'Сохраняю…' : 'Сделать снимок сейчас'}
               </button>
             </div>
-            <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
-              <span className="small muted">Хранить автоконфиги (старые удаляются сами):</span>
+            <div className="row">
+              <span className="small muted">Срок хранения снимков</span>
               <Segmented
                 small
                 value={String(data.auto_backup_days ?? 14)}
@@ -499,6 +500,7 @@ export function ConfigsManager() {
               {dotaAccounts.length > 1 && (
                 <select
                   className="input cfg__select"
+                  aria-label="Фильтр снимков по аккаунту"
                   style={{ maxWidth: 220, marginLeft: 'auto' }}
                   value={dailyAccFilter === 'all' ? 'all' : String(dailyAccFilter)}
                   onChange={(e) => setDailyAccFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
@@ -516,7 +518,7 @@ export function ConfigsManager() {
 
           {!filteredDaily.length ? (
             <Empty>
-              <b>Автоконфигов пока нет.</b> Нажми «Сделать снимок сейчас» — дальше программа будет автоматически сохранять копию настроек раз в день и сама чистить старые снимки.
+              Снимков пока нет. Нажми «Сделать снимок сейчас», чтобы сохранить текущие настройки.
             </Empty>
           ) : (
             <div className="cfg__cards">
@@ -531,6 +533,7 @@ export function ConfigsManager() {
                     <button
                       className="btn btn--sm btn--ghost"
                       title="Удалить этот автоконфиг"
+                      aria-label={`Удалить снимок ${snap.day} — ${accName(snap.account_id)}`}
                       disabled={dailyDelMut.isPending}
                       onClick={() => dailyDelMut.mutate({ account_id: snap.account_id, day: snap.day })}
                     >
@@ -780,7 +783,7 @@ export function ConfigsManager() {
       {/* Backups & History collapsible */}
       {(data.backups.length > 0 || data.history.length > 0) && (
         <div className="cfg__footer glass glass--inset">
-          <button className="cfg__footer-toggle" onClick={() => setShowBackups((v) => !v)}>
+          <button className="cfg__footer-toggle" aria-expanded={showBackups} onClick={() => setShowBackups((v) => !v)}>
             <span>
               <Ti icon={RotateCcw} />
               <b>Резервные копии ({data.backups.length}) и история ({data.history.length})</b>

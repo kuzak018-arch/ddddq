@@ -818,8 +818,8 @@ function Ratings({ onAnalyze }: { onAnalyze?: (id: number) => void }) {
           <svg viewBox={`0 0 ${W} ${H}`} className="mys__rating" preserveAspectRatio="none" role="img" aria-label="Рейтинг по матчам">
             <defs>
               <linearGradient id="mys-rating-grad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--accent, #7aa8ff)" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="var(--accent, #7aa8ff)" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.34" />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
               </linearGradient>
             </defs>
             <line x1="0" x2={W} y1={y(50)} y2={y(50)} className="mys__rating-mid" />

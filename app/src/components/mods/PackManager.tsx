@@ -80,17 +80,14 @@ export function PackManager() {
         </button>
       </div>
       <p className="hint">
-        Готовые моды Доты одним файлом <code>.vpk</code> (например, <code>pak01_dir.vpk</code> из мода) или архивом <code>.zip</code> с VPK
-        внутри — так их раздают, например, на <ExternalLink href="https://h6rd.github.io/Dota2PornFxWeb/">Dota2PornFx</ExternalLink> (скачай мод
-        там и добавь сюда; для себя это разрешено их лицензией). Файл кладётся в папку языка озвучки
+        Выбери один <code>.vpk</code> или <code>.zip</code> с модами до 1,5 ГБ, например из каталога <ExternalLink href="https://h6rd.github.io/Dota2PornFxWeb/">Dota2PornFx</ExternalLink>.
+        Моды устанавливаются в папку озвучки
         {s?.usable && s.language ? (
           <>
             {' '}
             <code>…\game\dota_{s.language}</code>
           </>
-        ) : null}{' '}
-        под свободным номером <code>pakNN_dir.vpk</code> — туда же, где лежит фон меню. Файлы Доты и чужие моды не трогаются, убрать можно в любой момент.
-        Многотомные моды (<code>_000.vpk</code>, <code>_001.vpk</code>…) не подойдут.
+        ) : null}. Новый ландшафт заменяет прежний. Многотомные архивы (<code>_000.vpk</code>, <code>_001.vpk</code>…) не подходят.
       </p>
       {block && <p className="warn small">{block}</p>}
       <input
@@ -130,13 +127,13 @@ export function PackManager() {
         </div>
       )}
       {cursor && (
-        <ul className="packs__list" style={{ marginBottom: packs.length ? 8 : 0 }}>
+        <ul className="packs__list">
           <li className="packs__row">
             <Ti icon={FileArchive} />
             <div>
               <b>
                 {cursor.name}
-                <span className="pill pill--gold" style={{ marginLeft: 8 }}>
+                <span className="pill">
                   Курсор · resource/cursor
                 </span>
               </b>
@@ -166,7 +163,7 @@ export function PackManager() {
                 <b>
                   {p.name}
                   {(p.kind === 'map' || p.kind === 'terrain' || p.is_terrain) && (
-                    <span className="pill pill--gold" style={{ marginLeft: 8 }}>
+                    <span className="pill">
                       {p.kind === 'map' ? 'Ландшафт · maps/dota.vpk' : 'Ландшафт'}
                     </span>
                   )}
@@ -250,16 +247,17 @@ function ModProfilesSection({ block, hasAnyMod }: { block: string | null; hasAny
       <div className="panel__head panel__head--wrap">
         <h3>
           <Ti icon={Layers} />
-          Профили модов в 1 клик
+          Профили модов
         </h3>
-        <span className="small muted">Сохраняй наборы VPK + фона + шрифта и переключай одной кнопкой</span>
+        <span className="small muted">Сохрани VPK, фон и шрифт в один набор</span>
       </div>
       <div className="mod-profiles__save">
         <input
           className="input"
           value={name}
           maxLength={60}
-          placeholder="Например: Зима + шрифт, Максимум FPS…"
+          aria-label="Название профиля модов"
+          placeholder="Название профиля"
           onChange={(e) => setName(e.target.value)}
         />
         <button
@@ -269,11 +267,13 @@ function ModProfilesSection({ block, hasAnyMod }: { block: string | null; hasAny
           title={hasAnyMod ? 'Сохранить текущие установленные моды в профиль' : 'Сначала установи хотя бы один мод'}
           onClick={() => save.mutate()}
         >
-          {save.isPending ? 'Сохраняю…' : 'Сохранить текущие'}
+          {save.isPending ? 'Сохраняю…' : 'Сохранить набор'}
         </button>
       </div>
       {notice && <p className="small c-good"><Ti icon={Check} /> {notice}</p>}
       {save.error && <ErrorBox error={save.error} />}
+      {q.error && <ErrorBox error={q.error} />}
+      {apply.data?.errors.map((error) => <p key={error} className="warn small">{error}</p>)}
       {apply.error && <ErrorBox error={apply.error} />}
       {del.error && <ErrorBox error={del.error} />}
       {profiles.length > 0 ? (
@@ -303,6 +303,7 @@ function ModProfilesSection({ block, hasAnyMod }: { block: string | null; hasAny
                   type="button"
                   className="btn btn--sm btn--ghost"
                   title="Удалить профиль"
+                  aria-label={`Удалить профиль «${p.name}»`}
                   disabled={del.isPending}
                   onClick={() => del.mutate(p.id)}
                 >
@@ -312,9 +313,7 @@ function ModProfilesSection({ block, hasAnyMod }: { block: string | null; hasAny
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="small muted">Сохранённых профилей пока нет.</p>
-      )}
+      ) : !q.error && <p className="small muted">{q.isPending ? 'Загружаю профили…' : 'Сохранённых профилей пока нет.'}</p>}
     </section>
   );
 }

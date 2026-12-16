@@ -7,7 +7,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { Clock, Download, FileArchive, Image, LayoutGrid, Settings, Store, Type } from '../components/glyphs';
+import { Clock, Download, FileArchive, Image, LayoutGrid, RotateCcw, RotateCw, Settings, Store, Trash2, Type } from '../components/glyphs';
 import { useState } from 'react';
 
 import { api } from '../api/client';
@@ -28,6 +28,7 @@ import { FontBuilder } from '../components/mods/FontBuilder';
 import { ModsGate, SafeModeBar } from '../components/mods/ModsGate';
 import { PackManager } from '../components/mods/PackManager';
 import { useUi } from '../state/ui';
+import { useCalmMotion } from '../lib/useCalmMotion';
 import { CANVAS_W, SLOW_CATEGORIES } from '../lib/grid/dota';
 import { categoryCount, emptyGrid, newGroup, newId, type ArtItem, type Grid, type TextItem } from '../lib/grid/doc';
 import { layoutGroups } from '../lib/grid/layout';
@@ -50,18 +51,22 @@ function GridEditor() {
   const [art, setArt] = useState<{ kind: ArtKind; editing: ArtItem | null } | null>(null);
   const [adding, setAdding] = useState(false);
   const [buildingPersonal, setBuildingPersonal] = useState(false);
+  const [personalError, setPersonalError] = useState<Error | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const count = categoryCount(grid);
 
   const buildPersonalGrid = async () => {
     setBuildingPersonal(true);
+    setPersonalError(null);
     try {
       const res = await api<{ grids: TemplatePreview[] }>('/hero-grids');
       const personal = res.grids.find((t) => t.id === 'personal' && t.heroes) ?? res.grids.find((t) => t.id === 'pool' && t.heroes) ?? res.grids.find((t) => t.heroes);
       if (personal) {
         const cats = personal.categories.filter((c) => c.heroes.length);
         addGrids([{ ...emptyGrid(personal.name), items: layoutGroups(cats) }]);
-      }
+      } else setPersonalError(new Error('Для готовой сетки пока нет данных. Добавь группу вручную.'));
+    } catch (error) {
+      setPersonalError(error instanceof Error ? error : new Error('Не удалось собрать сетку. Попробуй ещё раз.'));
     } finally {
       setBuildingPersonal(false);
     }
@@ -88,12 +93,14 @@ function GridEditor() {
   return (
     <>
       <Panel className="geditor">
+        <div className="gdocs">
         <div className="gtabs">
           {grids.map((g) =>
             renaming === g.id ? (
               <input
                 key={g.id}
                 className="input gtabs__rename"
+                aria-label="Название сетки"
                 autoFocus
                 defaultValue={g.name}
                 maxLength={60}
@@ -113,15 +120,23 @@ function GridEditor() {
                 className={`gtabs__tab ${g.id === grid.id ? 'is-on' : ''} ${g.game ? '' : 'is-off'}`}
                 onClick={() => (edit((d) => ({ ...d, active: g.id })), select(null))}
                 onDoubleClick={() => setRenaming(g.id)}
-                title="Двойной щелчок — переименовать"
+                aria-pressed={g.id === grid.id}
+                title={`${g.name} · Двойной щелчок — переименовать`}
               >
                 {g.name}
               </button>
             ),
           )}
-          <button className="btn btn--sm btn--ghost" onClick={() => setAdding(true)}>
-            + Сетка
+        </div>
+        <button className="btn btn--sm btn--ghost" onClick={() => setAdding(true)}>+ Сетка</button>
+        <div className="gdocs__actions" role="group" aria-label="Текущая сетка">
+          <Toggle on={grid.game} onChange={(on) => edit((d) => ({ ...d, grids: d.grids.map((g) => (g.id === grid.id ? { ...g, game: on } : g)) }))} label="В Доту" />
+          <button className="btn btn--sm btn--ghost" onClick={() => setRenaming(grid.id)}>Переименовать</button>
+          <button className="btn btn--sm btn--ghost" onClick={duplicate}>Копия</button>
+          <button className="btn btn--sm btn--ghost" onClick={() => removeGrid(grid.id)} aria-label="Удалить сетку" title="Удалить сетку из редактора (Ctrl+Z вернёт)">
+            <Ti icon={Trash2} />
           </button>
+        </div>
         </div>
 
         <div className="gtools">
@@ -145,33 +160,22 @@ function GridEditor() {
           >
             {buildingPersonal ? 'Собираю…' : 'Сетка под меня'}
           </button>
-          <span className="gtools__sep" />
-          <button className="btn btn--sm btn--ghost" onClick={undo} disabled={!canUndo} title="Ctrl+Z">
-            Отменить
-          </button>
-          <button className="btn btn--sm btn--ghost" onClick={redo} disabled={!canRedo} title="Ctrl+Y">
-            Повторить
-          </button>
           <span className="gtools__grow" />
-          <Toggle on={grid.game} onChange={(on) => edit((d) => ({ ...d, grids: d.grids.map((g) => (g.id === grid.id ? { ...g, game: on } : g)) }))} label="В Доту" />
-          <button className="btn btn--sm btn--ghost" onClick={() => setRenaming(grid.id)}>
-            Переименовать
+          <button className="btn btn--sm btn--ghost" onClick={undo} disabled={!canUndo} aria-label="Отменить" title="Отменить (Ctrl+Z)">
+            <Ti icon={RotateCcw} />
           </button>
-          <button className="btn btn--sm btn--ghost" onClick={duplicate}>
-            Копия
-          </button>
-          <button className="btn btn--sm btn--ghost" onClick={() => removeGrid(grid.id)} title="Удалить сетку из редактора (Ctrl+Z вернёт)">
-            Удалить
+          <button className="btn btn--sm btn--ghost" onClick={redo} disabled={!canRedo} aria-label="Повторить" title="Повторить (Ctrl+Y)">
+            <Ti icon={RotateCw} />
           </button>
         </div>
+        {personalError && <ErrorBox error={personalError} />}
 
         <div className="geditor__main">
           <div className="geditor__canvas">
             <GridCanvas />
             <p className={`small ${count > SLOW_CATEGORIES ? 'warn' : 'muted'}`}>
               {count} {plural(count, 'категория', 'категории', 'категорий')}
-              {count > SLOW_CATEGORIES ? ` — больше ${SLOW_CATEGORIES}, Дота может тормозить на экране героев` : ''}. Сетка 1193×593 — как на экране героев Доты;
-              подписи и арт стоят по ширинам шрифта игры.
+              {count > SLOW_CATEGORIES ? ` — больше ${SLOW_CATEGORIES}, Дота может тормозить на экране героев` : ''} · Холст 1193 × 593
             </p>
           </div>
           <GridSide onEditArt={(id) => setArt({ kind: (grid.items.find((i) => i.id === id) as ArtItem).source.kind, editing: grid.items.find((i) => i.id === id) as ArtItem })} />
@@ -188,6 +192,7 @@ function GridEditor() {
 
 export function GridsPage() {
   const tab = useUi((s) => s.lookTab);
+  const calm = useCalmMotion();
   const set = useUi((s) => s.set);
   return (
     <div className="grids-page">
@@ -216,7 +221,7 @@ export function GridsPage() {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: calm ? 0 : 0.14, ease: [0.22, 1, 0.36, 1] }}
         >
           {tab === 'grids' ? (
             <GridEditor />

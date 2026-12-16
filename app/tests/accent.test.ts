@@ -20,6 +20,26 @@ test('computeAccentTokens keeps bright colors readable in light theme and sets c
   assert.ok(lr < dr - 40, `expected light theme to deepen bright silver (${dr} -> ${lr})`);
 
   const cobalt = computeAccentTokens('#4c8dff', false);
-  assert.equal(cobalt.ink, '#ffffff');
+  assert.equal(cobalt.accent, DEFAULT_ACCENT);
   assert.ok(APP_ACCENTS.length >= 8);
+});
+
+function luminance(hex: string) {
+  const [r, g, b] = hexToRgb(hex).map(c => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+test('preset and custom colors contrast with the glass and their own labels', () => {
+  for (const raw of [...APP_ACCENTS.map(a => a.hex), '#000', '#fff', '#0000ff', '#303030', '#777777']) {
+    for (const light of [false, true]) {
+      const { accent, ink } = computeAccentTokens(raw, light);
+      for (const bg of [ink, light ? '#eef0f4' : '#202634']) {
+        const [lo, hi] = [luminance(bg), luminance(accent)].sort((a, b) => a - b);
+        assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `${raw}: ${accent} on ${bg}`);
+      }
+    }
+  }
 });

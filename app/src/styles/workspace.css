@@ -1,0 +1,172 @@
+/* The window can lose an entire sidebar of usable width. Query the panel that
+   owns the content, so changing navigation needs no resize handler. */
+.app__main { container: workspace / inline-size; }
+.app .btn--icon { flex: none; padding: 0; width: 36px; }
+.app .btn--icon .ti { margin: 0; }
+.app .btn--icon.btn--sm { width: 30px; }
+.app .round-btn.is-active { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.app .posnav__btn.is-on { color: var(--accent-ink); }
+.app :is(.settings-nav__search, .accent-custom):focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.app .settings-nav__item.is-on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-rim); }
+.settings-nav__item.is-on .ti { color: var(--accent); }
+.layout-wire--floating { flex-direction: column-reverse; }
+.layout-wire--floating .layout-wire__nav {
+  align-self: center;
+  justify-content: center;
+  width: 64%;
+  padding: 3px;
+  border-radius: 6px;
+}
+.layout-wire--floating .layout-wire__nav i { width: 18%; height: 4px; }
+.app--floating .sidenav {
+  margin: 0 auto 12px;
+  padding: 6px;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+}
+.app--floating .sidenav__list { flex: none; flex-direction: row; align-items: center; gap: 4px; }
+.app--floating .sidenav__item { width: auto; height: 40px; }
+.app--floating .sidenav__sep { width: 1px; height: 24px; margin: 0 4px; }
+.app--floating .app__body { padding-bottom: 12px; }
+.slimbar__left {
+  padding-right: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-solid);
+}
+.slimbar .slimbar__crumb { text-shadow: none; }
+.app--left .slimbar__patch, .app--right .slimbar__patch { display: none; }
+.app--floating .slimbar { min-height: 54px; }
+.app--compact .sidenav__list { flex: 0 1 auto; }
+.app--compact .sidenav__foot { margin-top: auto; }
+@media (max-height: 760px) {
+  .sidenav--rail { padding-block: 10px; gap: 6px; }
+  .sidenav--rail .sidenav__item { height: 38px; }
+  .sidenav--rail .sidenav__sep { margin-block: 2px; }
+}
+@media (max-width: 1240px) {
+  .app { --gutter: 12px; }
+  .topbar { gap: 8px; grid-template-columns: minmax(124px, 1fr) auto minmax(max-content, 1fr); }
+  .topbar__right, .topbar__brand { gap: 6px; }
+  .tabs__item { padding-inline: 12px; }
+  .app--left .sidenav, .app--right .sidenav { width: 206px; }
+  .sidenav__title b { font-size: 13px; }
+}
+
+/* Preserve the five slots even at minimum window height. Only the list of
+   explanations scrolls under the dial. Change the side stack as a unit. */
+.dr-team > .panel__body, .dr-win > .panel__body { padding: 12px 16px; gap: 6px; }
+.dr-team__rows { gap: 4px; }
+.dr-team .dr-row { min-height: 36px; padding-block: 2px; }
+.dr-row__text { line-height: 1.22; }
+.dr-win__search { align-items: center; }
+.dr-win__search .btn--icon { height: 40px; width: 40px; }
+.dr-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.dr-reasons .term { flex: none; padding: 5px 8px; }
+.dr-reasons .term__text { white-space: normal; overflow-wrap: anywhere; }
+.dr-reasons li:has(.dr-reasons__more) { text-align: center; }
+.dr-win .ring-wrap { gap: 4px; margin-block: 0 2px; }
+.dr-win .ring { width: clamp(110px, 15vh, 156px); }
+.dr-win .ring__num { font-size: clamp(22px, 3.1vh, 32px); }
+.dr-win .ring__text span { font-size: clamp(9px, 1.15vh, 11px); }
+.dr-win .ring__verdict { letter-spacing: 0.02em; text-transform: none; font-size: 11px; }
+.dr-picks { container: picks / inline-size; }
+.dr-picks > .panel__body { padding: 16px; gap: 8px; }
+.dr-picks .panel__head { gap: 4px 12px; }
+.dr-picks .panel__head h2 { font-size: 16px; }
+.picks__row:focus-within { background: var(--accent-soft); }
+.picks .picks__reason { max-width: 100%; margin: 2px 0; white-space: normal; overflow-wrap: anywhere; }
+.picks__reason small { flex: none; }
+.dr-bans { scrollbar-width: thin; }
+.dr-bans .ban-pill { height: 26px; }
+@container workspace (max-width: 1000px) {
+  .dr__top, .dr__bottom, .dr { gap: 10px; }
+  .dr-team > .panel__body, .dr-win > .panel__body { padding-inline: 12px; }
+  .dr__side .panel__body { padding: 12px 14px; }
+  .dr-row { gap: 8px; }
+  .dr-bans { gap: 4px; }
+  .ban-pill--advice { padding: 0; }
+  .ban-pill--advice > span:not(.hero-icon) { display: none; }
+  .dr-reasons .term__heroes .hero-icon { width: 24px; }
+  .dr-reasons .term { gap: 6px; font-size: 12px; }
+  .profile__pool .panel__head .segmented { border-radius: 16px; }
+  .profile__pool .segmented__opt { padding-inline: 8px; }
+  .pro { gap: 12px; }
+  .pro__tiles { gap: 6px; }
+  .pro__tile { padding: 8px 10px; }
+  .settings-nav { padding-inline: 8px; }
+  .settings-nav__item { gap: 8px; padding: 10px 8px; }
+  .settings-section .segmented { max-width: 100%; flex-wrap: wrap; border-radius: 16px; }
+}
+@container picks (max-width: 880px) {
+  .picks, .picks tbody { display: block; width: 100%; }
+  .picks thead { display: none; }
+  .picks .picks__row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 10px 6px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .picks .picks__row td { padding: 0; border: 0; white-space: normal; width: auto; min-width: 0; }
+  .picks .picks__row .picks__n { box-shadow: none; }
+  .picks .picks__hero { white-space: normal; gap: 6px; flex-wrap: wrap; }
+  .picks .picks__row td[data-label] { grid-row: 2; font-size: 11.5px; }
+  .picks td[data-label]::before { content: attr(data-label) ' '; color: var(--text-2); font-family: var(--font); }
+  .picks .picks__row td:nth-child(4) { grid-column: 2; }
+  .picks .picks__row .picks__acts { grid-row: 1; grid-column: 4; white-space: nowrap; }
+  .picks .picks__row .picks__why { grid-column: 2 / -1; max-width: none; display: flex; flex-wrap: wrap; gap: 4px; }
+  .picks .picks__reason { padding: 2px 6px; margin: 0; }
+  .picks__acts .btn { padding-inline: 8px; }
+  .picks__acts .ti { margin: 0; }
+  .picks__win-cell { flex-direction: column; align-items: flex-end; gap: 0; }
+  .picks__win-cell b { font-size: 14px; }
+  .picks__win-cell small { font-size: 11px; }
+}
+
+/* Rank filters and the personal report remain usable inside split panes. */
+.meta .meta__filters { justify-content: flex-start; gap: 8px; }
+.meta__filters .segmented { flex-wrap: wrap; max-width: 100%; border-radius: 18px; }
+.meta__filters .segmented__opt { padding-inline: 10px; }
+.meta .tier__hero { border: 0; color: inherit; background: transparent; font: inherit; transition: background-color 140ms var(--ease-out); }
+.meta .tier__hero:hover, .meta .tier__hero:hover img { transform: none; }
+.meta .tier__label { width: 44px; height: 44px; font-size: 20px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 28%); }
+.meta .meta__hero-cell { color: inherit; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.meta .is-sorted .sort-label { color: var(--accent); }
+.meta__info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.meta .table-wrap, .myh__scroll { overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
+.profile__pool { min-width: 0; container: report / inline-size; }
+.mmr-audit .mmr-audit__kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+.mmr-kpi > b { font: 700 18px/1.25 var(--font); }
+.mmr-kpi > span, .mmr-kpi > small { color: var(--text-2); }
+.mmr-audit .mmr-audit__cols { grid-template-columns: repeat(auto-fit, minmax(min(100%, 288px), 1fr)); }
+.mmr-audit .mmr-audit__hname { white-space: normal; overflow-wrap: anywhere; }
+.myh__table .mys__hero { white-space: normal; min-width: 112px; }
+.myh__table tr:focus-within { box-shadow: inset 0 0 0 2px var(--accent-rim); }
+@container report (max-width: 680px) {
+  .profile__pool > .panel__body { padding: 14px; }
+  .profile__pool .panel__head .segmented:first-child { display: grid; width: 100%; grid-template-columns: repeat(2, 1fr); border-radius: 18px; }
+  .mmr-audit { padding: 12px; }
+  .mmr-audit .mmr-audit__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container report (max-width: 960px) {
+  .myh__table :is(td, th) { padding-inline: 6px; font-size: 12px; }
+  .myh__table td:first-child { white-space: normal; max-width: 90px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel__body { scroll-behavior: auto; }
+}
+.perf .panel__body { scroll-behavior: auto; }

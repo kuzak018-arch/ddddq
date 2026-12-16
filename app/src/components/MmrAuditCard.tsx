@@ -3,7 +3,7 @@
  * 50–150 ranked matches to expose real hero leaks, climbing heroes, death discipline,
  * early-vs-late winrate, and time-of-day winrate. Zero generic fluff.
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { api } from '../api/client';
@@ -56,24 +56,25 @@ export function MmrAuditCard() {
   const [limit, setLimit] = useState<number>(80);
   const openHero = useUi((s) => s.openHero);
   const q = useQuery({
-    queryKey: ['me-audit', limit],
+    queryKey: ['me', 'audit', limit],
+    placeholderData: keepPreviousData,
     queryFn: () => api<AuditData>(`/me/audit?limit=${limit}`),
     staleTime: 60_000,
     retry: false,
   });
 
   const d = q.data;
-  if (!d || !d.available) return null;
+  if (!d) return q.isError ? <button className="btn btn--sm" onClick={() => void q.refetch()}>Повторить загрузку аудита MMR</button> : null;
 
   return (
-    <section className="mmr-audit glass glass--inset">
+    <section className="mmr-audit glass glass--inset" aria-busy={q.isFetching}>
       <div className="mmr-audit__head">
         <div>
           <h3>
             <Ti icon={Activity} />
             Разбор ошибок и утечек MMR
           </h3>
-          <p className="small muted">Честная сводка по твоим ранговым играм</p>
+          <p className="small muted">{q.isFetching ? 'Обновляю выборку…' : 'Рейтинговые матчи'}</p>
         </div>
         <Segmented
           small
@@ -87,6 +88,9 @@ export function MmrAuditCard() {
         />
       </div>
 
+      {!d.available ? (
+        <p className="muted small">{d.reason || 'Для разбора пока мало матчей.'}</p>
+      ) : <>
       <div className="mmr-audit__kpis">
         <div className="mmr-kpi">
           <span>Счёт</span>
@@ -111,7 +115,7 @@ export function MmrAuditCard() {
         <div className="mmr-kpi">
           <span>Смерти в среднем</span>
           <b>
-            <span className="c-good">{d.avg_deaths_win}</span> / <span className="c-bad">{d.avg_deaths_loss}</span>
+            <span className="c-good">{d.avg_deaths_win ?? '—'}</span> / <span className="c-bad">{d.avg_deaths_loss ?? '—'}</span>
           </b>
           <small className="muted">победы / поражения</small>
         </div>
@@ -137,14 +141,14 @@ export function MmrAuditCard() {
             </span>
             <ul className="mmr-audit__heroes">
               {d.climbers.map((h) => (
-                <li key={h.hero} onClick={() => openHero(h.hero)}>
+                <li key={h.hero}><button type="button" onClick={() => openHero(h.hero)}>
                   <HeroIcon id={h.hero} size="xs" />
                   <span className="mmr-audit__hname">{h.name}</span>
                   <small className="muted">
                     {h.wins}W–{h.games - h.wins}L ({Math.round(h.wr * 100)}%)
                   </small>
                   <b className="c-good">+{h.mmr_est}</b>
-                </li>
+                </button></li>
               ))}
             </ul>
           </div>
@@ -157,14 +161,14 @@ export function MmrAuditCard() {
             </span>
             <ul className="mmr-audit__heroes">
               {d.leakers.map((h) => (
-                <li key={h.hero} onClick={() => openHero(h.hero)}>
+                <li key={h.hero}><button type="button" onClick={() => openHero(h.hero)}>
                   <HeroIcon id={h.hero} size="xs" />
                   <span className="mmr-audit__hname">{h.name}</span>
                   <small className="muted">
                     {h.wins}W–{h.games - h.wins}L ({Math.round(h.wr * 100)}%)
                   </small>
                   <b className="c-bad">{h.mmr_est}</b>
-                </li>
+                </button></li>
               ))}
             </ul>
           </div>
@@ -205,6 +209,7 @@ export function MmrAuditCard() {
           </div>
         )}
       </div>
+      </>}
     </section>
   );
 }

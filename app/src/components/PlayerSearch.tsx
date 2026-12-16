@@ -572,8 +572,8 @@ function PlayerPerfChart({
     <svg viewBox={`0 0 ${W} ${H}`} className="mys__rating psearch__chart" preserveAspectRatio="none" role="img" aria-label="График формы игрока">
       <defs>
         <linearGradient id="ps-perf-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--accent, #7aa8ff)" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="var(--accent, #7aa8ff)" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
         </linearGradient>
       </defs>
       <line x1="0" x2={W} y1={mid} y2={mid} className="mys__rating-mid" />

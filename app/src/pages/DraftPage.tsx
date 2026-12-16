@@ -17,6 +17,7 @@ import { IconReset, Ti } from '../components/Icons';
 import { LaneCard, LaneView } from '../components/LaneView';
 import { Sheet } from '../components/Sheet';
 import { AnimatedPercent, ErrorBox, fmtPct, fmtSigned, HeroIcon, ItemIcon, Loading, TermLine } from '../components/ui';
+import { useCalmMotion } from '../lib/useCalmMotion';
 import { assignPositions } from '../lib/positions';
 import { MAX_BANS, picked, useDraft, type Slot } from '../state/draft';
 import { useUi } from '../state/ui';
@@ -211,6 +212,7 @@ function TeamPanel({ team, pos, req }: { team: 'ally' | 'enemy'; pos: number; re
             <button
               key={i}
               className={`dr-row ${focus ? 'is-focus' : ''} ${h ? 'is-filled' : ''} ${mine ? 'is-mine' : ''}`}
+              aria-pressed={focus}
               onClick={() => d.setFocus({ team, index: i })}
               onDoubleClick={() => h && openHero(h)}
               onContextMenu={(e) => {
@@ -342,7 +344,7 @@ function WinPanel({ req, search, taken }: { req: DraftRequest; search: React.Ref
           ref={search}
           unavailable={taken}
           hint="/"
-          placeholder="Герой: «ам», «пудж», «вр»…"
+          placeholder="Найти героя"
           onPick={(h, m) => (m.shift ? d.placeIn('enemy', h.id) : m.alt ? d.placeIn('ban', h.id) : d.place(h.id))}
         />
         <button className="btn btn--icon" onClick={d.reset} title="Очистить драфт (Ctrl+Backspace)" aria-label="Очистить драфт">
@@ -356,16 +358,16 @@ function WinPanel({ req, search, taken }: { req: DraftRequest; search: React.Ref
           Добавь героев: Enter — в выбранный слот, Shift+Enter — врагам, Alt+Enter — в баны. Здесь появится разбор.
         </p>
       ) : (
-        <div className="dr-reasons">
+        <ul className="dr-reasons">
           {terms.slice(0, all ? undefined : MAIN_REASONS).map((t, i) => (
             <TermLine key={i} t={t} />
           ))}
           {terms.length > MAIN_REASONS && (
-            <button className="dr-reasons__more" onClick={() => setAll((v) => !v)}>
+            <li><button className="dr-reasons__more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
               {all ? 'Свернуть' : `Все причины (${terms.length})`}
-            </button>
+            </button></li>
           )}
-        </div>
+        </ul>
       )}
     </Panel>
   );
@@ -373,12 +375,13 @@ function WinPanel({ req, search, taken }: { req: DraftRequest; search: React.Ref
 
 /** The win chance as a precision dial: Radiant emerald is us, Dire crimson the enemy, verdict pill cleanly below. */
 function Ring({ p }: { p: number }) {
+  const calm = useCalmMotion();
   const r = 72;
   const c = 2 * Math.PI * r;
   const verdict = p >= 0.54 ? 'Преимущество' : p <= 0.46 ? 'Сложный драфт' : 'Равный драфт';
   const verdictCls = p >= 0.54 ? 'is-good' : p <= 0.46 ? 'is-bad' : '';
   return (
-    <div className="ring-wrap" title={`Шанс на победу ${fmtPct(p)}`}>
+    <div className="ring-wrap" role="meter" aria-label="Шанс на победу" aria-valuenow={Math.round(p * 100)} aria-valuemin={0} aria-valuemax={100} title={`Шанс на победу ${fmtPct(p)}`}>
       <div className="ring">
         <svg viewBox="0 0 170 170" aria-hidden>
           <defs>
@@ -403,11 +406,11 @@ function Ring({ p }: { p: number }) {
             strokeDasharray={c}
             initial={false}
             animate={{ strokeDashoffset: c * (1 - p) }}
-            transition={{ type: 'spring', stiffness: 120, damping: 22 }}
+            transition={calm ? { duration: 0 } : { type: 'spring', stiffness: 120, damping: 22 }}
           />
         </svg>
         <div className="ring__text">
-          <AnimatedPercent value={p} className="ring__num" digits={0} />
+          {calm ? <div className="ring__num">{fmtPct(p, 0)}</div> : <AnimatedPercent value={p} className="ring__num" digits={0} />}
           <span>шанс на победу</span>
         </div>
       </div>
@@ -477,7 +480,7 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
       <div className="panel__head panel__head--wrap">
         <h2>
           <Ti icon={Sparkles} />
-          Кого взять на pos {req.pos} {req.pos ? <RoleIcon pos={req.pos} size={18} className="h-role" /> : null}
+          Пики на {req.pos}-ю позицию {req.pos ? <RoleIcon pos={req.pos} size={18} className="h-role" /> : null}
         </h2>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <label className="check" title="Показывать рекомендации только из твоего личного пула на эту роль">
@@ -617,11 +620,11 @@ function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero:
                   <small className={r.delta >= 0 ? 'c-good' : 'c-bad'}>{fmtSigned(r.delta * 100)}</small>
                 </span>
               </td>
-              <td className={r.meta_wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.meta_wr)}</td>
-              <td>{fmtPct(r.pos_share, 0)}</td>
-              <td className="muted">{fmtPct(r.pick_rate, 0)}</td>
+              <td data-label="Мета" className={r.meta_wr >= 0.5 ? 'c-good' : 'c-bad'}>{fmtPct(r.meta_wr)}</td>
+              <td data-label="На позиции">{fmtPct(r.pos_share, 0)}</td>
+              <td data-label="Пик" className="muted">{fmtPct(r.pick_rate, 0)}</td>
               <td className="picks__why">
-                {r.composition && <span className="picks__reason">{r.composition}</span>}
+                {r.composition && <span className="picks__reason" title={r.composition}>{r.composition}</span>}
                 {plus.length ? plus.slice(0, r.composition ? 1 : 2).map((t, k) => (
                   <span key={k} className="picks__reason" title={t.text}>
                     {mainReason([t], name)} <small className="c-good">{fmtSigned(t.pct)}%</small>
@@ -635,6 +638,7 @@ function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero:
                     e.stopPropagation();
                     onPick(r.hero);
                   }}
+                  aria-label={`Взять ${name}`}
                   title="Взять в нашу команду"
                 >
                   Взять

@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
@@ -26,6 +26,7 @@ import { Check } from '../components/glyphs';
 import { IconClose } from '../components/Icons';
 import { LaneView } from '../components/LaneView';
 import { fmtPct, fmtSigned, HeroIcon, ItemIcon, plural } from '../components/ui';
+import { overlayPicks } from '../lib/hud';
 import { orderStatBuild } from '../lib/buildOrder';
 import { onOverlayStatus, overlayStatus, setClickThrough, setOverlayEffect, showOverlay } from '../lib/overlay';
 import { applyAccent } from '../lib/accent';
@@ -50,7 +51,8 @@ export function OverlayApp() {
   const accent = useUi((s) => s.accent);
   const theme = useResolvedTheme(useUi((s) => s.theme));
   const phase = useDraft((s) => s.phase);
-  const perf = ov.autoPerf && phase === 'game';
+  const manualPerf = useUi((s) => s.performance);
+  const perf = manualPerf || (ov.autoPerf && phase === 'game');
   const search = useRef<HeroSearchHandle>(null);
   useSettingsFromOtherWindow();
   const fullSize = useRef(FULL);
@@ -87,16 +89,21 @@ export function OverlayApp() {
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
   useEffect(() => {
+    let frame = 0;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.code === 'KeyK') {
         e.preventDefault();
-        if (collapsedRef.current) void toggleCollapsed(false);
+        const focus = () => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => search.current?.focus());
+        };
         setMode('draft');
-        setTimeout(() => search.current?.focus(), 30);
+        if (collapsedRef.current) void toggleCollapsed(false).then(focus);
+        else focus();
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', onKey); };
   }, []);
 
   async function toggleCollapsed(on: boolean) {
@@ -117,7 +124,7 @@ export function OverlayApp() {
   const auto: Mode = ov.mode === 'auto' ? (phase === 'game' ? 'game' : 'draft') : ov.mode === 'build' ? 'game' : 'draft';
   const shown = mode ?? auto;
   return (
-    <>
+    <MotionConfig reducedMotion={perf ? 'always' : 'user'}>
       <WidgetsController />
       {collapsed ? (
         <div
@@ -134,9 +141,18 @@ export function OverlayApp() {
           style={{ opacity: ov.opacity }}
         >
       <header className="ov__head" data-tauri-drag-region>
-        <div className="ov-switch" role="tablist">
+        <div className="ov-switch" role="tablist" aria-label="Режим оверлея" onKeyDown={(e) => {
+          const tabs = Array.from(e.currentTarget.querySelectorAll('button'));
+          const i = tabs.indexOf(e.target as HTMLButtonElement);
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+            : e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : null;
+          if (next == null) return;
+          e.preventDefault();
+          tabs[next]?.focus();
+          tabs[next]?.click();
+        }}>
           {(['draft', 'game', 'enemies'] as Mode[]).map((m) => (
-            <button key={m} role="tab" className={`ov-switch__btn ${shown === m ? 'is-on' : ''}`} onClick={() => setMode(m)}>
+            <button key={m} role="tab" id={`ov-tab-${m}`} aria-selected={shown === m} aria-controls="ov-pane" tabIndex={shown === m ? 0 : -1} className={`ov-switch__btn ${shown === m ? 'is-on' : ''}`} onClick={() => setMode(m)}>
               {shown === m && <motion.span layoutId="ov-pill" className="ov-switch__pill" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
               <span title={m === 'game' ? 'Билд, план на игру и линия' : undefined}>{m === 'draft' ? 'Драфт' : m === 'game' ? 'Игра' : 'Враги'}</span>
             </button>
@@ -144,6 +160,8 @@ export function OverlayApp() {
         </div>
         <button
           className={`ov-round ${clickThrough ? 'is-on' : ''}`}
+          aria-pressed={clickThrough}
+          aria-label="Пропускать клики в игру"
           title={clickThrough ? `Клики проходят в игру · ${ov.interact} — управлять` : `Пропускать клики в игру (${ov.interact})`}
           onClick={() => setClickThrough(!clickThrough)}
         >
@@ -163,7 +181,7 @@ export function OverlayApp() {
         <div className="ov__body">
           <DisplayWarning />
           {shown !== 'draft' && <WinStripHere />}
-          <div key={shown} className="ov__pane">
+          <div key={shown} className="ov__pane" id="ov-pane" role="tabpanel" aria-labelledby={`ov-tab-${shown}`}>
             {shown === 'draft' ? (
               <DraftMode search={search} />
             ) : shown === 'game' ? (
@@ -188,11 +206,11 @@ export function OverlayApp() {
           onChange={(e) => useUi.getState().set({ overlay: { ...ov, opacity: Number(e.target.value) } })}
         />
         <ReadStatus />
-        <span className="ov__grip" onPointerDown={() => getCurrentWindow().startResizeDragging('SouthEast')} title="Размер" />
+        <span className="ov__grip" onPointerDown={() => { if (isTauri()) void getCurrentWindow().startResizeDragging('SouthEast'); }} title="Размер" />
       </footer>
         </div>
       )}
-    </>
+    </MotionConfig>
   );
 }
 
@@ -274,11 +292,8 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
   const poolOnly = useUi((st) => !!st.poolOnly);
   const posKey = (req.pos ?? 1) as 1 | 2 | 3 | 4 | 5;
   const posPool = myPoolMap[posKey] ?? [];
-  const poolSet = new Set(posPool);
-  const allSug = [...(s.data?.main ?? []), ...(s.data?.offrole ?? [])];
-  const poolRows = posPool.length ? allSug.filter((r) => poolSet.has(r.hero)).sort((a, b) => b.p_win - a.p_win) : [];
-  const shownPicks = poolOnly && poolRows.length > 0 ? poolRows.slice(0, 5) : (s.data?.main.slice(0, 5) ?? []);
   const taken = new Set([...req.allies, ...req.enemies, ...req.bans]);
+  const shownPicks = overlayPicks(s.data, posPool, poolOnly, taken);
   const p = ev.data?.p_win ?? 0.5;
   const me = useMe(req);
   const name = (h: number | null) => (h ? (heroes?.byId.get(h)?.name ?? '') : '');
@@ -298,7 +313,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
             else d.placeIn(m.shift ? 'enemy' : m.alt ? 'ban' : 'ally', h.id);
           }}
         />
-        <kbd>Ctrl K</kbd>
+        <kbd aria-hidden>Ctrl K</kbd>
       </div>
       <div className="ov-board">
         <MiniTeam heroes={d.allies} team="ally" mine={me} />
@@ -314,12 +329,13 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
       </div>
       <div className="ov-picks__head">
         <span className="kicker">
-          Лучшие пики · pos {req.pos}
+          Лучшие пики
           {posPool.length > 0 && (
             <button
               type="button"
               className={`ov-pin ${poolOnly ? 'is-on' : ''}`}
               style={{ marginLeft: 6 }}
+              aria-pressed={poolOnly}
               title="Фильтровать пики только по твоему пулу героев"
               onClick={() => useUi.getState().set({ poolOnly: !poolOnly })}
             >
@@ -329,18 +345,24 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         </span>
         <span className="ov-pos">
           {[1, 2, 3, 4, 5].map((v) => (
-            <button key={v} className={v === req.pos ? 'is-on' : ''} onClick={() => d.setPos(v)} title={`Моя позиция ${v}`}>
+            <button key={v} aria-pressed={v === req.pos} className={v === req.pos ? 'is-on' : ''} onClick={() => d.setPos(v)} title={`Моя позиция ${v}`}>
               {v}
             </button>
           ))}
         </span>
       </div>
+      {s.isError && !s.data ? (
+        <button className="ov-chip" onClick={() => void s.refetch()}>Не удалось загрузить пики. Повторить</button>
+      ) : !shownPicks.length && (
+        <p className="ov__empty" role="status">{s.isPending || s.isFetching ? 'Подбираю героев…' : req.allies.length === 5
+          ? 'Команда собрана' : poolOnly && posPool.length ? 'Нет доступных героев. Отключи «Мой пул», чтобы увидеть другие пики.' : 'Нет доступных пиков'}</p>
+      )}
       <ul className="ov__list">
         {shownPicks.map((r, i) => {
           const why = r.terms.find((t) => t.kind === 'comfort') ?? r.terms.find((t) => t.kind !== 'hero') ?? r.terms[0];
           return (
-            <li
-              key={r.hero}
+            <li key={r.hero}>
+            <button type="button"
               className={i === 0 ? 'is-best' : ''}
               onClick={() => d.placeIn('ally', r.hero)}
               title={`Взять: ${name(r.hero)} (${fmtSigned(r.delta * 100)})`}
@@ -352,6 +374,7 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
                 <small>{r.composition || shortWhy(why?.text ?? '', name(r.hero))}</small>
               </span>
               <span className="ov__p">{fmtPct(r.p_win)}</span>
+            </button>
             </li>
           );
         })}
@@ -360,9 +383,9 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
         <div className="ov__bans">
           <span className="label">Банить</span>
           {bans.data.bans.slice(0, 4).map((b) => (
-            <span key={b.hero} onClick={() => d.placeIn('ban', b.hero)} title={`${name(b.hero)}: ${b.reason || fmtPct(b.pick_rate, 0)}`}>
+            <button key={b.hero} type="button" aria-label={`Забанить ${name(b.hero)}`} onClick={() => d.placeIn('ban', b.hero)} title={`${name(b.hero)}: ${b.reason || fmtPct(b.pick_rate, 0)}`}>
               <HeroIcon id={b.hero} size="sm" />
-            </span>
+            </button>
           ))}
         </div>
       )}
@@ -381,13 +404,22 @@ function shortWhy(text: string, name: string): string {
 }
 
 function MiniTeam({ heroes, team, mine }: { heroes: (number | null)[]; team: 'ally' | 'enemy'; mine?: number | null }) {
-  const { clear, myHero, setMyPick, setFocus } = useDraft();
+  const { clear, myHero, setMyPick, setFocus, focus } = useDraft();
   return (
     <div className={`ov__team ov__team--${team}`}>
       <span className="ov__team-label">{team === 'ally' ? 'Мы' : 'Враги'}</span>
       {heroes.map((h, i) => (
-        <span
+        <button
+          type="button"
           key={i}
+          data-focused={!h && focus.team === team && focus.index === i}
+          aria-label={`${team === 'ally' ? 'Союзник' : 'Враг'} ${i + 1}${h ? ', Delete — убрать' : ', выбрать слот'}`}
+          onKeyDown={(e) => {
+            if (h && (e.key === 'Delete' || e.key === 'Backspace')) {
+              e.preventDefault();
+              clear({ team, index: i });
+            }
+          }}
           className={`ov__slot ${h ? 'is-filled' : ''} ${h && h === mine ? 'is-me' : ''}`}
           title={
             h
@@ -403,7 +435,7 @@ function MiniTeam({ heroes, team, mine }: { heroes: (number | null)[]; team: 'al
           }}
         >
           {h ? <HeroIcon id={h} size="sm" /> : null}
-        </span>
+        </button>
       ))}
     </div>
   );
@@ -415,7 +447,9 @@ function Pill({ onOpen }: { onOpen: () => void }) {
   const ev = useEvaluate(req);
   const s = useSuggest(req);
   const heroes = useHeroes().data;
-  const best = s.data?.main[0];
+  const poolOnly = useUi((st) => !!st.poolOnly);
+  const posPool = useUi((st) => st.myPool?.[(req.pos ?? 1) as 1 | 2 | 3 | 4 | 5]);
+  const best = overlayPicks(s.data, posPool ?? [], poolOnly, new Set([...req.allies, ...req.enemies, ...req.bans]))[0];
   const pWin = ev.data?.p_win ?? 0.5;
   return (
     <button className="ov-pill" onClick={onOpen} title="Развернуть оверлей" data-tauri-drag-region>

@@ -24,12 +24,17 @@ import type {
   VsItem,
 } from './types';
 
+// Stable selector: all portraits share a cached index even while the draft changes focus.
+function indexHeroes(d: { positions_source: string; heroes: Hero[] }) {
+  return { ...d, byId: new Map(d.heroes.map((h) => [h.id, h])) };
+}
+
 export function useHeroes() {
   return useQuery({
     queryKey: ['heroes'],
     queryFn: () => api<{ positions_source: string; heroes: Hero[] }>('/heroes'),
     staleTime: Infinity,
-    select: (d) => ({ ...d, byId: new Map(d.heroes.map((h) => [h.id, h])) }),
+    select: indexHeroes,
   });
 }
 

@@ -5,6 +5,16 @@ import { computeAlerts, fmtMmss } from '../src/lib/alerts.ts';
 
 const allOn = () => true;
 
+test('one alert identity per objective before and after the spawn, including pre-horn and pauses', () => {
+  const at = (clock: number, paused = false) => computeAlerts({
+    clock, paused, daytime: true,
+    tormentor: { source: 'none', state: clock < 900 ? 'dead' : 'alive', in: clock < 900 ? 900 - clock : null, side: 'dire' },
+  }, (k) => k === 'neutral' || k === 'tormentor').map(a => a.id).sort();
+  assert.deepEqual(at(899.9), at(900));
+  assert.deepEqual(at(899, true), []);
+  assert.equal(computeAlerts({ clock: -0.5, paused: false, daytime: true }, allOn)[0]?.time, '0:01');
+});
+
 test('fmtMmss handles rounding boundaries without producing 0:00 at 59.6s', () => {
   assert.equal(fmtMmss(59.6), '1:00');
   assert.equal(fmtMmss(60), '1:00');
