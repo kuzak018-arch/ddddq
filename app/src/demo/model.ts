@@ -119,7 +119,7 @@ export class Predictor {
     return (this.m.pos_mat[h]?.[pos - 1] ?? 0) >= MIN_POS_SHARE;
   }
 
-  suggest(allies: number[], enemies: number[], bans: number[], pos: number, g: number, side?: string | null, top = 10, offroleTop = 3) {
+  suggest(allies: number[], enemies: number[], bans: number[], pos: number, g: number, side?: string | null, top = 10, offroleTop = 3, candidates?: number[]) {
     const a = this.m.cal_a;
     const taken = new Set([...allies, ...enemies, ...bans]);
     const base = this.evaluate(allies, enemies, g, side);
@@ -133,7 +133,7 @@ export class Predictor {
     if (qs > 0) q = q.map((x) => x / qs);
     const rows = [];
     for (let h = 0; h < n; h++) {
-      if (!available[h] || !this.playable(h, pos)) continue;
+      if (!available[h] || !(candidates ? candidates.includes(h) : this.playable(h, pos))) continue;
       let strength = a * this.strength(h, g);
       const specialist = (pr[h] ?? 0) < SPECIALIST_PICK_RATE && (this.m.lw[g]?.[h] ?? 0) > 0.06;
       if (specialist && strength > 0) strength = 0;

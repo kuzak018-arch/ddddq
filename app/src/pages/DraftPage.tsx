@@ -15,10 +15,12 @@ import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { RoleIcon } from '../components/DotaIcons';
 import { IconReset, Ti } from '../components/Icons';
 import { LaneCard, LaneView } from '../components/LaneView';
+import { PickComparison } from '../components/PickComparison';
 import { Sheet } from '../components/Sheet';
 import { AnimatedPercent, ErrorBox, fmtPct, fmtSigned, HeroIcon, ItemIcon, Loading, TermLine } from '../components/ui';
 import { useCalmMotion } from '../lib/useCalmMotion';
 import { assignPositions } from '../lib/positions';
+import { selectCandidate, validCandidates } from '../lib/pickComparison';
 import { MAX_BANS, picked, useDraft, type Slot } from '../state/draft';
 import { useUi } from '../state/ui';
 
@@ -433,6 +435,20 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
   const full = req.allies.length >= 5;
   const [offrole, setOffrole] = useState(false);
   const [editPool, setEditPool] = useState(false);
+  const [comparison, setComparison] = useState<number[]>([]);
+  const selected = validCandidates(comparison, req);
+  useEffect(() => {
+    setComparison(ids => {
+      const next = validCandidates(ids, req);
+      return next.length === ids.length ? ids : next;
+    });
+  }, [req]);
+  const compare = (id: number) => setComparison(ids => selectCandidate(validCandidates(ids, req), id));
+  const take = (id: number) => {
+    placeIn('ally', id);
+    setComparison([]);
+  };
+  const actions = { onPick: take, onBan: (id: number) => placeIn('ban', id), selected, compare };
   const myPoolMap = useUi((st) => st.myPool) ?? EMPTY_POOL_MAP;
   const poolOnly = useUi((st) => !!st.poolOnly);
   const posKey = (req.pos ?? 1) as 1 | 2 | 3 | 4 | 5;
@@ -547,6 +563,10 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
         </div>
       )}
 
+      {!!selected.length && (
+        <PickComparison req={req} selected={selected} onSelect={compare}
+          onReset={() => setComparison([])} onPick={take} />
+      )}
       {s.error && <ErrorBox error={s.error} />}
       {full ? (
         <p className="muted">Твоя команда собрана.</p>
@@ -557,7 +577,7 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
           {poolOnly && posPool.length > 0 && shownRows.length === 0 ? (
             <p className="muted small">Все герои твоего пула уже заняты или забанены — сними галочку «только мой пул».</p>
           ) : (
-            <PickTable rows={shownRows} onPick={(h) => placeIn('ally', h)} onBan={(h) => placeIn('ban', h)} />
+            <PickTable rows={shownRows} {...actions} />
           )}
           {!poolOnly && !!s.data?.offrole.length && (
             <>
@@ -565,7 +585,7 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
                 {offrole ? 'Скрыть нестандартные' : `Нестандартные на эту позицию (${s.data.offrole.length})`}
               </button>
               {offrole && (
-                <PickTable rows={s.data.offrole} onPick={(h) => placeIn('ally', h)} onBan={(h) => placeIn('ban', h)} />
+                <PickTable rows={s.data.offrole} {...actions} />
               )}
             </>
           )}
@@ -577,7 +597,10 @@ function PicksPanel({ req, comfort, onComfort, suggest: s }: {
 
 /** The suggestions as a stats table: chance with this pick and its gain, the hero's meta win rate,
  * how often it plays this position, its pick rate, and the two strongest reasons in this draft. */
-function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero: number) => void; onBan: (hero: number) => void }) {
+function PickTable({ rows, onPick, onBan, selected, compare }: {
+  rows: Suggestion[]; onPick: (hero: number) => void; onBan: (hero: number) => void;
+  selected: number[]; compare: (hero: number) => void;
+}) {
   const openHero = useUi((s) => s.openHero);
   const heroes = useHeroes().data;
   return (
@@ -631,7 +654,15 @@ function PickTable({ rows, onPick, onBan }: { rows: Suggestion[]; onPick: (hero:
                   </span>
                 )) : !r.composition && <span className="muted">без явных плюсов в этом драфте</span>}
               </td>
-              <td className="picks__acts">
+              <td className="picks__acts" onClick={e => e.stopPropagation()}>
+                <button type="button" className="btn btn--sm btn--ghost picks__compare"
+                  aria-pressed={selected.includes(r.hero)}
+                  disabled={selected.length === 2 && !selected.includes(r.hero)}
+                  aria-label={`Сравнить — ${name}`}
+                  title={selected.includes(r.hero) ? 'Убрать из сравнения' : 'Сравнить двух кандидатов'}
+                  onClick={() => compare(r.hero)}>
+                  {selected.includes(r.hero) ? 'Выбран' : 'Сравнить'}
+                </button>
                 <button
                   className="btn btn--sm"
                   onClick={(e) => {

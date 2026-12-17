@@ -125,6 +125,13 @@ h4 {
 p {
   margin: 0;
 }
+:where(button) {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+:where(button:enabled) { cursor: pointer; }
 button {
   font: inherit;
   color: inherit;
@@ -3272,6 +3279,11 @@ td.table__hero > * + * {
   color: var(--text-3);
   font-size: 11.5px;
 }
+:root.is-overlay :is(.tip, .glass) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root.is-overlay .tip,
 :root.perf .tip {
   backdrop-filter: none;
   background: var(--page-bg);

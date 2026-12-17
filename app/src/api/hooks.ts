@@ -235,15 +235,15 @@ export function useAvatar(path: string | null | undefined, version?: number) {
 }
 
 /** Lane matchup; the minute-by-minute part loads in the background, so poll while it does. */
-export function useLane(hero: number | null, pos: number, enemy: number | null, enemyPos?: number | null) {
+export function useLane(hero: number | null, pos: number, enemy: number | null, enemyPos?: number | null, fallback = true) {
   return useQuery({
-    queryKey: ['lane', hero, pos, enemy, enemyPos],
+    queryKey: ['lane', hero, pos, enemy, enemyPos, fallback],
     enabled: !!hero && !!enemy && hero !== enemy,
     retry: false,
     placeholderData: keepPreviousData,
     refetchInterval: (q) => (q.state.data?.status === 'loading' ? 3000 : false),
     queryFn: () =>
-      api<LaneResponse | LaneOffLane>(`/lane?hero=${hero}&pos=${pos}&enemy=${enemy}${enemyPos ? `&enemy_pos=${enemyPos}` : ''}`),
+      api<LaneResponse | LaneOffLane>(`/lane?hero=${hero}&pos=${pos}&enemy=${enemy}${enemyPos ? `&enemy_pos=${enemyPos}` : ''}&fallback=${fallback}`),
   });
 }
 

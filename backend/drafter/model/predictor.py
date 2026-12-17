@@ -134,7 +134,8 @@ class Predictor:
 
     def suggest(self, allies: list[int], enemies: list[int], bans: list[int], pos: int, group: int,
                 side: str | None = None, pool: dict | None = None, top: int = 10,
-                comfort_weight: float = COMFORT_WEIGHT, offrole_top: int = 3) -> dict[str, list[dict]]:
+                comfort_weight: float = COMFORT_WEIGHT, offrole_top: int = 3,
+                candidates: list[int] | None = None) -> dict[str, list[dict]]:
         """{'main': top heroes that usually play this position, 'offrole': best of the rest (10-40%)}.
         pool=None switches personal comfort off completely."""
         if len(allies) >= 5:
@@ -143,7 +144,10 @@ class Predictor:
         base = self.evaluate(allies, enemies, group, side)
         z_now = float(np.log(base.p_win / (1 - base.p_win)))
         available = np.array([h in self.heroes and h not in taken for h in range(self.n_ids)])
-        cand = np.nonzero(available & self.playable(pos))[0]
+        # A manually chosen comparison may include an unusual role. Keep the enemy
+        # pick distribution over ALL available heroes, exactly as for ordinary suggestions.
+        eligible = self.playable(pos) if candidates is None else np.isin(np.arange(self.n_ids), candidates)
+        cand = np.nonzero(available & eligible)[0]
         enemy_left = max(0, 5 - len(enemies))
         # pick probability of each still-available hero for the enemy's next picks
         q = self.pick_rate[group] * available

@@ -53,6 +53,7 @@ _lock = threading.Lock()
 _state = Session()
 HISTORY = 64                 # states kept by rev, to merge a window's edit made from one of them
 _history: dict[int, Session] = {0: _state}
+_manual: set[tuple[str, int]] = set()  # includes deliberately cleared slots
 MERGED = ("allies", "enemies", "bans", "side", "pos", "comfort")
 
 
@@ -63,6 +64,7 @@ def get() -> Session:
 def put(new: Session) -> Session:
     """Replace the state (from a window). rev always increases."""
     with _lock:
+        _manual.clear()
         snapshot = _replace(new)
     bus.publish("session", state=snapshot.model_dump())
     return snapshot
@@ -88,16 +90,54 @@ def put_from(new: Session, base_rev: int | None) -> Session:
         if base is not None:
             m = merge(base.model_dump(), new.model_dump(), cur.model_dump())
             new = Session.model_validate({**new.model_dump(), **{k: m[k] for k in MERGED}})
+        for team in ("allies", "enemies"):
+            for i, (old, value) in enumerate(zip(getattr(cur, team), getattr(new, team))):
+                if old != value:
+                    _manual.add((team, i))
         snapshot = _replace(new)
     bus.publish("session", state=snapshot.model_dump())
     return snapshot
 
 
-def patch(source: str, **changes) -> Session:
+def fill_ingame(rev: int, side: str, picks: dict[tuple[str, int], int]) -> bool:
+    """Commit a burst only to its original game and revision, never replacing an occupant."""
+    with _lock:
+        if _state.rev != rev or _state.phase != "game" or _state.side != side:
+            return False
+        teams = {"allies": list(_state.allies), "enemies": list(_state.enemies)}
+        taken = set(_state.allies + _state.enemies + _state.bans)
+        displaced = []
+        for (team, i), hero in picks.items():
+            if hero in taken or (team, i) in _manual or (team == "enemies" and hero == _state.my_hero):
+                continue
+            if teams[team][i] is None:
+                teams[team][i] = hero
+                taken.add(hero)
+            elif team == "allies" and teams[team][i] == _state.my_hero:
+                # GSI usually puts me in the first free slot, independent of HUD order.
+                displaced.append(hero)
+        for hero in displaced:
+            for i, current in enumerate(teams["allies"]):
+                if current is None and hero not in taken and ("allies", i) not in _manual:
+                    teams["allies"][i] = hero
+                    taken.add(hero)
+                    break
+        if all(getattr(_state, team) == board for team, board in teams.items()):
+            return False
+        new = Session.model_validate({**_state.model_dump(), **teams, "source": "vision"})
+        snapshot = _replace(new)
+    bus.publish("session", state=snapshot.model_dump())
+    return True
+
+
+def patch(source: str, *, expected_rev: int | None = None, **changes) -> Session:
     """Partial update from the backend itself (GSI, screen reading). A hero that arrives in one
     slot is removed from any other slot first, so a late correction never trips validation."""
     with _lock:
+        if expected_rev is not None and _state.rev != expected_rev:
+            return _state
         cur = _state.model_dump()
+        reset_board = all(k in changes for k in ("my_hero", "allies", "enemies", "bans"))
         placed = {h for k in ("allies", "enemies", "bans") if k in changes for h in changes[k] if h}
         for k in ("allies", "enemies"):
             if k not in changes:
@@ -105,6 +145,8 @@ def patch(source: str, **changes) -> Session:
         if "bans" not in changes:
             changes["bans"] = [h for h in cur["bans"] if h not in placed]
         merged = Session.model_validate({**cur, **changes, "source": source})
+        if source == "gsi" and (merged.phase == "idle" or reset_board):
+            _manual.clear()
         # stored under the same lock it was built under: GSI and screen reading patch from their
         # own threads, and a patch built from a state another one has just replaced would undo it
         snapshot = _replace(merged)

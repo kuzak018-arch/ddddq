@@ -14,9 +14,10 @@ import { Tip } from '../components/Tip';
 import { Check } from '../components/glyphs';
 import { fmtPct, HeroIcon, ItemIcon } from '../components/ui';
 import { fmtMmss } from '../lib/alerts';
-import { matchCounterItems, type HeroBrief } from '../lib/counterItems';
+import { enemyCounters, enemyTags, matchCounterItems, ultimateBadge } from '../lib/counterItems';
 import { useUi } from '../state/ui';
 import { togglePinnedItem } from './live';
+import { ScanEnemies } from './ScanEnemies';
 
 export const mmss = fmtMmss;
 
@@ -258,58 +259,41 @@ export function NightNote({ night, nightIn, me, enemies }: { night: boolean; nig
 
 const EMPTY_PINS: { key: string; name: string }[] = [];
 
-/** «Что купить именно в этой катке»: 2–3 главных контр-предмета под текущий пик врагов. */
-export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: number[]; pos: number; compact?: boolean }) {
-  const heroes = useHeroes().data;
+function PinCounter({ item, name }: { item: string; name: string }) {
   const pinned = useUi((s) => s.overlay.pinnedItems) ?? EMPTY_PINS;
-  if (!enemies.length || !heroes) return null;
-  const briefs: HeroBrief[] = enemies
-    .map((id) => heroes.byId.get(id))
-    .filter((h): h is NonNullable<typeof h> => !!h)
-    .map((h) => ({ id: h.id, key: h.key, name: h.name }));
-  const picks = matchCounterItems(briefs, pos, compact ? 3 : 4);
+  const on = pinned.some(p => p.key === item);
+  const title = on ? 'Убрать из очереди виджета «Золото»' : 'Добавить в очередь виджета «Золото»';
+  return (
+    <button type="button" className={`ov-pin ${on ? 'is-on' : ''}`} aria-pressed={on}
+      aria-label={`${title} — ${name}`} title={title} onClick={() => togglePinnedItem(item, name)}>
+      {on ? <><Check size={11} /> В плане</> : '+ В план'}
+    </button>
+  );
+}
+
+function useCounterSummary(enemies: number[], pos: number, multiOnly: boolean) {
+  const heroes = useHeroes().data;
+  const briefs = enemies.flatMap(id => heroes?.byId.get(id) ?? []);
+  return matchCounterItems(briefs, pos, 3).filter(p => !multiOnly || p.targets.length > 1);
+}
+
+export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: number[]; pos: number; compact?: boolean }) {
+  const picks = useCounterSummary(enemies, pos, !compact);
   if (!picks.length) return null;
   return (
     <section className={`ov-card ov-counters ${compact ? 'ov-counters--compact' : ''}`}>
-      <span className="kicker">Что купить в этой катке</span>
+      <span className="kicker">{compact ? 'Что купить в этой катке' : 'Против нескольких врагов'}</span>
       <ul className="ov-counters__list">
-        {picks.map((p) => {
-          const isPinned = pinned.some((x) => x.key === p.item);
-          return (
-            <li key={p.item} className="ov-counters__row">
-              <ItemIcon k={p.item} title={p.name} size={compact ? 26 : 30} />
-              <div className="ov-counters__body">
-                <div className="ov-counters__head">
-                  <b>{p.name}</b>
-                  <span className="ov-counters__right">
-                    <span className="ov-counters__targets">
-                      {p.targets.map((t) => (
-                        <HeroIcon key={t.id} id={t.id} size="xs" />
-                      ))}
-                    </span>
-                    <button
-                      type="button"
-                      className={`ov-pin ${isPinned ? 'is-on' : ''}`}
-                      title={isPinned ? 'Убрать из очереди виджета «Золото»' : 'Поставить следующей целью в виджет «Золото»'}
-                      onClick={() => togglePinnedItem(p.item, p.name)}
-                    >
-                      {isPinned ? (
-                        <>
-                          <Check size={11} /> В плане
-                        </>
-                      ) : (
-                        '+ В план'
-                      )}
-                    </button>
-                  </span>
-                </div>
-                <span className="small muted">
-                  {p.why} ({p.targets.map((t) => t.name).join(', ')})
-                </span>
-              </div>
-            </li>
-          );
-        })}
+        {picks.map(p => (
+          <li key={p.item} className="ov-counters__row">
+            <ItemIcon k={p.item} title={p.name} size={22} />
+            <b title={p.why}>{p.name}</b>
+            <span className="ov-counters__targets" title={p.targets.map(t => t.name).join(', ')}>
+              {p.targets.map(t => <HeroIcon key={t.id} id={t.id} size="xs" />)}
+            </span>
+            <PinCounter item={p.item} name={p.name} />
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -318,55 +302,62 @@ export function MatchCountersCard({ enemies, pos, compact = false }: { enemies: 
 export function EnemiesMode({ enemies, pos = 1 }: { enemies: number[]; pos?: number }) {
   const heroes = useHeroes().data;
   const q = useThreats(enemies);
-  if (!enemies.length) return <p className="muted ov__center">Заполни врагов в драфте — здесь появятся их опасные способности и контр-предметы.</p>;
-  if (q.isError && !q.data) return <button className="ov-chip" onClick={() => void q.refetch()}>Не удалось загрузить способности. Повторить</button>;
-  if (!q.data) return <p className="muted ov__center">Загружаю способности…</p>;
+  const shared = useCounterSummary(enemies, pos, true).map(p => p.item);
+  if (!enemies.length) return (
+    <div className="ov__center">
+      <p className="muted">Добавь врагов в драфт, чтобы увидеть угрозы и контр-предметы.</p>
+      <ScanEnemies />
+    </div>
+  );
   return (
     <div className="ov__enemies">
       <MatchCountersCard enemies={enemies} pos={pos} />
-      {q.data.heroes.map((h) => (
-        <section key={h.hero} className="ov__enemy">
-          <div className="ov__enemy-head">
-            <HeroIcon id={h.hero} size="sm" />
-            <b>{heroes?.byId.get(h.hero)?.name}</b>
-            {h.night && <span className="ov-badge" title="Какие-то способности сильнее ночью">ночью сильнее</span>}
-          </div>
-          <ul className="ov__threats">
-            {h.abilities.map((a) => (
-              <li key={a.key} className={a.ultimate ? 'is-ult' : ''}>
-                <Tip
-                  content={
-                    <>
-                      <b className="tip__title">{a.name}</b>
-                      <p>{a.desc}</p>
-                      {a.cooldown && <p className="tip__meta">Перезарядка {a.cooldown} с</p>}
-                    </>
-                  }
-                >
-                  <span tabIndex={0}>
-                    <AbilityIcon info={{ key: a.key, name: a.name, desc: a.desc, innate: false, icon: a.icon }} size={26} />
-                  </span>
-                </Tip>
-                <div>
-                  <span className="small">
-                    <b>{a.name}</b>
-                    {a.cooldown && <span className="muted"> · {a.cooldown} с</span>}
-                  </span>
-                  <span className="ov__tags">
-                    {a.pierces && <span className="ov-badge is-bad">сквозь BKB</span>}
-                    {a.tags.map((t) => (
-                      <span key={t} className="ov-badge">
-                        {t}
-                      </span>
-                    ))}
-                    {a.dispel && <span className={`ov-badge ${a.dispel === 'развеивается' ? 'is-good' : ''}`}>{a.dispel}</span>}
-                  </span>
+      {q.isError && <button className="ov-chip" onClick={() => void q.refetch()}>Не удалось загрузить способности. Повторить</button>}
+      {enemies.map(id => {
+        const hero = heroes?.byId.get(id);
+        const info = q.data?.heroes.find(h => h.hero === id);
+        const abilities = info?.abilities ?? [];
+        const ult = ultimateBadge(abilities);
+        const tags = enemyTags(hero?.key ?? '', hero?.roles ?? [], abilities.flatMap(a => a.tags));
+        if (info?.night && tags.length < 2) tags.push('Сильнее ночью');
+        const items = hero ? enemyCounters(hero, pos, shared) : [];
+        return (
+          <section key={id} className="ov__enemy">
+            <div className="ov__enemy-head">
+              <HeroIcon id={id} size="sm" />
+              <b title={hero?.name}>{hero?.name ?? 'Загружаю героя…'}</b>
+              {tags.map(tag => <span className="ov-badge" key={tag}>{tag}</span>)}
+            </div>
+            {ult && (
+              <Tip content={<>
+                <b className="tip__title">{ult.ability.name}</b>
+                <p>{ult.ability.desc}</p>
+                {abilities.filter(a => a !== ult.ability).map(a => (
+                  <p key={a.key} className="tip__meta">{a.name} · {[a.cooldown && a.cooldown + ' с', ...a.tags,
+                    a.pierces && 'сквозь BKB', a.dispel].filter(Boolean).join(' · ')}</p>
+                ))}
+              </>}>
+                <span className="ov-ultimate" tabIndex={0}>
+                  <AbilityIcon info={{ ...ult.ability, innate: false }} size={18} />
+                  <b>{ult.ability.name}</b>
+                  {ult.cooldown && <strong>{ult.cooldown}</strong>}
+                  {ult.flags.map(f => <span key={f}>{f}</span>)}
+                </span>
+              </Tip>
+            )}
+            {items.length > 0 && <div className="ov-break">
+              <span>Чем ломать</span>
+              {items.map(p => (
+                <div key={p.item} className="ov-break__item">
+                  <ItemIcon k={p.item} title={p.name} size={24} />
+                  <div><b>{p.name}</b><small title={p.why}>{p.why}</small></div>
+                  <PinCounter item={p.item} name={p.name} />
                 </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+              ))}
+            </div>}
+          </section>
+        );
+      })}
     </div>
   );
 }

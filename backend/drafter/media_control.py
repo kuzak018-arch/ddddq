@@ -237,7 +237,8 @@ def _probe_gsmtc() -> dict | None:
     best = _pick_session(sessions)
     if not best:
         return {
-            "available": True,
+            "available": False,
+            "app_id": "",
             "playing": False,
             "title": "",
             "artist": "",
@@ -268,7 +269,7 @@ def _probe_gsmtc() -> dict | None:
     }
 
 
-def _refresh_volume(app_hint: str) -> dict | None:
+def player_volume(app_hint: str) -> dict | None:
     if os.name != "nt":
         return None
     try:
@@ -290,8 +291,8 @@ def _refresh_bg(delay: float = 0.0) -> None:
         if delay > 0:
             time.sleep(delay)
         res = _probe_gsmtc()
-        app_hint = str((res or {}).get("app_id") or _cache.get("app_id") or "")
-        vol = _refresh_volume(app_hint)
+        app_hint = str((res or {}).get("app_id") or "")
+        vol = player_volume(app_hint) if app_hint else None
         with _lock:
             if res is not None:
                 _cache.update(res)
@@ -299,6 +300,8 @@ def _refresh_bg(delay: float = 0.0) -> None:
                 _cache["ts"] = time.time()
             if vol is not None:
                 _cache.update(vol)
+            else:
+                _cache.update(volume_scope="none", volume_app="")
     finally:
         with _lock:
             _refreshing = False
@@ -316,7 +319,7 @@ def now_playing() -> dict:
             threading.Thread(target=_refresh_bg, name="media-gsmtc", daemon=True).start()
     if os.name == "nt" and vol_stale and snap.get("volume_scope") == "none":
         # Fast first read (<25 ms) so the initial slider matches real volume right away
-        vol = _refresh_volume(str(snap.get("app_id") or ""))
+        vol = player_volume(str(snap.get("app_id") or ""))
         if vol is not None:
             with _lock:
                 _cache.update(vol)
@@ -326,10 +329,10 @@ def now_playing() -> dict:
     return snap
 
 
-def set_volume(volume: float | None = None, muted: bool | None = None) -> dict:
+def set_volume(volume: float | None = None, muted: bool | None = None, *, app_hint: str = "") -> dict:
     """Adjust the active music player's WASAPI volume (0..1) or mute state without affecting Dota 2."""
     with _lock:
-        app_hint = str(_cache.get("app_id") or "")
+        app_hint = app_hint or str(_cache.get("app_id") or "")
     res = audio_volume.set_volume(volume, muted=muted, app_hint=app_hint)
     with _lock:
         _cache["volume"] = res["volume"]

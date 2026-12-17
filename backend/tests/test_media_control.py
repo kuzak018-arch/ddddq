@@ -5,6 +5,33 @@ from __future__ import annotations
 from drafter import media_control
 
 
+def test_missing_player_never_redirects_to_master_or_other_browser(monkeypatch):
+    from drafter import audio_volume as audio
+
+    sessions = [{"stem": "dota2", "state": 1}, {"stem": "chrome", "state": 1}]
+    assert audio._select_sessions(sessions, "Spotify.exe") == []
+    assert audio._select_sessions(sessions, "dota2.exe") == []
+    monkeypatch.setattr(audio, "_with_endpoint", lambda fn: fn(0))
+    monkeypatch.setattr(audio, "_list_sessions", lambda _: ([], []))
+    monkeypatch.setattr(audio, "_endpoint_volume", lambda *a, **kw: {"scope": "system"}, raising=False)
+    assert audio.get_volume("chrome")["scope"] == "none"
+    assert audio.set_volume(0.1, muted=True, app_hint="chrome")["scope"] == "none"
+
+
+def test_native_volume_is_independent_of_powershell(monkeypatch):
+    from fastapi.testclient import TestClient
+    from drafter.api import app as api
+
+    monkeypatch.setattr(media_control, "now_playing", lambda: 1 / 0)
+    monkeypatch.setattr(media_control.audio_volume, "get_volume", lambda hint: {
+        "volume": 0.4, "muted": False, "app": hint, "scope": "app",
+    })
+    client = TestClient(api.app)
+    result = client.get("/media/volume", params={"app_id": "chrome"}).json()
+    assert result["volume_app"] == "chrome"
+    assert result["volume_scope"] == "app"
+
+
 def test_pick_session_prefers_playing_and_soundcloud():
     sessions = [
         {"app": "Spotify.exe", "title": "Old Song", "artist": "X", "status": 5, "current": True},

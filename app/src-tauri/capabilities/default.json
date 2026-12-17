@@ -14,6 +14,8 @@
     "w-media"
   ],
   "permissions": [
+    "allow-drafter",
+    "allow-media",
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",

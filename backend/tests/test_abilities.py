@@ -115,6 +115,16 @@ def test_threats_from_a_synthetic_feed(monkeypatch):
     assert buff["dispel"] is None and buff["tags"] == []       # a self-buff: dispel says nothing here
 
 
+def test_threats_include_passive_ultimate_and_repeated_level_cooldowns(monkeypatch):
+    feed = {"abilities": [{"name": "x_rebirth", "name_loc": "Возрождение", "type": 1,
+                           "behavior": 2, "cooldowns": [120, 120, 80]}]}
+    monkeypatch.setattr(constants, "valve_hero", lambda h: feed)
+    monkeypatch.setattr(abilities, "hero_abilities", lambda h, download=True: {})
+    spells = abilities.threats(7, download=False)["abilities"]
+    assert len(spells) == 1 and spells[0]["ultimate"]
+    assert spells[0]["cooldown"] == "120 / 120 / 80"
+
+
 def test_synthetic_skill_order_follows_dota_rules(monkeypatch):
     from drafter.builds import standard
     feed = {"abilities": [

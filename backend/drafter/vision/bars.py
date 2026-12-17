@@ -30,14 +30,14 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
     return list(zip(np.flatnonzero(d == 1).tolist(), np.flatnonzero(d == -1).tolist()))
 
 
-def bar_runs(frame: np.ndarray) -> tuple[list[tuple[int, int]], int]:
+def bar_runs(frame: np.ndarray, *, hud: bool = False) -> tuple[list[tuple[int, int]], int]:
     """Columns of the coloured bars and the row where they end. The bar rows are the topmost rows
     cut into several long clean coloured runs; the portraits below are textured and break them up."""
     H, W = frame.shape[:2]
     band = frame[: max(4, round(BAND * H))]
     hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
     colored = (hsv[:, :, 1] >= MIN_SAT) & (hsv[:, :, 2] >= MIN_VAL)
-    lo, hi = 0.05 * H, 0.25 * H     # a portrait is 5-25% of the window height wide
+    lo, hi = (0.034 * H, 0.085 * H) if hud else (0.05 * H, 0.25 * H)
     counts = [sum(1 for a, b in _runs(colored[y]) if lo <= b - a <= hi) for y in range(len(colored))]
     if max(counts, default=0) < 2:
         return [], 0

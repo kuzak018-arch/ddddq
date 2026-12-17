@@ -156,9 +156,11 @@ class Grabber:
 
         self._control = cap.start_free_threaded()
 
-    def latest(self) -> np.ndarray | None:
+    def latest(self, *, consume: bool = False) -> np.ndarray | None:
         with self._lock:
             img = self._frame
+            if consume:
+                self._frame = None  # a stalled WGC stream cannot validate a streak
         return None if img is None else _cut(img, self._hwnd)
 
     def stop(self) -> None:

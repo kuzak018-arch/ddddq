@@ -102,6 +102,7 @@ const EMPTY_SESSION = {
 // ---- the draft ---------------------------------------------------------------------------
 
 interface DraftIn {
+  candidates?: number[];
   allies?: number[];
   enemies?: number[];
   bans?: number[];
@@ -125,8 +126,8 @@ async function draft(kind: 'evaluate' | 'suggest' | 'bans', d: DraftIn) {
     return { p_win: ev.p_win, rank_tier: rank, terms: ev.terms.slice(0, 15).map((t) => pr.out(t)) };
   }
   if (kind === 'suggest') {
-    const r = pr.suggest(allies, enemies, bans, pos, g, d.side);
-    const row = (x: (typeof r.main)[number]) => ({ ...x, terms: x.terms.slice(0, 6).map((t) => pr.out(t)) });
+    const r = pr.suggest(allies, enemies, bans, pos, g, d.side, 10, 3, d.candidates);
+    const row = (x: (typeof r.main)[number]) => ({ ...x, terms: (d.candidates ? x.terms : x.terms.slice(0, 6)).map((t) => pr.out(t)) });
     return { pos, rank_tier: rank, positions_source: pr.positionsSource, p_win_now: r.p_win, main: r.main.map(row), offrole: r.offrole.map(row) };
   }
   const b = pr.bans(allies, enemies, bans, g);

@@ -23,6 +23,7 @@ export interface Term {
 }
 
 export interface Suggestion {
+  personal?: { games: number; wins: number };
   composition?: string;
   hero: number;
   score: number;

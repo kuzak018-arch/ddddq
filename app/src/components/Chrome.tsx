@@ -7,7 +7,6 @@ import { openSearch } from './CommandPalette';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { useHealth } from '../api/hooks';
 import { useLogoUrl } from '../lib/appIcon';
 import { blurPicture, loadPicture, setGlassPicture, type Material } from '../lib/glassBackdrop';
 import { lightVeilFor, lumaOfBlob, lumaOfUrl, veilFor } from '../lib/wallLuma';
@@ -65,7 +64,6 @@ function WindowButtons() {
 
 /** Vertical navigation sidebar or compact icon rail (used for «Слева», «Док слева», «Справа»). */
 export function SideNav({ side, compact, floating, showWinBtns }: { floating?: boolean; side: 'left' | 'right'; compact?: boolean; showWinBtns?: boolean }) {
-  const health = useHealth().data;
   const logo = useLogoUrl();
   const page = useUi((s) => s.page);
   const go = useUi((s) => s.go);
@@ -110,7 +108,6 @@ export function SideNav({ side, compact, floating, showWinBtns }: { floating?: b
         {!compact && (
           <span className="sidenav__title" data-tauri-drag-region>
             <b>Dota Drafter</b>
-            {health?.patch && <small data-tauri-drag-region>патч {health.patch}</small>}
           </span>
         )}
       </div>}
@@ -197,7 +194,6 @@ function HistoryButtons() {
 
 export function SlimTopBar({ showPos, hideWinBtns }: { showPos?: boolean; hideWinBtns?: boolean }) {
   const page = useUi((s) => s.page);
-  const health = useHealth().data;
   return (
     <header className="slimbar" data-tauri-drag-region>
       <div className="slimbar__left" data-tauri-drag-region>
@@ -205,7 +201,6 @@ export function SlimTopBar({ showPos, hideWinBtns }: { showPos?: boolean; hideWi
         <span className="slimbar__crumb" data-tauri-drag-region>
           {PAGE_TITLES[page] ?? 'Dota Drafter'}
         </span>
-        {health?.patch && <span className="slimbar__patch" data-tauri-drag-region>патч {health.patch}</span>}
       </div>
       <div className="slimbar__right" data-tauri-drag-region>
         {showPos && <PositionPicker />}
@@ -216,7 +211,6 @@ export function SlimTopBar({ showPos, hideWinBtns }: { showPos?: boolean; hideWi
 }
 
 export function TitleBar() {
-  const health = useHealth().data;
   const win = isTauri() ? getCurrentWindow() : null;
   const logo = useLogoUrl();
   const page = useUi((s) => s.page);
@@ -235,7 +229,6 @@ export function TitleBar() {
         )}
         <span className="topbar__title" data-tauri-drag-region>
           Dota Drafter
-          {health?.patch && <small data-tauri-drag-region>патч {health.patch}</small>}
         </span>
       </div>
 

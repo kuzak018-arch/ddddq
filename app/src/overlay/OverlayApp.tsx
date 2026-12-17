@@ -362,19 +362,20 @@ function DraftMode({ search }: { search: React.RefObject<HeroSearchHandle | null
           const why = r.terms.find((t) => t.kind === 'comfort') ?? r.terms.find((t) => t.kind !== 'hero') ?? r.terms[0];
           return (
             <li key={r.hero}>
-            <button type="button"
-              className={i === 0 ? 'is-best' : ''}
-              onClick={() => d.placeIn('ally', r.hero)}
-              title={`Взять: ${name(r.hero)} (${fmtSigned(r.delta * 100)})`}
-            >
-              <span className="ov__rank">{i + 1}</span>
-              <HeroIcon id={r.hero} size="sm" />
-              <span className="ov__who">
-                <b>{name(r.hero)}</b>
-                <small>{r.composition || shortWhy(why?.text ?? '', name(r.hero))}</small>
-              </span>
-              <span className="ov__p">{fmtPct(r.p_win)}</span>
-            </button>
+              <button
+                type="button"
+                className={i === 0 ? 'is-best' : ''}
+                onClick={() => d.placeIn('ally', r.hero)}
+                title={`Взять: ${name(r.hero)} (${fmtSigned(r.delta * 100)})`}
+              >
+                <span className="ov__rank">{i + 1}</span>
+                <HeroIcon id={r.hero} size="sm" />
+                <span className="ov__who">
+                  <b>{name(r.hero)}</b>
+                  <small>{r.composition || shortWhy(why?.text ?? '', name(r.hero))}</small>
+                </span>
+                <span className="ov__p">{fmtPct(r.p_win)}</span>
+              </button>
             </li>
           );
         })}

@@ -1,0 +1,15 @@
+# Defining an app ACL switches all app commands to explicit allow-listing.
+[[permission]]
+identifier = "allow-drafter"
+description = "Existing shell and overlay commands for local Drafter windows."
+commands.allow = [
+  "backend_info", "overlay_toggle", "overlay_show", "overlay_set_click_through",
+  "overlay_status", "overlay_set_effect", "overlay_set_hotkeys", "widget_show",
+  "widget_set_test_mode", "widgets_interactive_now", "widget_snap", "set_close_to_tray",
+  "app_icon_state", "set_app_icon", "install_update", "set_pending_update"
+]
+
+[[permission]]
+identifier = "allow-media"
+description = "Read and control the selected Windows GSMTC session."
+commands.allow = ["media_now", "media_control"]

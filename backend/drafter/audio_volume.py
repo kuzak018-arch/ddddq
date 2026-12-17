@@ -3,8 +3,7 @@
 Targets the active music / browser audio session (SoundCloud in browser, Spotify, Yandex Music,
 etc.) while explicitly excluding `dota2.exe`, so sliding the volume bar in the overlay media
 widget adjusts your music volume in <3 ms without ever changing Dota 2's volume or spawning
-any subprocess. Falls back to system master volume (`IAudioEndpointVolume`) if no media audio
-session is currently open.
+any subprocess. Without a matching player, volume control stays disabled.
 """
 
 from __future__ import annotations
@@ -67,7 +66,6 @@ if os.name == "nt":
     _IID_IAudioSessionManager2 = _guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
     _IID_IAudioSessionControl2 = _guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
     _IID_ISimpleAudioVolume = _guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")
-    _IID_IAudioEndpointVolume = _guid("5CDF2C82-841E-4546-9722-0CF74078229A")
 
     _CLSCTX_ALL = 23
     _COINIT_MULTITHREADED = 0x0
@@ -147,8 +145,9 @@ def _hint_tokens(app_hint: str) -> list[str]:
         tokens.append("spotify")
     if "yandex" in low:
         tokens.extend(["yandex", "browser"])
-    if low.endswith(".exe"):
-        tokens.append(Path(low).stem)
+    stem = Path(low).stem if low.endswith(".exe") else low
+    if stem in _MEDIA_EXES:
+        return [stem]
     return tokens
 
 
@@ -159,30 +158,14 @@ def _select_sessions(sessions: list[dict], app_hint: str = "") -> list[dict]:
         return []
 
     tokens = _hint_tokens(app_hint)
-    if tokens:
-        matched = [s for s in usable if any(tok in s["stem"] for tok in tokens)]
-        active_matched = [s for s in matched if s["state"] == 1]
-        if active_matched:
-            # Target every session of the winning executable (browsers often spawn multiple sessions)
-            win_stem = active_matched[0]["stem"]
-            return [s for s in matched if s["stem"] == win_stem]
-        if matched:
-            win_stem = matched[0]["stem"]
-            return [s for s in matched if s["stem"] == win_stem]
-
-    # Next: any actively playing known media / browser session
-    media_active = [s for s in usable if s["state"] == 1 and any(m in s["stem"] for m in _MEDIA_EXES)]
-    if media_active:
-        win_stem = media_active[0]["stem"]
-        return [s for s in usable if s["stem"] == win_stem]
-
-    # Next: any open known media / browser session (even paused)
-    media_any = [s for s in usable if any(m in s["stem"] for m in _MEDIA_EXES)]
-    if media_any:
-        win_stem = media_any[0]["stem"]
-        return [s for s in usable if s["stem"] == win_stem]
-
-    return []
+    matched = [s for s in usable if s["stem"] in tokens]
+    # An opaque browser id can name several processes. Never guess between them.
+    if len({s["stem"] for s in matched}) > 1:
+        active = {s["stem"] for s in matched if s["state"] == 1}
+        if len(active) != 1:
+            return []
+        return [s for s in matched if s["stem"] in active]
+    return matched
 
 
 def _with_endpoint(fn):
@@ -273,36 +256,8 @@ def _list_sessions(dev_ptr: int) -> tuple[list[dict], list[int]]:
         return [], ptrs
 
 
-def _endpoint_volume(dev_ptr: int, *, set_level: float | None = None, set_mute: bool | None = None) -> dict | None:
-    epv = c_void_p()
-    hr = _vcall(dev_ptr, 3, ctypes.c_long, POINTER(_GUID), c_uint, c_void_p, POINTER(c_void_p))(
-        dev_ptr, byref(_IID_IAudioEndpointVolume), _CLSCTX_ALL, None, byref(epv)
-    )
-    if hr != 0 or not epv.value:
-        return None
-    try:
-        # IAudioEndpointVolume: SetMasterVolumeLevelScalar=7, GetMasterVolumeLevelScalar=9, SetMute=14, GetMute=15
-        if set_level is not None:
-            lvl = max(0.0, min(1.0, float(set_level)))
-            _vcall(epv.value, 7, ctypes.c_long, c_float, c_void_p)(epv.value, c_float(lvl), None)
-        if set_mute is not None:
-            _vcall(epv.value, 14, ctypes.c_long, c_int, c_void_p)(epv.value, 1 if set_mute else 0, None)
-        cur_v = c_float(1.0)
-        cur_m = c_int(0)
-        _vcall(epv.value, 9, ctypes.c_long, POINTER(c_float))(epv.value, byref(cur_v))
-        _vcall(epv.value, 15, ctypes.c_long, POINTER(c_int))(epv.value, byref(cur_m))
-        return {
-            "volume": round(max(0.0, min(1.0, float(cur_v.value))), 3),
-            "muted": bool(cur_m.value),
-            "scope": "system",
-            "app": "Система",
-        }
-    finally:
-        _release(epv.value)
-
-
 def get_volume(app_hint: str = "") -> dict:
-    """Return `{volume: 0..1, muted: bool, scope: 'app'|'system'|'none', app: str}`."""
+    """Return `{volume: 0..1, muted: bool, scope: 'app'|'none', app: str}`."""
     def run(dev_ptr: int) -> dict:
         sessions, ptrs = _list_sessions(dev_ptr)
         try:
@@ -319,14 +274,14 @@ def get_volume(app_hint: str = "") -> dict:
         finally:
             for p in reversed(ptrs):
                 _release(p)
-        return _endpoint_volume(dev_ptr) or {"volume": 1.0, "muted": False, "scope": "none", "app": ""}
+        return {"volume": 1.0, "muted": False, "scope": "none", "app": ""}
 
     res = _with_endpoint(run)
     return res if isinstance(res, dict) else {"volume": 1.0, "muted": False, "scope": "none", "app": ""}
 
 
 def set_volume(level: float | None = None, *, muted: bool | None = None, app_hint: str = "") -> dict:
-    """Set volume (`0.0..1.0`) and/or mute on the active music app session (fallback: master)."""
+    """Set volume (`0.0..1.0`) and/or mute on the active music app session only."""
     def run(dev_ptr: int) -> dict:
         sessions, ptrs = _list_sessions(dev_ptr)
         try:
@@ -352,7 +307,7 @@ def set_volume(level: float | None = None, *, muted: bool | None = None, app_hin
         finally:
             for p in reversed(ptrs):
                 _release(p)
-        return _endpoint_volume(dev_ptr, set_level=level, set_mute=muted) or {
+        return {
             "volume": 1.0,
             "muted": False,
             "scope": "none",

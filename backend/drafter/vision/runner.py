@@ -20,7 +20,7 @@ Rules that keep it from getting in the way:
     STABLE_FRAMES + CORRECT_EXTRA frames in a row replaces it (a wrong read gets corrected);
   - the reader's own pick moves to another slot of its team only when its own slot no longer shows
     it (a look-alike portrait elsewhere must not pull a right hero out of its slot);
-  - nothing is captured outside hero selection.
+  - during a game a separate, bounded burst only fills missing HUD slots.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import dataclasses
 import threading
 import time
 
-from . import bars, calibration, capture, layout, matcher, reader
+from . import bars, calibration, capture, layout, matcher, reader, topbar
 
 INTERVAL = 0.7
 STABLE_FRAMES = 2
@@ -61,8 +61,11 @@ def unique(res: dict) -> dict:
 
 
 class Runner:
-    def __init__(self, get_session, patch_session, publish):
+    def __init__(self, get_session, patch_session, publish, *, game_side=None, fill_ingame=None):
         self.get_session, self.patch, self.publish = get_session, patch_session, publish
+        self.game_side, self.fill_ingame = game_side, fill_ingame
+        self._scan_lock = threading.Lock()
+        self._next_scan = 0.0
         self.enabled = False
         self.error: str | None = None
         self.last_read: float | None = None
@@ -78,6 +81,7 @@ class Runner:
 
     def _reset_match(self, match_key):
         self.match_key = match_key
+        self._next_scan = 0.0
         self.applied: dict[tuple[str, int], int] = {}   # slot -> hero this runner put there
         self.locked: set[tuple[str, int]] = set()      # slots the user edited by hand
         self.pending: dict[tuple[str, int], tuple[int, int]] = {}  # slot -> (hero, frames seen)
@@ -125,6 +129,52 @@ class Runner:
         if not on:
             self._stop.set()
 
+    def scan_ingame(self, *, automatic=False) -> dict:
+        if not self._scan_lock.acquire(blocking=False):
+            return {"message": "Считывание уже идёт"}
+        grabber = None
+        try:
+            s = self.get_session()
+            side = self.game_side() if self.game_side else None
+            if s["phase"] != "game" or side not in ("radiant", "dire") or side != s["side"]:
+                return {"message": "Жду данные о матче и стороне от GSI"}
+            match = self.match_key
+            grabber = capture.Grabber(interval_ms=200)
+            streak = topbar.Streak()
+            deadline = time.monotonic() + 4
+            seen = 0
+            picks = {}
+            while time.monotonic() < deadline and seen < 5:
+                if automatic and not self.enabled:
+                    return {"message": "Чтение выключено"}
+                if self.get_session()["rev"] != s["rev"] or match != self.match_key:
+                    return {"message": "Драфт изменился, повтори считывание"}
+                frame = grabber.latest(consume=True)
+                if frame is None:
+                    if grabber.closed:
+                        break
+                    time.sleep(.04)
+                    continue
+                result = topbar.read(frame)
+                seen += 1
+                picks = streak.offer(result, side)
+                self.last_read, self.last_result = time.time(), reader.as_json(result)
+                if len(picks) == 10:
+                    break
+            if seen < topbar.FRAMES:
+                return {"message": "Не хватает кадров. Открой окно матча и повтори"}
+            if automatic and not self.enabled:
+                return {"message": "Чтение выключено"}
+            if match == self.match_key and self.game_side() == side and picks and self.fill_ingame:
+                self.fill_ingame(s["rev"], side, picks)
+            found = sum(bool(h) for h in self.get_session()["enemies"])
+            return {"enemies": found, "message": f"Врагов в драфте — {found} из 5" if found else
+                    "Не удалось распознать врагов. Открой верхнюю панель игры и повтори"}
+        finally:
+            if grabber:
+                grabber.stop()
+            self._scan_lock.release()
+
     def _loop(self):
         grabber = None
         try:
@@ -134,8 +184,20 @@ class Runner:
                     if grabber:
                         grabber.stop()
                         grabber = None
+                    if s["phase"] != "game":
+                        self._next_scan = 0.0
+                    elif (None in s["enemies"] or None in s["allies"]) and time.monotonic() >= self._next_scan:
+                        try:
+                            self.scan_ingame(automatic=True)
+                            self.error = None
+                        except Exception as e:
+                            self.error = str(e)
+                        # Do not keep WGC running in a match. Retry missed/dead portraits later.
+                        unchanged = self.get_session()["rev"] == s["rev"]
+                        self._next_scan = time.monotonic() + (30 if unchanged and self.game_side and self.game_side() else 2)
                     self._stop.wait(1.0)
                     continue
+                self._next_scan = 0.0
                 try:
                     if grabber is None or grabber.closed:
                         grabber = capture.Grabber()
@@ -216,6 +278,10 @@ class Runner:
         if new_bans:
             changes["bans"] = (bans + new_bans)[:16]
         if changes:
+            if "rev" in s:
+                # Do not let the last draft frame overwrite a new game or a concurrent edit.
+                self.patch(expected_rev=s["rev"], **changes)
+                return changes
             self.patch(**changes)
         return changes or None
 

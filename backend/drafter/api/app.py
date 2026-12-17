@@ -60,6 +60,8 @@ tracker = gsi.Tracker(lambda **changes: session.patch("gsi", **changes))
 vision_runner = runner.Runner(
     get_session=lambda: session.get().model_dump(),
     patch_session=lambda **changes: session.patch("vision", **changes),
+    game_side=lambda: tracker.last.get("team"),
+    fill_ingame=session.fill_ingame,
     publish=lambda data: bus.publish("vision", **data),
 )
 
@@ -403,15 +405,40 @@ def draft_evaluate(d: DraftIn):
     return {"p_win": ev.p_win, "rank_tier": rank, "terms": [_term(t) for t in ev.terms[:15]]}
 
 
+class SuggestIn(DraftIn):
+    candidates: list[int] | None = Field(None, min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def available_candidates(self):
+        if self.candidates is not None:
+            taken = set(self.allies + self.enemies + self.bans)
+            known = constants.hero_by_id()
+            if len(self.allies) == 5 or len(set(self.candidates)) != 2 or any(
+                h in taken or h not in known for h in self.candidates
+            ):
+                raise ValueError("Для сравнения нужны два разных свободных героя и место в команде")
+        return self
+
+
 @app.post("/draft/suggest")
-def draft_suggest(d: DraftIn):
+def draft_suggest(d: SuggestIn):
     pr = _pred()
     rank, group = _ctx(d)
     s = user_settings.load()
     pos = d.pos or s.pos
     weight = s.comfort_weight if d.comfort_weight is None else d.comfort_weight
-    res = pr.suggest(d.allies, d.enemies, d.bans, pos, group, d.side, _pool(d.use_comfort), comfort_weight=weight)
-    row = lambda r: {**{k: v for k, v in r.items() if k != "terms"}, "terms": [_term(t) for t in r["terms"][:6]]}
+    pool = _pool(d.use_comfort)
+    res = pr.suggest(d.allies, d.enemies, d.bans, pos, group, d.side, pool,
+                     comfort_weight=weight, candidates=d.candidates)
+    personal = (pool or me.hero_pool())["heroes"] if d.candidates else {}
+
+    def row(r):
+        terms = r["terms"] if d.candidates else r["terms"][:6]
+        out = {**r, "terms": [_term(t) for t in terms]}
+        if record := personal.get(r["hero"]):
+            out["personal"] = {"games": record["games"], "wins": record["wins"]}
+        return out
+
     return {"pos": pos, "rank_tier": rank, "positions_source": pr.positions_source,
             "p_win_now": pr.evaluate(d.allies, d.enemies, group, d.side).p_win,
             "main": [row(r) for r in res["main"]], "offrole": [row(r) for r in res["offrole"]]}
@@ -1326,6 +1353,14 @@ def vision_status():
                               "filled": vauto.AUTO_MIN_FILLED}}}
 
 
+@app.post("/vision/scan-ingame")
+def vision_scan_ingame():
+    try:
+        return vision_runner.scan_ingame()
+    except vcap.CaptureError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.post("/vision/snapshot")
 def vision_snapshot():
     try:
@@ -1938,7 +1973,13 @@ def media_now():
     return media_control.now_playing()
 
 
+@app.get("/media/volume")
+def media_player_volume(app_id: str):
+    return media_control.player_volume(app_id) or {"volume_scope": "none"}
+
+
 class MediaVolumeIn(BaseModel):
+    app: str | None = Field(None, max_length=128)
     volume: float | None = Field(None, ge=0.0, le=1.0)
     muted: bool | None = None
 
@@ -1950,6 +1991,8 @@ def media_send_control(body: MediaControlIn):
 
 @app.post("/media/volume")
 def media_set_volume(body: MediaVolumeIn):
+    if body.app:
+        return media_control.set_volume(body.volume, body.muted, app_hint=body.app)
     return media_control.set_volume(body.volume, body.muted)
 
 

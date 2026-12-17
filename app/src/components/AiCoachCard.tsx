@@ -11,6 +11,7 @@ import { Check, Sparkles } from './glyphs';
 import { Ti } from './Icons';
 import { ItemIcon } from './ui';
 import { togglePinnedItem } from '../overlay/live';
+import { ScanEnemies } from '../overlay/ScanEnemies';
 import { useUi } from '../state/ui';
 
 interface AiItem {
@@ -71,6 +72,7 @@ export function AiCoachCard({
   });
 
   const ask = useMutation({
+    mutationKey: ['coach', mode, hero, pos, allies, enemies],
     mutationFn: () =>
       api<AiCoachResp>('/ai/coach', {
         method: 'POST',
@@ -106,6 +108,7 @@ export function AiCoachCard({
         </button>
       </div>
 
+      {mode === 'game' && !enemies.length && <ScanEnemies />}
       {ask.error && <p className="small c-bad">{(ask.error as Error).message}</p>}
 
       {!res && !ask.isPending && (

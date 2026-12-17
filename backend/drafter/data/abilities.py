@@ -433,7 +433,7 @@ NIGHT = re.compile(r"\bночь|\bночью|\bночи\b", re.I)
 
 
 def threats(hero_id: int, download: bool = True) -> dict | None:
-    """The hero's castable abilities with the ultimate first: cooldown by level, whether it goes
+    """Active abilities plus passive ultimates, ultimate first: cooldown by level, whether it goes
     through BKB, whether it can be dispelled, and the effects its text names (stun, silence…);
     `night`: some ability of the hero changes at night (Night Stalker, Luna…)."""
     vh = constants.valve_hero(hero_id)
@@ -450,14 +450,19 @@ def threats(hero_id: int, download: bool = True) -> dict | None:
         if NIGHT.search(text):
             night = True
         behavior = int(ab.get("behavior") or 0)
-        if str(ab.get("ability_is_innate")) == "True" or behavior & BEHAVIOR_HIDDEN or behavior & BEHAVIOR_PASSIVE:
+        ultimate = int(ab.get("type") or 0) == ULTIMATE
+        if str(ab.get("ability_is_innate")) == "True" or behavior & BEHAVIOR_HIDDEN:
             continue
+        if behavior & BEHAVIOR_PASSIVE and not ultimate:
+            continue
+        cooldowns = [v for v in ab.get("cooldowns") or [] if v]
+        cooldown = " / ".join(map(_num, cooldowns)) if len(set(cooldowns)) > 1 else _levels(cooldowns)
         low = text.lower()
         tags = [label for _, label, rx in TAGS if re.search(rx, low)]
         on_enemy = bool(int(ab.get("target_team") or 0) & 2) or bool(tags)
         out.append({
             "key": ab["name"], "name": ab["name_loc"], "icon": (icons.get(ab["name"]) or {}).get("icon"),
-            "ultimate": int(ab.get("type") or 0) == ULTIMATE, "cooldown": _levels(ab.get("cooldowns")),
+            "ultimate": ultimate, "cooldown": cooldown,
             "pierces": int(ab.get("immunity") or 0) == PIERCES_IMMUNITY,
             # dispel is about what lands on the enemy; on a self-buff it says nothing useful here
             "dispel": DISPEL.get(int(ab.get("dispellable") or 0)) if on_enemy else None,

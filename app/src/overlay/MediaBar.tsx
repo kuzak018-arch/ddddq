@@ -4,6 +4,7 @@
  * and zero-focus-loss track controls (Prev / Play-Pause / Next).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,9 @@ interface MediaNow {
   title: string;
   artist: string;
   source: string;
+  app_id?: string;
+  album?: string;
+  status?: number;
   cover?: string;
   cover_hash?: string;
   accent?: string;
@@ -25,6 +29,29 @@ interface MediaNow {
   muted?: boolean;
   volume_scope?: 'app' | 'system' | 'none';
   volume_app?: string;
+}
+
+type Playback = { ok: boolean; playing: boolean };
+type MediaVolume = Pick<MediaNow, 'volume' | 'muted' | 'volume_scope' | 'volume_app'>;
+
+async function readMedia(previous?: MediaNow): Promise<MediaNow> {
+  if (!isTauri()) return api<MediaNow>('/media/now');
+  const known = previous?.cover ? previous.cover_hash : undefined;
+  const track = await invoke<MediaNow>('media_now', { known: known ?? null });
+  if (known && track.cover_hash === known) track.cover = previous?.cover;
+  if (!track.app_id) return track;
+  // A missing audio endpoint must not hide an otherwise usable player.
+  const volume = await api<MediaVolume>('/media/volume?app_id=' + encodeURIComponent(track.app_id))
+    .catch(() => ({ volume_scope: 'none' as const }));
+  return { ...track, ...volume };
+}
+
+async function sendMedia(action: 'prev' | 'toggle' | 'next') {
+  const result = isTauri()
+    ? await invoke<Playback>('media_control', { action: action === 'toggle' ? 'play_pause' : action })
+    : await api<Playback>('/media/control', { body: { action } });
+  if (!result.ok) throw new Error('Плеер отклонил команду');
+  return result;
 }
 
 function sourceAccent(source: string): string {
@@ -58,14 +85,14 @@ export function MediaWidget() {
 
   const q = useQuery({
     queryKey: ['media-now'],
-    queryFn: () => api<MediaNow>('/media/now'),
-    refetchInterval: 2200,
-    staleTime: 1400,
+    queryFn: () => readMedia(qc.getQueryData<MediaNow>(['media-now'])),
+    refetchInterval: isTauri() ? 1200 : 2200,
+    staleTime: 800,
     retry: false,
   });
 
   const m = q.data;
-  const canAdjust = musicVolumeAvailable(m?.volume_scope, m?.volume) && !q.isError;
+  const canAdjust = !!m?.available && !!m.volume_app && musicVolumeAvailable(m.volume_scope, m.volume) && !q.isError;
   const session = canAdjust ? m?.volume_app ?? '' : null;
   const current = optimistic ?? { percent: Math.round((m?.volume ?? 0) * 100), muted: !!m?.muted };
   const volPct = current.percent;
@@ -87,8 +114,8 @@ export function MediaWidget() {
     scope: { id: 'media-volume' },
     mutationFn: async (level: MusicLevel) => {
       if (local.current !== level) return;
-      const res = await api<Pick<MediaNow, 'volume' | 'muted' | 'volume_scope' | 'volume_app'>>(
-        '/media/volume', { body: { volume: level.percent / 100, muted: level.muted } },
+      const res = await api<MediaVolume>(
+        '/media/volume', { body: { app: session, volume: level.percent / 100, muted: level.muted } },
       );
       if (!musicVolumeAvailable(res.volume_scope, res.volume)) throw new Error('Нет аудиосессии плеера');
       return res;
@@ -118,8 +145,7 @@ export function MediaWidget() {
   };
 
   const ctrl = useMutation({
-    mutationFn: (action: 'prev' | 'toggle' | 'next') =>
-      api<{ ok: boolean; playing: boolean }>('/media/control', { method: 'POST', body: { action } }),
+    mutationFn: sendMedia,
     onMutate: (action) => {
       if (action === 'next' || action === 'prev') {
         const d: 1 | -1 = action === 'next' ? 1 : -1;

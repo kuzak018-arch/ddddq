@@ -4,6 +4,7 @@
 
 mod appicon;
 mod backend;
+mod media;
 mod overlay;
 mod tray;
 mod update;
@@ -114,6 +115,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             backend_info,
+            media::media_now,
+            media::media_control,
             overlay::overlay_toggle,
             overlay::overlay_show,
             overlay::overlay_set_click_through,

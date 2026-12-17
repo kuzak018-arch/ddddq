@@ -40,7 +40,8 @@ def read(frame: np.ndarray, cal: calibration.Calibration | None = None, exclude:
             aspect = crop.shape[1] / crop.shape[0]
             res.append(matcher.bank(aspect, exclude).match(crop, cal.threshold, cal.margin, ban=group == "bans"))
         result[group] = res
-    _drop_repeated(result)
+    if not cal.source.startswith("hud"):
+        _drop_repeated(result)  # a HUD overlay must never quarantine learned draft art
     return result
 
 
