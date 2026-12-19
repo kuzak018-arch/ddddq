@@ -72,30 +72,32 @@ def test_ai_coach_local_and_item_validation(monkeypatch):
 
 
 def test_gemini_fallback_and_friendly_errors(monkeypatch):
-    # Never reference retired gemini-2.0-flash in provider config
+    # Never reference retired gemini-2.0-flash or gemini-2.5-flash in provider config
     gem = ai_coach.PROVIDERS["gemini"]
     assert "gemini-2.0-flash" not in str(gem)
+    assert "gemini-2.5-flash" not in str(gem)
 
-    # Friendly messages for region block, quota, invalid key
+    # Friendly messages for region block, quota, invalid key, timeout
     assert "VPN" in ai_coach._friendly_api_error(400, '{"error":{"message":"User location is not supported for the API use."}}')
     assert "429" in ai_coach._friendly_api_error(429, '{"error":{"message":"Quota exceeded"}}')
     assert "Ключ" in ai_coach._friendly_api_error(403, '{"error":{"message":"API_KEY_INVALID"}}')
+    assert "таймаут" in ai_coach._friendly_api_error(408, "Request timed out").lower()
 
-    # Auto-fallback from 404 model to next live Flash model
+    # Auto-fallback from 404/timeout model to next live Flash model
     seen: list[str] = []
 
     def fake_once(_http, _key, model, _sys, _usr):
         seen.append(model)
-        if model == "gemini-2.5-flash":
-            return 404, "", '{"error":{"code":404,"message":"not found"}}'
+        if model == "gemini-3.1-flash-lite":
+            return 408, "", "Request timed out"
         return 200, '{"summary":"ok","plan":["p"],"items":[]}', ""
 
     monkeypatch.setattr(ai_coach, "_DISCOVERED_GEMINI_MODEL", None)
     monkeypatch.setattr(ai_coach, "_call_gemini_once", fake_once)
-    text, used = ai_coach._call_gemini("test-key", "gemini-2.5-flash", "sys", "usr")
-    assert used == "gemini-2.5-flash-lite"
+    text, used = ai_coach._call_gemini("test-key", "gemini-3.1-flash-lite", "sys", "usr")
+    assert used == "gemini-3.1-flash-lite-preview"
     assert '"ok"' in text
-    assert seen == ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    assert seen == ["gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview"]
 
 
 def test_me_audit_detects_climbers_leakers_and_high_deaths(monkeypatch):

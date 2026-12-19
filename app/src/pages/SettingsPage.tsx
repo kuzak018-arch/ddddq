@@ -1087,8 +1087,14 @@ function AppCard() {
   const auto = useQuery({ queryKey: ['autostart'], queryFn: autostartEnabled });
   const rpc = useQuery({
     queryKey: ['discord-rpc'],
-    queryFn: () => api<{ enabled: boolean; connected: boolean; error: string | null }>('/discord-rpc/status'),
-    refetchInterval: 10_000,
+    queryFn: () =>
+      api<{
+        enabled: boolean;
+        connected: boolean;
+        error: string | null;
+        activity?: { details?: string; state?: string } | null;
+      }>('/discord-rpc/status'),
+    refetchInterval: 5_000,
     retry: false,
   });
   const qc = useQueryClient();
@@ -1097,7 +1103,13 @@ function AppCard() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['autostart'] }),
   });
   const rpcMut = useMutation({
-    mutationFn: (enabled: boolean) => api<{ enabled: boolean; connected: boolean; error: string | null }>('/discord-rpc', { method: 'PUT', body: { enabled } }),
+    mutationFn: (enabled: boolean) =>
+      api<{
+        enabled: boolean;
+        connected: boolean;
+        error: string | null;
+        activity?: { details?: string; state?: string } | null;
+      }>('/discord-rpc', { method: 'PUT', body: { enabled } }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['discord-rpc'] }),
   });
   const [backupMsg, setBackupMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -1173,11 +1185,13 @@ function AppCard() {
       <Toggle
         on={!!rpc.data?.enabled}
         onChange={(on) => rpcMut.mutate(on)}
-        label="Discord Rich Presence (показывать героя, стадию катки и таймер в статусе Discord)"
+        label="Discord Rich Presence (показывать в Discord: смотрит героя, драфтит, матч и т.д.)"
       />
       {rpc.data?.enabled && (
         <p className={`small ${rpc.data.connected ? 'c-good' : 'muted'}`}>
-          {rpc.data.connected ? 'Подключён к Discord Desktop.' : rpc.data.error ?? 'Ожидаю запущенный Discord Desktop…'}
+          {rpc.data.connected
+            ? `Подключён к Discord${rpc.data.activity?.details ? ` · сейчас: ${rpc.data.activity.details}` : '.'}`
+            : rpc.data.error ?? 'Ожидаю запущенный Discord Desktop…'}
         </p>
       )}
       {toggle.error && <ErrorBox error={toggle.error} />}

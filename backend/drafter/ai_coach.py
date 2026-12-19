@@ -11,12 +11,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from typing import Any
 
 import httpx
 
 from . import config
-from .builds import counter as counter_mod
+from .builds import counter as counter_mod, tags as hero_tags
 from .data import constants
 
 PROVIDERS = {
@@ -31,8 +32,13 @@ PROVIDERS = {
     "gemini": {
         "label": "Google AI Studio (бесплатно, без карты · Gemini Flash)",
         "env": "AI_GEMINI_KEY",
-        "default_model": "gemini-2.5-flash",
-        "fallback_models": ["gemini-2.5-flash-lite", "gemini-flash-latest"],
+        "default_model": "gemini-3.1-flash-lite",
+        "fallback_models": [
+            "gemini-3.1-flash-lite-preview",
+            "gemini-flash-lite-latest",
+            "gemini-3.5-flash-lite",
+            "gemini-flash-latest",
+        ],
         "signup": "https://aistudio.google.com/apikey",
     },
     "openrouter": {
@@ -53,6 +59,9 @@ PROVIDERS = {
 }
 
 POS_NAMES = {1: "Керри (pos 1)", 2: "Мид (pos 2)", 3: "Оффлейн (pos 3)", 4: "Роумер (pos 4)", 5: "Саппорт (pos 5)"}
+
+_CACHE_TTL = 45.0
+_COACH_CACHE: dict[tuple, tuple[float, dict[str, Any]]] = {}
 
 
 def _key_for(provider: str) -> str:
@@ -99,6 +108,7 @@ def save_settings(
         updates["AI_OPENAI_KEY"] = openai_key.strip()
     if updates:
         config.write_env(**updates)
+        _COACH_CACHE.clear()
     return status()
 
 
@@ -112,6 +122,14 @@ def _resolve_provider(pref: str) -> str:
         if _key_for(p):
             return p
     return "local"
+
+
+def _provider_chain(pref: str) -> list[str]:
+    if pref == "local":
+        return []
+    if pref in ("groq", "gemini", "openrouter", "openai"):
+        return [pref] if _key_for(pref) else []
+    return [p for p in ("groq", "gemini", "openrouter", "openai") if _key_for(p)]
 
 
 def _hero_names(ids: list[int]) -> list[str]:
@@ -153,6 +171,21 @@ def _validate_items(raw_items: list[dict]) -> list[dict]:
     return out
 
 
+def _tagged_enemies(enemies: list[int], tag: str) -> list[str]:
+    by_id = constants.hero_by_id()
+    try:
+        table = hero_tags.load()
+    except Exception:  # noqa: BLE001
+        table = {}
+    matched: list[str] = []
+    for e in enemies:
+        info = by_id.get(e) or {}
+        key = str(info.get("key") or "")
+        if (table.get(key) or {}).get(tag, 0.0) >= 0.5:
+            matched.append(str(info.get("name") or f"#{e}"))
+    return matched
+
+
 def _local_coach(
     *,
     hero_id: int | None,
@@ -186,22 +219,38 @@ def _local_coach(
 
     plan: list[str] = []
     if enemies:
-        # Summarize concrete enemy threats
-        magic_cnt = sum(1 for e in enemies if "Nuker" in (by_id.get(e, {}).get("roles") or []))
-        disabler_cnt = sum(1 for e in enemies if "Disabler" in (by_id.get(e, {}).get("roles") or []))
-        escape_cnt = sum(1 for e in enemies if "Escape" in (by_id.get(e, {}).get("roles") or []))
-        if disabler_cnt >= 3:
-            plan.append("Контроль врага: много дизейблов — не выходи первым без BKB / Lotus или вижена.")
-        elif magic_cnt >= 3:
-            plan.append("Урон врага: много магии — ранний Mage Slayer / Pipe / BKB резко сломают их прокаст.")
+        escapers = _tagged_enemies(enemies, "escape") or _tagged_enemies(enemies, "mobility")
+        healers = _tagged_enemies(enemies, "heal") or _tagged_enemies(enemies, "regen")
+        evasion = _tagged_enemies(enemies, "evasion")
+        illusions = _tagged_enemies(enemies, "illusions") or _tagged_enemies(enemies, "summons")
+        disablers = [str(by_id[e]["name"]) for e in enemies if e in by_id and "Disabler" in (by_id[e].get("roles") or [])]
+        nukers = [str(by_id[e]["name"]) for e in enemies if e in by_id and "Nuker" in (by_id[e].get("roles") or [])]
+
+        if len(disablers) >= 2:
+            plan.append(f"Контроль ({', '.join(disablers[:3])}): не заходи первым без BKB / Lotus и не принимай драку в темноте.")
+        elif len(nukers) >= 2:
+            plan.append(f"Магический бёрст ({', '.join(nukers[:3])}): ранний Mage Slayer / Pipe / BKB резко режет их урон в мидгейме.")
         else:
-            plan.append(f"Фокус линии и мидгейма: играй от вижена против {', '.join(enemy_names[:3])}.")
-        if escape_cnt >= 2:
-            plan.append("Мобильность: у врагов есть эскейпы — без сайленса/хекса (Orchid, Atos, Hex) килы будут уходить.")
+            plan.append(f"Темп против {', '.join(enemy_names[:3])}: играй от вижена и навязывай драки на своих таймингах.")
+
+        if healers:
+            plan.append(f"Реген/хил ({', '.join(healers[:2])}): держи антихил (Spirit Vessel / Shiva / Skadi), иначе драки затянутся.")
+        elif illusions:
+            plan.append(f"Иллюзии ({', '.join(illusions[:2])}): нужен AoE-клир или быстрый фокус оригинала до разгона.")
+        elif evasion:
+            plan.append(f"Уклонение ({', '.join(evasion[:2])}): закладывай MKB / Bloodthorn, чтобы не терять урон в лейтгейме.")
+        elif escapers:
+            plan.append(f"Мобильность ({', '.join(escapers[:2])}): без сайленса или мгновенного контроля (Orchid / Atos / Hex) цели будут уходить.")
+
         if items:
-            plan.append(f"Ключевой слот: сначала закрой {items[0]['name']} — это сильнее всего ломает вражеский пик.")
+            phase_hint = ""
+            if isinstance(clock, (int, float)) and clock >= 1800:
+                phase_hint = " Сейчас лейт — один сейв/байбек решает игру."
+            elif isinstance(clock, (int, float)) and clock >= 900:
+                phase_hint = " Выходи на ключевой слот до следующей драки за Рошана."
+            plan.append(f"Приоритет по сборке: сначала {items[0]['name']} — {items[0]['reason']}.{phase_hint}")
     else:
-        plan.append("Добавь вражеских героев в драфт — разберу угрозы и подберу ситуативную сборку.")
+        plan.append("Добавь вражеских героев в драфт (или нажми «Считать врагов с экрана» в матче) — разберу угрозы и сборку.")
 
     minute_note = f" ({int(clock // 60)} мин)" if isinstance(clock, (int, float)) and clock >= 0 else ""
     summary = (
@@ -248,18 +297,21 @@ def _build_prompt(
     clock: float | None,
     gold: int | None,
     mode: str,
+    counter_hints: list[dict] | None = None,
 ) -> tuple[str, str]:
     sys_msg = (
-        "Ты сильный Immortal-тренер по Dota 2 (актуальный патч 7.42a, есть герой Bex & Bogg, "
-        "удалены Eternal Shroud, Javelin, Khanda, Helm of the Overlord, Wraith Pact — НИКОГДА не советуй удалённые предметы). "
-        "Отвечай СТРОГО валидным JSON без лишнего текста на русском языке:\n"
-        '{"summary": "1-2 коротких предложения о сути матчапа", '
-        '"plan": ["Линия: ...", "Драки: ...", "Пик силы: ..."], '
-        '"items": [{"key": "black_king_bar", "name": "Black King Bar", "timing": "~20 мин", "reason": "коротко почему против этих врагов"}]}\n'
+        "Ты сильный Immortal-тренер по Dota 2 (актуальный патч 7.42a, есть герой Bex & Bogg; "
+        "УДАЛЕНЫ Eternal Shroud, Javelin, Khanda, Helm of the Overlord, Wraith Pact — НИКОГДА не советуй удалённые предметы). "
+        "Пиши конкретно, живо и без воды — называй конкретных врагов и конкретные угрозы из этого матча. "
+        "Отвечай СТРОГО валидным JSON без markdown и лишнего текста на русском языке:\n"
+        '{"summary": "1-2 ёмких предложения: кто фаворит и главное условие победы", '
+        '"plan": ["Линия/темп: ...", "Драки и таргеты: ...", "Ключевое окно силы: ..."], '
+        '"items": [{"key": "black_king_bar", "name": "Black King Bar", "timing": "~20 мин", "reason": "коротко против кого именно"}]}\n'
         "В items дай 3-4 главных ситуативных предмета СТРОГО в порядке покупки с точными ключами Dota 2 "
         "(например: bottle, magic_wand, black_king_bar, manta, orchid, bloodthorn, sheepstick, shivas_guard, "
         "lotus_orb, force_staff, glimmer_cape, spirit_vessel, skadi, monkey_king_bar, nullifier, mage_slayer, "
-        "pipe, crimson_guard, blade_mail, eul, wind_waker, sphere, blink, aghanims_shard, ultimate_scepter, silver_edge, assault, halberd)."
+        "pipe, crimson_guard, blade_mail, eul, wind_waker, sphere, blink, aghanims_shard, ultimate_scepter, silver_edge, assault, halberd). "
+        "Не предлагай предметы, которые уже собраны."
     )
     parts = [
         f"Режим: {'драфт' if mode == 'draft' else 'матч в реальном времени'}",
@@ -273,6 +325,9 @@ def _build_prompt(
         parts.append(f"Время матча: {int(clock // 60)}:{int(clock % 60):02d}")
     if isinstance(gold, int):
         parts.append(f"Золото сейчас: {gold}")
+    if counter_hints:
+        hints_txt = "; ".join(f"{h['key']} ({h['name']}): {h['reason']}" for h in counter_hints[:4])
+        parts.append(f"Подсказки контр-движка по врагам: {hints_txt}")
     return sys_msg, "\n".join(parts)
 
 
@@ -281,13 +336,13 @@ def _call_openai_compat(url: str, key: str, model: str, sys_msg: str, user_msg: 
     payload = {
         "model": model,
         "temperature": 0.35,
-        "max_tokens": 650,
+        "max_tokens": 700,
         "messages": [
             {"role": "system", "content": sys_msg},
             {"role": "user", "content": user_msg},
         ],
     }
-    with httpx.Client(timeout=20.0) as http:
+    with httpx.Client(timeout=httpx.Timeout(18.0, connect=6.0)) as http:
         r = http.post(url, headers=headers, json=payload)
         if r.status_code >= 400:
             raise RuntimeError(_friendly_api_error(r.status_code, r.text))
@@ -306,6 +361,8 @@ def _friendly_api_error(status_code: int, body: str) -> str:
         return "Исчерпан временный лимит бесплатного тарифа (429) — попробуй через 30 сек"
     if status_code in (401, 403) or "api_key_invalid" in low or "api key not valid" in low:
         return "Ключ не принят сервером (проверь ключ в Настройках → ИИ-коуч)"
+    if status_code == 408 or "timed out" in low or "timeout" in low:
+        return "Сервер ИИ слишком долго отвечал (таймаут) — попробуй ещё раз"
     try:
         j = json.loads(body)
         msg = (j.get("error") or {}).get("message") if isinstance(j, dict) else None
@@ -317,7 +374,7 @@ def _friendly_api_error(status_code: int, body: str) -> str:
 
 
 def _discover_gemini_model(http: httpx.Client, key: str) -> str | None:
-    """Query Google AI Studio's /v1beta/models once to find a live free Flash model if defaults 404."""
+    """Query Google AI Studio's /v1beta/models once to find a live free Flash model if defaults fail."""
     global _DISCOVERED_GEMINI_MODEL
     if _DISCOVERED_GEMINI_MODEL:
         return _DISCOVERED_GEMINI_MODEL
@@ -326,7 +383,7 @@ def _discover_gemini_model(http: httpx.Client, key: str) -> str | None:
         if r.status_code >= 400:
             return None
         models = r.json().get("models") or []
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     candidates: list[str] = []
     for m in models:
@@ -337,18 +394,29 @@ def _discover_gemini_model(http: httpx.Client, key: str) -> str | None:
             continue
         name = str(m.get("name") or "").removeprefix("models/")
         low = name.lower()
-        if "flash" in low and "image" not in low and "audio" not in low and "tts" not in low and "live" not in low and "embedding" not in low:
+        # Skip retired 2.0/2.5 generations and non-text media models
+        if (
+            "flash" in low
+            and "2.0" not in low
+            and "2.5" not in low
+            and "omni" not in low
+            and "image" not in low
+            and "audio" not in low
+            and "tts" not in low
+            and "live" not in low
+            and "embedding" not in low
+        ):
             candidates.append(name)
     if not candidates:
         return None
-    # Prefer newest non-lite stable flash (e.g. gemini-2.5-flash, gemini-3-flash, etc.)
+
+    # Prefer fast stable flash-lite first, then stable flash, then previews
     def _rank(n: str) -> tuple[int, int, str]:
         is_preview = 1 if ("preview" in n or "exp" in n) else 0
-        is_lite = 1 if "lite" in n else 0
-        return (is_preview, is_lite, n)
+        is_non_lite = 0 if "lite" in n else 1
+        return (is_preview, is_non_lite, n)
 
     candidates.sort(key=lambda n: (_rank(n)[0], _rank(n)[1]))
-    # Among same stability/tier, pick lexicographically highest version (2.5 > 2.0, 3.0 > 2.5)
     best_tier = (_rank(candidates[0])[0], _rank(candidates[0])[1])
     same_tier = [c for c in candidates if (_rank(c)[0], _rank(c)[1]) == best_tier]
     _DISCOVERED_GEMINI_MODEL = sorted(same_tier)[-1]
@@ -362,18 +430,25 @@ def _call_gemini_once(http: httpx.Client, key: str, model: str, sys_msg: str, us
         "maxOutputTokens": 900,
         "responseMimeType": "application/json",
     }
-    if "2.5" in model:
+    # Disable thinking budget so Flash responds in ~1-3s instead of burning 20s thinking
+    if any(tag in model for tag in ("2.5", "3.0", "3.1", "flash")):
         gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
     payload = {
         "systemInstruction": {"parts": [{"text": sys_msg}]},
         "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
         "generationConfig": gen_cfg,
     }
-    r = http.post(url, json=payload)
-    # Retry cleanly without thinkingConfig if a model rejects the field with HTTP 400
-    if r.status_code == 400 and "thinkingConfig" in gen_cfg and "thinking" in r.text.lower():
-        gen_cfg.pop("thinkingConfig", None)
+    try:
         r = http.post(url, json=payload)
+    except httpx.TimeoutException:
+        return 408, "", "Request timed out"
+    # Retry cleanly without thinkingConfig on any HTTP 400 (Google returns generic INVALID_ARGUMENT without naming the field)
+    if r.status_code == 400 and "thinkingConfig" in gen_cfg and "location is not supported" not in r.text.lower():
+        gen_cfg.pop("thinkingConfig", None)
+        try:
+            r = http.post(url, json=payload)
+        except httpx.TimeoutException:
+            return 408, "", "Request timed out"
     if r.status_code >= 400:
         return r.status_code, "", r.text
     data = r.json()
@@ -391,22 +466,22 @@ def _call_gemini(key: str, model: str, sys_msg: str, user_msg: str) -> tuple[str
             order.append(m)
 
     first_err: tuple[int, str] | None = None
-    had_404 = False
-    with httpx.Client(timeout=20.0) as http:
+    had_retryable = False
+    with httpx.Client(timeout=httpx.Timeout(16.0, connect=6.0)) as http:
         for m in order:
             code, text, err_body = _call_gemini_once(http, key, m, sys_msg, user_msg)
             if code < 400 and text.strip():
                 return text, m
             if first_err is None:
                 first_err = (code, err_body)
-            if code == 404:
-                had_404 = True
-                continue
-            # Fatal auth/region errors won't be fixed by switching models
             low = err_body.lower()
+            # Fatal auth/region errors won't be fixed by switching models
             if code in (401, 403) or "location is not supported" in low or "api_key_invalid" in low:
                 raise RuntimeError(_friendly_api_error(code, err_body))
-        if had_404:
+            if code in (400, 404, 408, 429, 500, 503):
+                had_retryable = True
+                continue
+        if had_retryable:
             disc = _discover_gemini_model(http, key)
             if disc and disc not in order:
                 code, text, err_body = _call_gemini_once(http, key, disc, sys_msg, user_msg)
@@ -427,16 +502,32 @@ def coach(
     clock: float | None = None,
     gold: int | None = None,
     mode: str = "game",
+    force: bool = False,
 ) -> dict[str, Any]:
     allies = list(allies or [])
     enemies = list(enemies or [])
     owned = list(owned or [])
 
     pref = os.getenv("AI_PROVIDER", "auto").strip().lower()
-    active = _resolve_provider(pref)
+    chain = _provider_chain(pref)
     local_res = _local_coach(hero_id=hero_id, pos=pos, allies=allies, enemies=enemies, owned=owned, clock=clock, mode=mode)
-    if active == "local" or os.environ.get("DRAFTER_NO_NET") == "1":
+    if not chain or os.environ.get("DRAFTER_NO_NET") == "1":
         return local_res
+
+    cache_key = (
+        tuple(chain),
+        os.getenv("AI_MODEL", "").strip(),
+        mode,
+        hero_id,
+        pos,
+        tuple(sorted(allies)),
+        tuple(sorted(enemies)),
+        tuple(sorted(owned)),
+    )
+    if not force:
+        cached = _COACH_CACHE.get(cache_key)
+        if cached and time.monotonic() - cached[0] < _CACHE_TTL:
+            return cached[1]
 
     by_id = constants.hero_by_id()
     hero_name = str(by_id[hero_id]["name"]) if hero_id and hero_id in by_id else None
@@ -449,38 +540,49 @@ def coach(
         clock=clock,
         gold=gold,
         mode=mode,
+        counter_hints=local_res.get("items") or [],
     )
-    key = _key_for(active)
     custom_model = os.getenv("AI_MODEL", "").strip()
-    meta = PROVIDERS[active]
-    model = custom_model or str(meta["default_model"])
+    errors: list[str] = []
 
-    try:
-        if active == "gemini":
-            raw, model = _call_gemini(key, model, sys_msg, user_msg)
-        else:
-            extra = {"HTTP-Referer": "https://github.com/kuzak018-arch/ddddq", "X-Title": "Dota Drafter"} if active == "openrouter" else None
-            raw = _call_openai_compat(str(meta["url"]), key, model, sys_msg, user_msg, extra)
-        parsed = _extract_json(raw)
-        if not parsed:
-            raise ValueError("LLM вернула не JSON")
-        items = _validate_items(parsed.get("items") or []) or local_res["items"]
-        plan_raw = parsed.get("plan") or []
-        plan = [str(x).strip() for x in plan_raw if str(x).strip()][:4] or local_res["plan"]
-        summary = str(parsed.get("summary") or "").strip() or local_res["summary"]
-        return {
-            "provider": active,
-            "model": model,
-            "summary": summary,
-            "plan": plan,
-            "items": items,
-            "cloud_hint": None,
-        }
-    except Exception as e:
-        return {
-            **local_res,
-            "fallback_error": f"{active}: {str(e)[:140]}",
-        }
+    for active in chain:
+        key = _key_for(active)
+        meta = PROVIDERS[active]
+        model = custom_model or str(meta["default_model"])
+        try:
+            if active == "gemini":
+                raw, model = _call_gemini(key, model, sys_msg, user_msg)
+            else:
+                extra = (
+                    {"HTTP-Referer": "https://github.com/kuzak018-arch/ddddq", "X-Title": "Dota Drafter"}
+                    if active == "openrouter"
+                    else None
+                )
+                raw = _call_openai_compat(str(meta["url"]), key, model, sys_msg, user_msg, extra)
+            parsed = _extract_json(raw)
+            if not parsed:
+                raise ValueError("LLM вернула не JSON")
+            items = _validate_items(parsed.get("items") or []) or local_res["items"]
+            plan_raw = parsed.get("plan") or []
+            plan = [str(x).strip() for x in plan_raw if str(x).strip()][:4] or local_res["plan"]
+            summary = str(parsed.get("summary") or "").strip() or local_res["summary"]
+            result = {
+                "provider": active,
+                "model": model,
+                "summary": summary,
+                "plan": plan,
+                "items": items,
+                "cloud_hint": None,
+            }
+            _COACH_CACHE[cache_key] = (time.monotonic(), result)
+            return result
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{active}: {str(e)[:140]}")
+
+    return {
+        **local_res,
+        "fallback_error": " · ".join(errors) if errors else None,
+    }
 
 
 def test_connection() -> dict:
@@ -494,9 +596,9 @@ def test_connection() -> dict:
     model = os.getenv("AI_MODEL", "").strip() or str(meta["default_model"])
     try:
         if active == "gemini":
-            _, model = _call_gemini(key, model, "Reply with JSON: {\"ok\": true}", "ping")
+            _, model = _call_gemini(key, model, 'Reply with JSON: {"ok": true}', "ping")
         else:
             _call_openai_compat(str(meta["url"]), key, model, "Reply with OK.", "ping")
         return {"ok": True, "provider": active, "model": model, "message": f"Ключ работает ({active} · {model})!"}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         return {"ok": False, "provider": active, "model": model, "message": f"Ошибка ключа: {str(e)[:200]}"}

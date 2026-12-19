@@ -71,17 +71,19 @@ export function AiCoachCard({
     retry: false,
   });
 
+  const draftSig = `${mode}|${hero ?? 0}|${pos}|${allies.join(',')}|${enemies.join(',')}`;
   const ask = useMutation({
-    mutationKey: ['coach', mode, hero, pos, allies, enemies],
-    mutationFn: () =>
+    mutationKey: ['coach', draftSig],
+    mutationFn: (force: boolean) =>
       api<AiCoachResp>('/ai/coach', {
         method: 'POST',
-        body: { hero, pos, allies, enemies, mode },
+        body: { hero, pos, allies, enemies, mode, force },
       }),
   });
 
   const res = ask.data;
   const badge = PROVIDER_BADGE[res?.provider ?? st.data?.active ?? 'local'] ?? 'ИИ';
+  const modelTip = res?.model ?? st.data?.model ?? undefined;
   const canAsk = !!hero || enemies.length > 0 || allies.length > 0;
 
   const isCloudActive = res ? res.provider !== 'local' : !!st.data?.has_cloud_key;
@@ -92,7 +94,7 @@ export function AiCoachCard({
         <span className="kicker ai-coach__kicker">
           <Ti icon={Sparkles} />
           ИИ-коуч
-          <span className={`ai-coach__badge ${isCloudActive ? 'is-cloud' : ''}`}>
+          <span className={`ai-coach__badge ${isCloudActive ? 'is-cloud' : ''}`} title={modelTip}>
             <i className="ai-coach__dot" aria-hidden />
             {badge}
           </span>
@@ -102,7 +104,7 @@ export function AiCoachCard({
           className="ov-pin ai-coach__ask"
           disabled={!canAsk || ask.isPending}
           title={canAsk ? 'Разобрать текущий пик и подобрать ситуативные шмотки' : 'Добавь хотя бы одного героя в драфт'}
-          onClick={() => ask.mutate()}
+          onClick={() => ask.mutate(!!res)}
         >
           {ask.isPending ? 'Думаю…' : res ? 'Обновить' : 'Разобрать катку'}
         </button>

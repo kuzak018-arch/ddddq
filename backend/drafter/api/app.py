@@ -100,6 +100,7 @@ after_match = after_match_mod.AfterMatch(publish=bus.publish)
 config_switcher = dota_configs.ConfigAutoSwitcher(publish=bus.publish)
 discord_rpc = discord_rpc_mod.DiscordRPC(
     get_live=lambda: {"phase": tracker.last.get("phase"), "hero_id": tracker.last.get("hero_id"), "live": tracker.live},
+    get_draft=lambda: session.get().model_dump(),
 )
 
 
@@ -108,6 +109,7 @@ def _on_gsi(payload: dict) -> None:
     changes = tracker.handle(payload, session.get().model_dump())
     vision_runner.new_match(tracker.match_id)
     bus.publish("gsi", status=tracker.status(), changes=changes)
+    discord_rpc.notify()
     # a match just ended: its breakdown is made by itself (after_match.py)
     after_match.on_state(before, tracker.last.get("game_state"), tracker.match_id, tracker.last.get("hero_id"))
 
@@ -2013,6 +2015,7 @@ class AiCoachIn(BaseModel):
     allies: list[int] = Field(default_factory=list)
     enemies: list[int] = Field(default_factory=list)
     mode: str = Field("game", pattern=r"^(draft|game)$")
+    force: bool = False
 
 
 @app.get("/ai/status")
@@ -2053,6 +2056,7 @@ def ai_coach_analyze(body: AiCoachIn):
         clock=live.get("clock") if live else None,
         gold=live.get("gold") if live else None,
         mode=body.mode,
+        force=body.force,
     )
 
 
@@ -2107,6 +2111,11 @@ class DiscordRpcIn(BaseModel):
     enabled: bool
 
 
+class DiscordActivityIn(BaseModel):
+    page: str = Field("draft", max_length=32)
+    hero_id: int | None = None
+
+
 @app.get("/discord-rpc/status")
 def discord_rpc_status():
     return discord_rpc.status()
@@ -2115,6 +2124,11 @@ def discord_rpc_status():
 @app.put("/discord-rpc")
 def discord_rpc_toggle(body: DiscordRpcIn):
     return discord_rpc.set_enabled(body.enabled)
+
+
+@app.post("/discord-rpc/activity")
+def discord_rpc_activity(body: DiscordActivityIn):
+    return discord_rpc.set_ui_context(body.page, body.hero_id)
 
 
 @app.get("/dota-guide/{hero_id}")

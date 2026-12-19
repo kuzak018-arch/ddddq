@@ -2611,8 +2611,14 @@ td.table__hero > * + * {
   gap: 8px 12px;
 }
 .field > .hint,
+.field > p,
+.field > .layout-grid,
+.field > .style-presets {
+  flex: 1 0 100%;
+  width: 100%;
+}
+.field > .hint,
 .field > p {
-  flex-basis: 100%;
   margin: 0;
 }
 .bg-grid {
@@ -9692,8 +9698,18 @@ tr.is-clickable {
 /* Visual layout picker cards in Settings -> Внешний вид */
 .layout-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+@media (max-width: 1050px) {
+  .layout-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .layout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .layout-tile {
   display: flex;

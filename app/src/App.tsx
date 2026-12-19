@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { api } from './api/client';
 import { useSettingsFromOtherWindow } from './api/hooks';
 import { useAfterMatch } from './lib/afterMatch';
 import { SideNav, SlimTopBar, TitleBar, useCalmBackground, Wallpaper } from './components/Chrome';
@@ -107,6 +108,28 @@ function useSounds(page: Page) {
   }, [page]);
 }
 
+/** Keep Discord Rich Presence synced with the active section, viewed hero, and draft board. */
+function useDiscordPresence(ready: boolean) {
+  const page = useUi((s) => s.page);
+  const heroPageId = useUi((s) => s.heroPageId);
+  const pos = useDraft((s) => s.pos);
+  const myHero = useDraft((s) => s.myHero);
+  const alliesKey = useDraft((s) => s.allies.filter(Boolean).join(','));
+  const enemiesKey = useDraft((s) => s.enemies.filter(Boolean).join(','));
+  const bansKey = useDraft((s) => s.bans.filter(Boolean).join(','));
+
+  useEffect(() => {
+    if (!ready || DEMO) return;
+    const t = setTimeout(() => {
+      void api('/discord-rpc/activity', {
+        method: 'POST',
+        body: { page, hero_id: heroPageId },
+      }).catch(() => {});
+    }, 550);
+    return () => clearTimeout(t);
+  }, [ready, page, heroPageId, pos, myHero, alliesKey, enemiesKey, bansKey]);
+}
+
 export default function App() {
   const page = useUi((s) => s.page);
   const calm = useCalmMotion();
@@ -119,6 +142,7 @@ export default function App() {
   useSettingsFromOtherWindow();
   useAfterMatch();
   useSounds(page);
+  useDiscordPresence(ready);
   useEffect(() => {
     document.documentElement.classList.toggle('page-settings', page === 'settings');
   }, [page]);
