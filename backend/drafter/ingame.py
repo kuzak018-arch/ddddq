@@ -72,6 +72,7 @@ def live_from_payload(payload: dict) -> dict:
     return {
         "clock": m.get("clock_time"), "daytime": m.get("daytime"), "paused": bool(m.get("paused")),
         "gold": p.get("gold"), "gpm": p.get("gpm"), "xpm": p.get("xpm"), "last_hits": p.get("last_hits"),
+        "kills": p.get("kills"), "deaths": p.get("deaths"), "assists": p.get("assists"),
         "net_worth": p.get("net_worth"), "hero_id": h.get("id"),
         "level": h.get("level"), "alive": h.get("alive"), "respawn": h.get("respawn_seconds"),
         "buyback_cost": h.get("buyback_cost"), "buyback_cooldown": h.get("buyback_cooldown"),
@@ -256,7 +257,7 @@ def objectives(live: dict | None) -> dict | None:
 
 
 BOOTS = {"boots", "power_treads", "phase_boots", "arcane_boots", "tranquil_boots", "travel_boots", "travel_boots_2",
-         "guardian_greaves", "boots_of_bearing"}
+         "guardian_greaves", "boots_of_bearing", "berserkers_sabatons", "force_boots"}
 NOT_A_CHOICE = BOOTS | {"aghanims_shard", "aghanims_shard_roshan", "ultimate_scepter_roshan", "cheese", "refresher_shard",
                         "aegis", "ward_observer", "ward_sentry", "ward_dispenser", "dust", "smoke_of_deceit", "tpscroll"}
 OFFPLAN_MIN_COST = 1200
@@ -395,12 +396,157 @@ def power_spikes(live: dict | None, items: dict) -> list[dict]:
     return out[:3]
 
 
-def hints(live: dict | None, targets: list[str], skills: list[str] | None = None) -> dict:
+# Per-match live guard tracker: last-hit stall window, last major item buy clock, obs ward seen
+_guard_state: dict = {
+    "match": None,
+    "lh_hist": [],          # list[(clock_s, last_hits)]
+    "major_owned": set(),
+    "last_major_at": None,
+    "ever_had_obs": False,
+}
+_guard_lock = threading.Lock()
+GUARD_MAJOR_COST = 1600
+OBS_KEYS = {"ward_observer", "ward_dispenser"}
+
+
+def reset_guards() -> None:
+    """Reset per-match coach guard state (used in unit tests)."""
+    with _guard_lock:
+        _guard_state.update(match=None, lh_hist=[], major_owned=set(), last_major_at=None, ever_had_obs=False)
+
+
+def coach_guards(live: dict | None, items: dict, pos: int | None = None) -> list[dict]:
+    """Live anti-mistake guard alerts from GSI state only (no enemy info).
+    Catches missing boots after 4:30, early/high deaths, 2-min farm stalls, long no-item gaps,
+    and cores forgetting to pick up a free Observer Ward."""
+    if not live or live.get("clock") is None or live.get("paused"):
+        return []
+    clock = float(live["clock"])
+    if clock < 60:
+        return []
+
+    owned = set(live.get("items") or [])
+    has_items = bool(live.get("has_items"))
+    deaths = live.get("deaths")
+    deaths_i = int(deaths) if isinstance(deaths, (int, float)) else None
+    lh = live.get("last_hits")
+    lh_i = int(lh) if isinstance(lh, (int, float)) else None
+    is_core = pos in (1, 2, 3, None)
+    match_key = live.get("match_id") or f"h:{live.get('hero_id')}"
+
+    lh_stalled = False
+    item_gap_min: int | None = None
+    ever_had_obs = False
+
+    with _guard_lock:
+        if _guard_state["match"] != match_key:
+            _guard_state.update(match=match_key, lh_hist=[], major_owned=set(), last_major_at=None, ever_had_obs=False)
+
+        if has_items:
+            if owned & OBS_KEYS:
+                _guard_state["ever_had_obs"] = True
+            ever_had_obs = bool(_guard_state["ever_had_obs"])
+
+            majors = {
+                k for k in owned
+                if k not in BOOTS
+                and k not in NOT_A_CHOICE
+                and int((items.get(k) or {}).get("cost") or 0) >= GUARD_MAJOR_COST
+                and not (items.get(k) or {}).get("tier")
+            }
+            if majors - _guard_state["major_owned"]:
+                _guard_state["major_owned"] |= majors
+                _guard_state["last_major_at"] = clock
+            elif _guard_state["last_major_at"] is None and clock >= 900:
+                _guard_state["last_major_at"] = clock
+
+            last_at = _guard_state["last_major_at"]
+            if clock >= 1200 and last_at is not None and clock - last_at >= 540:
+                item_gap_min = int((clock - last_at) // 60)
+
+        if lh_i is not None and live.get("alive") is not False:
+            hist: list[tuple[float, int]] = _guard_state["lh_hist"]
+            if not hist or clock - hist[-1][0] >= 10:
+                hist.append((clock, lh_i))
+            # Keep last 4 minutes of snapshots
+            cutoff = clock - 240
+            while len(hist) > 2 and hist[0][0] < cutoff:
+                hist.pop(0)
+            if clock >= 360 and is_core:
+                ref = next((pair for pair in hist if clock - pair[0] >= 120), None)
+                if ref is not None and (lh_i - ref[1]) <= 2:
+                    lh_stalled = True
+
+    out: list[dict] = []
+
+    # 1. Missing boots after 4:30
+    if has_items and clock >= 270 and not (owned & BOOTS):
+        out.append({
+            "id": "no-boots",
+            "kind": "danger",
+            "title": "Нет сапога!",
+            "tag": "4:30+",
+            "detail": "Возьми Boots of Speed — без сапога легко отдавать киллы на линии и рунах.",
+        })
+
+    # 2. Early deaths (2+ before 11:00) or Death cap (4+)
+    if deaths_i is not None:
+        if clock <= 660 and deaths_i >= 2:
+            out.append({
+                "id": f"early-deaths-{deaths_i}",
+                "kind": "danger",
+                "title": f"{deaths_i} смерти до 10-й",
+                "tag": "СТОП",
+                "detail": "Не торгуйся на линии — толкни пачку и забери ближний кемп в лесу.",
+            })
+        elif deaths_i >= 4:
+            out.append({
+                "id": f"death-cap-{deaths_i}",
+                "kind": "danger" if deaths_i >= 5 else "warn",
+                "title": f"{deaths_i} смерти · играй вторым",
+                "tag": f"{deaths_i} Д",
+                "detail": "Цель ≤5 смертей за игру — не выходи вперёд без вижена и не дерись первым.",
+            })
+
+    # 3. 2-minute last-hit stall on cores
+    if lh_stalled:
+        out.append({
+            "id": f"lh-stall-{int(clock // 120)}",
+            "kind": "warn",
+            "title": "Простой по крипам",
+            "tag": "ФАРМ",
+            "detail": "За 2 мин почти нет добиваний — толкни безопасную линию или почисти лес.",
+        })
+
+    # 4. 9+ min gap without a major item after 20:00
+    if item_gap_min is not None:
+        out.append({
+            "id": f"item-gap-{item_gap_min // 3}",
+            "kind": "warn",
+            "title": f"{item_gap_min} мин без слота",
+            "tag": "СЛОТ",
+            "detail": "Проверь нетворс и собери защитный слот под главную угрозу врагов.",
+        })
+
+    # 5. Free Observer Ward reminder for cores with 2+ deaths after 12:00
+    if has_items and is_core and clock >= 720 and (deaths_i or 0) >= 2 and not ever_had_obs:
+        out.append({
+            "id": "free-obs",
+            "kind": "warn",
+            "title": "Возьми бесплатный обс",
+            "tag": "ВИЖН",
+            "detail": "Поставь бесплатный Observer Ward на вход в свой лес — это спасёт от ганка.",
+        })
+
+    return out[:2]
+
+
+def hints(live: dict | None, targets: list[str], skills: list[str] | None = None, pos: int | None = None) -> dict:
     """Everything the overlay shows in a match; `targets` is the build's item order, `skills` its
     skill order by level."""
     if not live:
         return {"live": None, "timers": [], "next": None, "buyback": None, "skill": None, "neutral_tier": None,
-                "objectives": None, "spikes": []}
+                "objectives": None, "spikes": [], "guards": []}
     items = constants._load("items")
     owned = live.get("items") or []
     nxt = None
@@ -418,4 +564,4 @@ def hints(live: dict | None, targets: list[str], skills: list[str] | None = None
         bb = {"cost": cost, "enough": gold >= cost, "missing": max(0, cost - gold), "cooldown": int(live.get("buyback_cooldown") or 0)}
     return {"live": live, "timers": timers(live.get("clock"), live.get("daytime")), "next": nxt, "passed": passed, "buyback": bb,
             "skill": next_skill(live, skills or []), "neutral_tier": neutral_tier(live.get("clock")),
-            "objectives": objectives(live), "spikes": power_spikes(live, items)}
+            "objectives": objectives(live), "spikes": power_spikes(live, items), "guards": coach_guards(live, items, pos)}

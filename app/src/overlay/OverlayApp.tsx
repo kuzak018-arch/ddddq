@@ -18,6 +18,7 @@ import { useBans, useEvaluate, useHeroes, usePlan, useSettingsFromOtherWindow, u
 import type { GamePlan, TopVs } from '../api/types';
 import { Skills } from '../components/BuildView';
 import { AiCoachCard } from '../components/AiCoachCard';
+import { DefenseMatrixCard } from '../components/DefenseMatrixCard';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { EnemiesMode, MatchCountersCard, WinStrip } from './InGame';
 import { LiveHints, togglePinnedItem, useBuildPlan, useDraftRequest, useMe } from './live';
@@ -541,6 +542,7 @@ const EMPTY_PINS: { key: string; name: string }[] = [];
 
 function BuildMode() {
   const { d, req, allies, hero, build, dotaGuide, syncDotaBuild, found, laneVs, shownVs, plan, skillOrder, at } = useBuildPlan();
+  const [laneOpp, setLaneOpp] = useState<number | null>(null);
   const hints = useUi((s) => s.overlay.hints);
   const pinned = useUi((s) => s.overlay.pinnedItems) ?? EMPTY_PINS;
   const toggleDotaSync = () => {
@@ -694,7 +696,23 @@ function BuildMode() {
                 </ul>
               </section>
             )}
-            <AiCoachCard hero={hero} pos={build.data.build.pos ?? req.pos ?? 1} allies={req.allies} enemies={req.enemies} mode="game" compact />
+            <DefenseMatrixCard
+              hero={hero}
+              pos={build.data.build.pos ?? req.pos ?? 2}
+              enemies={req.enemies}
+              laneOpp={laneOpp}
+              onPickLaneOpp={setLaneOpp}
+              compact
+            />
+            <AiCoachCard
+              hero={hero}
+              pos={build.data.build.pos ?? req.pos ?? 1}
+              allies={req.allies}
+              enemies={req.enemies}
+              laneOpp={laneOpp}
+              mode="game"
+              compact
+            />
           </>
         );
       })()}

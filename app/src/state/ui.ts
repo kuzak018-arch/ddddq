@@ -13,9 +13,10 @@ export type Page = 'draft' | 'meta' | 'hero' | 'builds' | 'top' | 'patches' | 'g
 export type Theme = 'system' | 'light' | 'dark';
 export type Effect = 'none' | 'rain' | 'snow' | 'stars' | 'fog' | 'particles';
 export type AppLayout = ReturnType<typeof resolveLayout>;
-export type AlertEventKey = 'wisdom' | 'lotus' | 'power' | 'bounty' | 'water' | 'tormentor' | 'neutral' | 'stack' | 'night';
+export type AlertEventKey = 'wisdom' | 'lotus' | 'power' | 'bounty' | 'water' | 'tormentor' | 'neutral' | 'stack' | 'night' | 'coach';
 
 export const ALERT_EVENT_LABELS: { key: AlertEventKey; label: string; hint: string }[] = [
+  { key: 'coach', label: 'Стоп-ошибки коуча', hint: 'Нет сапога после 4:30, лимит смертей, простой фарма, бесплатный обс' },
   { key: 'wisdom', label: 'Руна мудрости', hint: 'Каждые 7 мин (7:00, 14:00…)' },
   { key: 'lotus', label: 'Лотосы', hint: 'Каждые 3 мин (3:00, 6:00…)' },
   { key: 'tormentor', label: 'Терзатель', hint: '15:00 и после респавна' },

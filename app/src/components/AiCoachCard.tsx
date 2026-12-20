@@ -55,6 +55,7 @@ export function AiCoachCard({
   enemies,
   mode = 'game',
   compact = false,
+  laneOpp = null,
 }: {
   hero: number | null;
   pos: number;
@@ -62,6 +63,7 @@ export function AiCoachCard({
   enemies: number[];
   mode?: 'draft' | 'game';
   compact?: boolean;
+  laneOpp?: number | null;
 }) {
   const pinned = useUi((s) => s.overlay.pinnedItems) ?? EMPTY_PINS;
   const st = useQuery({
@@ -71,13 +73,13 @@ export function AiCoachCard({
     retry: false,
   });
 
-  const draftSig = `${mode}|${hero ?? 0}|${pos}|${allies.join(',')}|${enemies.join(',')}`;
+  const draftSig = `${mode}|${hero ?? 0}|${pos}|${laneOpp ?? 0}|${allies.join(',')}|${enemies.join(',')}`;
   const ask = useMutation({
     mutationKey: ['coach', draftSig],
     mutationFn: (force: boolean) =>
       api<AiCoachResp>('/ai/coach', {
         method: 'POST',
-        body: { hero, pos, allies, enemies, mode, force },
+        body: { hero, pos, allies, enemies, mode, force, lane_opp: laneOpp },
       }),
   });
 

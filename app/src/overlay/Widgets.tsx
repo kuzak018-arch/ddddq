@@ -349,7 +349,8 @@ function useMagneticSnap(kind: WidgetKind, edit: boolean) {
  * pull window using a monotonic GSI clock (zero backwards countdowns or duplicate chimes). */
 function AlertsWidget({ edit }: { edit: boolean }) {
   const preview = useUi((s) => !!s.overlay.testWidgets);
-  const q = useGameLive([], [], undefined, !preview);
+  const pos = useDraftRequest().pos ?? 1;
+  const q = useGameLive([], [], pos, !preview);
   const sounds = useUi((s) => s.sounds);
   const alertPrefs = useUi((s) => s.overlay.alerts);
   const chimed = useRef<Set<string>>(new Set());
@@ -364,18 +365,29 @@ function AlertsWidget({ edit }: { edit: boolean }) {
     g?.live && clock != null
       ? computeAlerts({ clock, daytime: g.live.daytime, paused, tormentor }, allow)
       : [];
+  const guardAlerts =
+    !paused && g?.live && allow('coach') && g.guards?.length
+      ? g.guards.slice(0, Math.max(0, 3 - mapAlerts.length)).map((gd) => ({
+          id: `guard-${gd.id}`,
+          label: gd.title,
+          time: gd.tag,
+          color: gd.kind === 'danger' ? '#ff6b6b' : '#ffcf5a',
+          urgent: gd.kind === 'danger',
+          priority: gd.kind === 'danger' ? 8 : 14,
+        }))
+      : [];
   const spikeAlerts =
     !paused && g?.live && g.spikes?.length
-      ? g.spikes.slice(0, Math.max(0, 3 - mapAlerts.length)).map((sp) => ({
+      ? g.spikes.slice(0, Math.max(0, 3 - mapAlerts.length - guardAlerts.length)).map((sp) => ({
           id: `spike-${sp.id}`,
           label: sp.title,
           time: sp.kind === 'power' ? 'ПИК' : 'ВНИМ',
           color: sp.kind === 'power' ? '#5ee69c' : '#ffcf5a',
           urgent: sp.kind === 'power',
-          priority: 10,
+          priority: 16,
         }))
       : [];
-  const alerts = [...mapAlerts, ...spikeAlerts].slice(0, 3);
+  const alerts = [...mapAlerts, ...guardAlerts, ...spikeAlerts].slice(0, 3);
 
   const alertKey = alerts.map((a) => a.id).join(',');
   useEffect(() => {

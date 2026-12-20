@@ -1,6 +1,6 @@
 /** «Кто заруинил»: the breakdown of one match — every player rated, the ruiner and the MVP named. */
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown, Skull, Search } from './glyphs';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Crown, Skull, Search, Sparkles } from './glyphs';
 import { useEffect, useState } from 'react';
 
 import { api } from '../api/client';
@@ -214,7 +214,7 @@ function Breakdown({ r, onRefresh }: { r: Ruin; onRefresh: () => void }) {
       {[true, false].map((radiant) => (
         <Team key={String(radiant)} r={r} radiant={radiant} name={name} picked={focus?.hero ?? null} onPick={setPicked} />
       ))}
-      {focus && <PlayerDetail p={focus} d={r.detail} name={name} />}
+      {focus && <PlayerDetail matchId={r.id} p={focus} d={r.detail} name={name} />}
       {r.detail && <Lanes d={r.detail} name={name} />}
       {r.detail && r.detail.fights.length > 0 && <Fights d={r.detail} />}
       {r.detail && (r.detail.map.deaths.length > 0 || r.detail.map.wards.length > 0) && <MatchMap d={r.detail} focus={focus?.hero ?? null} />}
@@ -330,16 +330,91 @@ function GoldChart({ adv, deaths, who, radiantWin, objectives }: {
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const LANE: Record<string, string> = { top: 'Верхняя', mid: 'Центр', bot: 'Нижняя' };
 
+interface MatchCoachMistake {
+  time: string;
+  what_happened: string;
+  how_to_play: string;
+}
+
+interface MatchCoachResp {
+  provider: string;
+  model: string;
+  parsed: boolean;
+  summary: string;
+  mistakes: MatchCoachMistake[];
+  next_game_rule: string;
+  facts: string[];
+  cloud_hint?: string | null;
+  fallback_error?: string | null;
+}
+
 /** One player in detail: the costly moments with their minute, the big items against top players, the lane. */
-function PlayerDetail({ p, d, name }: { p: RuinPlayer; d: RuinDetail | null; name: (h: number) => string }) {
+function PlayerDetail({ matchId, p, d, name }: { matchId: number; p: RuinPlayer; d: RuinDetail | null; name: (h: number) => string }) {
   const mistakes = d?.mistakes[String(p.hero)] ?? [];
   const items = d?.items[String(p.hero)] ?? [];
+  const coach = useMutation({
+    mutationKey: ['match-coach', matchId, p.hero],
+    mutationFn: (force: boolean) =>
+      api<MatchCoachResp>(`/match/${matchId}/coach`, {
+        method: 'POST',
+        body: { hero: p.hero, force },
+      }),
+  });
+  useEffect(() => {
+    coach.reset();
+  }, [matchId, p.hero]); // eslint-disable-line react-hooks/exhaustive-deps
+  const res = coach.data;
   return (
     <section className="ruin__player">
-      <h3 className="section-title">
-        {name(p.hero)}
-        {p.name ? ` · ${p.name}` : ''} — рейтинг {p.rating}
-      </h3>
+      <div className="ruin__player-head">
+        <h3 className="section-title">
+          {name(p.hero)}
+          {p.name ? ` · ${p.name}` : ''} — рейтинг {p.rating}
+        </h3>
+        <button
+          type="button"
+          className="btn btn--sm btn--accent"
+          disabled={coach.isPending}
+          onClick={() => coach.mutate(!!res)}
+          title="Разобрать ошибки игрока по таймингам реплея: «Ты сделал → Надо было»"
+        >
+          <Ti icon={Sparkles} />
+          {coach.isPending ? 'Разбираю…' : res ? 'Обновить разбор' : 'AI-разбор ошибок'}
+        </button>
+      </div>
+      {coach.error && <p className="small c-bad">{(coach.error as Error).message}</p>}
+      {res && (
+        <div className="ruin__coach">
+          <div className="ruin__coach-top">
+            <p className="ai-coach__summary">{res.summary}</p>
+            <span className={`ai-coach__badge ${res.provider !== 'local' ? 'is-cloud' : ''}`} title={res.model}>
+              <i className="ai-coach__dot" aria-hidden />
+              {res.provider === 'local' ? 'Локально' : res.provider}
+            </span>
+          </div>
+          {res.facts.length > 0 && (
+            <div className="ruin__coach-facts">
+              {res.facts.map((f, i) => (
+                <span key={i} className="def-pill is-mid">{f}</span>
+              ))}
+            </div>
+          )}
+          <ul className="ruin__coach-list">
+            {res.mistakes.map((m, i) => (
+              <li key={i} className="ruin__coach-row">
+                <code>{m.time}</code>
+                <div>
+                  <p className="small"><b>Ошибка:</b> {m.what_happened}</p>
+                  <p className="small c-good"><b>Надо было:</b> {m.how_to_play}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="small ruin__coach-rule"><b>Фокус на следующую игру:</b> {res.next_game_rule}</p>
+          {res.fallback_error && <p className="small warn">Облачный ИИ не ответил ({res.fallback_error}) — показан локальный разбор.</p>}
+          {res.cloud_hint && !res.fallback_error && <p className="small muted">{res.cloud_hint}</p>}
+        </div>
+      )}
       <div className="ruin__parts">
         {Object.entries(p.parts).map(([c, sc]) => (
           <span key={c} className={tone(sc)}>

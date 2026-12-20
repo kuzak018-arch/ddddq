@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  BookOpen,
   Download,
   X,
   ArrowRight,
@@ -78,6 +79,9 @@ export function ProfilePage() {
     mutationFn: () => api('/me/refresh', { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
   });
+  const exportTrainer = useMutation({
+    mutationFn: () => api<{ path: string; scenarios: number; size_kb: number }>('/trainer/export', { method: 'POST' }),
+  });
   const p = prof.data;
   const exp = p?.experience;
   const summary = useMeSummary().data;
@@ -91,6 +95,15 @@ export function ProfilePage() {
   const go = useUi((s) => s.go);
   const actions = (
     <div className="pro__actions">
+      <button
+        className="btn btn--sm"
+        onClick={() => exportTrainer.mutate()}
+        disabled={exportTrainer.isPending}
+        title="Сохранить оффлайн HTML-тренажёр по Миду и Monkey King (7.42a) для телефона"
+      >
+        <Ti icon={BookOpen} />
+        {exportTrainer.isPending ? 'Собираю…' : 'Тренажёр MK'}
+      </button>
       <button className="btn btn--sm" onClick={() => setLook(true)}>
         <Ti icon={Paintbrush} />
         Оформить
@@ -129,6 +142,12 @@ export function ProfilePage() {
           prof.error && <ErrorBox error={prof.error} />
         )}
         {refresh.error && <ErrorBox error={refresh.error} />}
+        {exportTrainer.error && <ErrorBox error={exportTrainer.error} />}
+        {exportTrainer.data && (
+          <p className="small c-good" style={{ marginTop: 8 }}>
+            Мобильный тренажёр ({exportTrainer.data.scenarios} сценариев, {exportTrainer.data.size_kb} КБ) сохранён: <code>{exportTrainer.data.path}</code> — скинь файл себе в Telegram и открывай на телефоне оффлайн.
+          </p>
+        )}
       </Panel>
       <Panel className="profile__side">
         {exp && (

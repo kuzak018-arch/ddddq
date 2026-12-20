@@ -169,12 +169,21 @@ export interface PowerSpike {
   item?: string;
 }
 
+export interface CoachGuard {
+  id: string;
+  kind: 'danger' | 'warn';
+  title: string;
+  tag: string;
+  detail: string;
+}
+
 export interface GameLive {
   pace: Pace | null;
   live: {
     clock: number | null;
     gold: number | null;
     gpm: number | null;
+    deaths?: number | null;
     daytime: boolean | null;
     paused?: boolean;
     has_items: boolean;
@@ -191,6 +200,7 @@ export interface GameLive {
   passed?: { key: string; name: string; why: 'skipped' | 'later' | 'replaced'; by?: string; by_name?: string }[];
   buyback: { cost: number; enough: boolean; missing: number; cooldown: number } | null;
   spikes?: PowerSpike[];
+  guards?: CoachGuard[];
 }
 
 

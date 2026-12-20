@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBans, useBuild, useEvaluate, useHeroes, useProfile, useSettings, useSuggest } from '../api/hooks';
 import type { DraftRequest, Suggestion, Term } from '../api/types';
 import { AiCoachCard } from '../components/AiCoachCard';
+import { DefenseMatrixCard } from '../components/DefenseMatrixCard';
 import { Glass, Panel } from '../components/Glass';
 import { HeroSearch, type HeroSearchHandle } from '../components/HeroSearch';
 import { RoleIcon } from '../components/DotaIcons';
@@ -61,6 +62,7 @@ export function DraftPage() {
         <div className="dr__side">
           <LanePanel hero={forHero} pos={pos} enemies={req.enemies} when={when} />
           <VsPanel hero={forHero} pos={pos} enemies={req.enemies} when={when} />
+          <DefenseMatrixCard hero={forHero} pos={pos} enemies={req.enemies} laneOpp={null} />
           <AiCoachCard hero={forHero} pos={pos} allies={req.allies} enemies={req.enemies} mode="draft" />
         </div>
       </div>

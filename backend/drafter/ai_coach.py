@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 
-from . import config
+from . import config, defense
 from .builds import counter as counter_mod, tags as hero_tags
 from .data import constants
 
@@ -195,6 +195,7 @@ def _local_coach(
     owned: list[str],
     clock: float | None,
     mode: str,
+    lane_opp: int | None = None,
 ) -> dict:
     """Zero-key offline tactical coach built on Dota Drafter's real counter engine & hero tags."""
     by_id = constants.hero_by_id()
@@ -217,8 +218,16 @@ def _local_coach(
         if len(items) >= 4:
             break
 
+    def_mat = defense.analyze(hero_id=hero_id, enemies=enemies, pos=pos, lane_opp=lane_opp) if enemies else None
     plan: list[str] = []
     if enemies:
+        if def_mat and def_mat.get("mid_plan"):
+            mp = def_mat["mid_plan"]
+            plan.append(f"Мид 1х1 vs {mp['opp_name']}: {mp['skills']}. {mp['plan']}")
+        if def_mat and def_mat.get("bkb_pierce"):
+            bp = ", ".join(f"{x['hero_name']} ({x['ability_name']})" for x in def_mat["bkb_pierce"][:2])
+            lv = def_mat["linken_verdict"]
+            plan.append(f"Пробивают BKB: {bp} · {lv['label']} ({lv['detail']})")
         escapers = _tagged_enemies(enemies, "escape") or _tagged_enemies(enemies, "mobility")
         healers = _tagged_enemies(enemies, "heal") or _tagged_enemies(enemies, "regen")
         evasion = _tagged_enemies(enemies, "evasion")
@@ -226,14 +235,18 @@ def _local_coach(
         disablers = [str(by_id[e]["name"]) for e in enemies if e in by_id and "Disabler" in (by_id[e].get("roles") or [])]
         nukers = [str(by_id[e]["name"]) for e in enemies if e in by_id and "Nuker" in (by_id[e].get("roles") or [])]
 
-        if len(disablers) >= 2:
-            plan.append(f"Контроль ({', '.join(disablers[:3])}): не заходи первым без BKB / Lotus и не принимай драку в темноте.")
-        elif len(nukers) >= 2:
-            plan.append(f"Магический бёрст ({', '.join(nukers[:3])}): ранний Mage Slayer / Pipe / BKB резко режет их урон в мидгейме.")
-        else:
-            plan.append(f"Темп против {', '.join(enemy_names[:3])}: играй от вижена и навязывай драки на своих таймингах.")
+        if not plan:
+            if len(disablers) >= 2:
+                plan.append(f"Контроль ({', '.join(disablers[:3])}): не заходи первым без BKB / Lotus и не принимай драку в темноте.")
+            elif len(nukers) >= 2:
+                plan.append(f"Магический бёрст ({', '.join(nukers[:3])}): ранний Mage Slayer / Pipe / BKB резко режет их урон в мидгейме.")
+            else:
+                plan.append(f"Темп против {', '.join(enemy_names[:3])}: играй от вижена и навязывай драки на своих таймингах.")
 
-        if healers:
+        if def_mat and def_mat.get("is_monkey_king") and def_mat.get("tree_breakers"):
+            tb = ", ".join(x["hero_name"] for x in def_mat["tree_breakers"][:3])
+            plan.append(f"Ломают деревья против MK ({tb}): не сиди на ветке в центре драки без инфы по их кд.")
+        elif healers:
             plan.append(f"Реген/хил ({', '.join(healers[:2])}): держи антихил (Spirit Vessel / Shiva / Skadi), иначе драки затянутся.")
         elif illusions:
             plan.append(f"Иллюзии ({', '.join(illusions[:2])}): нужен AoE-клир или быстрый фокус оригинала до разгона.")
@@ -298,6 +311,7 @@ def _build_prompt(
     gold: int | None,
     mode: str,
     counter_hints: list[dict] | None = None,
+    defense_info: dict | None = None,
 ) -> tuple[str, str]:
     sys_msg = (
         "Ты сильный Immortal-тренер по Dota 2 (актуальный патч 7.42a, есть герой Bex & Bogg; "
@@ -328,6 +342,19 @@ def _build_prompt(
     if counter_hints:
         hints_txt = "; ".join(f"{h['key']} ({h['name']}): {h['reason']}" for h in counter_hints[:4])
         parts.append(f"Подсказки контр-движка по врагам: {hints_txt}")
+    if defense_info:
+        bp = defense_info.get("bkb_pierce") or []
+        if bp:
+            parts.append("Пробивают BKB: " + ", ".join(f"{x['hero_name']} ({x['ability_name']})" for x in bp[:4]))
+        lv = defense_info.get("linken_verdict") or {}
+        if lv.get("label"):
+            parts.append(f"Оценка Linken's Sphere: {lv['label']} — {lv.get('detail', '')}")
+        tb = defense_info.get("tree_breakers") or []
+        if defense_info.get("is_monkey_king") and tb:
+            parts.append("Ломают деревья против Monkey King: " + ", ".join(x["hero_name"] for x in tb[:4]))
+        mp = defense_info.get("mid_plan")
+        if mp:
+            parts.append(f"Оппонент 1х1 на линии: {mp['opp_name']} ({mp['matchup_label']}). Дай чёткую раскачку 1–6 и план 0–10 мин против него.")
     return sys_msg, "\n".join(parts)
 
 
@@ -503,6 +530,7 @@ def coach(
     gold: int | None = None,
     mode: str = "game",
     force: bool = False,
+    lane_opp: int | None = None,
 ) -> dict[str, Any]:
     allies = list(allies or [])
     enemies = list(enemies or [])
@@ -510,7 +538,9 @@ def coach(
 
     pref = os.getenv("AI_PROVIDER", "auto").strip().lower()
     chain = _provider_chain(pref)
-    local_res = _local_coach(hero_id=hero_id, pos=pos, allies=allies, enemies=enemies, owned=owned, clock=clock, mode=mode)
+    local_res = _local_coach(
+        hero_id=hero_id, pos=pos, allies=allies, enemies=enemies, owned=owned, clock=clock, mode=mode, lane_opp=lane_opp
+    )
     if not chain or os.environ.get("DRAFTER_NO_NET") == "1":
         return local_res
 
@@ -520,6 +550,7 @@ def coach(
         mode,
         hero_id,
         pos,
+        lane_opp,
         tuple(sorted(allies)),
         tuple(sorted(enemies)),
         tuple(sorted(owned)),
@@ -531,6 +562,7 @@ def coach(
 
     by_id = constants.hero_by_id()
     hero_name = str(by_id[hero_id]["name"]) if hero_id and hero_id in by_id else None
+    def_info = defense.analyze(hero_id=hero_id, enemies=enemies, pos=pos, lane_opp=lane_opp) if enemies else None
     sys_msg, user_msg = _build_prompt(
         hero_name=hero_name,
         pos=pos,
@@ -541,6 +573,7 @@ def coach(
         gold=gold,
         mode=mode,
         counter_hints=local_res.get("items") or [],
+        defense_info=def_info,
     )
     custom_model = os.getenv("AI_MODEL", "").strip()
     errors: list[str] = []
@@ -602,3 +635,205 @@ def test_connection() -> dict:
         return {"ok": True, "provider": active, "model": model, "message": f"Ключ работает ({active} · {model})!"}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "provider": active, "model": model, "message": f"Ошибка ключа: {str(e)[:200]}"}
+
+
+# ---------- Post-match Replay AI Breakdown («Ты сделал → Надо было») -----------------------------
+
+_MATCH_COACH_CACHE: dict[tuple, tuple[float, dict[str, Any]]] = {}
+
+
+def _local_match_coach(d: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic post-match replay critique from parsed OpenDota facts (works offline)."""
+    mistakes: list[dict[str, str]] = []
+    pos = d.get("pos") or 1
+    is_core = pos <= 3
+    hname = d.get("hero_name") or "герой"
+
+    # 1. Late boots
+    bmin = d.get("boots_min")
+    if is_core and bmin is not None and bmin >= 7.5:
+        mistakes.append({
+            "time": d.get("boots_mmss") or f"{int(bmin)}:00",
+            "what_happened": f"Первый сапог куплен только на {d.get('boots_mmss')} — ты слишком долго бегал медленнее оппонента.",
+            "how_to_play": "На коре/мидере вези Boots of Speed к 3:30–4:30 до жадных слотов, иначе легко отдавать киллы на линии и рунах.",
+        })
+
+    # 2. Early deaths / lane gap
+    early_d = [x for x in (d.get("deaths_log") or []) if x["t"] < 600]
+    opp = d.get("lane_opp")
+    if len(early_d) >= 2:
+        who = ", ".join(f"{x['mmss']} ({x['killer']})" for x in early_d[:3])
+        opp_txt = f" К 10-й минуте {d.get('progression', {}).get('10m', {}).get('lh', '?')} LH против {opp['lh10']} у {opp['name']}." if opp and opp.get("lh10") is not None else ""
+        mistakes.append({
+            "time": early_d[0]["mmss"],
+            "what_happened": f"{len(early_d)} смерти до 10-й минуты: {who}.{opp_txt}",
+            "how_to_play": "После 1-й смерти не торгуйся 1х1 на линии: подтягивай пачку крип-агро, толкай её спеллами и забирай ближний кемп в лесу.",
+        })
+
+    # 3. Unused BKB deaths or Linken's opportunity
+    bkb_unused = d.get("bkb_unused_deaths") or []
+    def_info = d.get("defense") or {}
+    if bkb_unused:
+        mistakes.append({
+            "time": bkb_unused[0],
+            "what_happened": f"Умер с готовым BKB, не нажав его (в драках на {', '.join(bkb_unused[:3])}; всего нажатий BKB: {d.get('bkb_uses', 0)}).",
+            "how_to_play": "Против прыжков из тумана не светись первым — заходи в драку вторым темпом или собирай Linken's Sphere против BKB-пирс инициации.",
+        })
+    elif def_info.get("bkb_pierce") and def_info.get("linken_verdict") == "Линка имба":
+        major_keys = {m["key"] for m in d.get("major_items") or []}
+        if "sphere" not in major_keys and (d.get("deaths") or 0) >= 5:
+            mistakes.append({
+                "time": "20:00",
+                "what_happened": f"Против {', '.join(def_info['bkb_pierce'][:2])} (пробивают BKB) ты не собрал Linken's Sphere, хотя сбивов у врагов почти не было ({def_info.get('linken_count', 0)}).",
+                "how_to_play": "Сначала проверяй, кто пробивает BKB и сколько скиллов сбивают Линку — в такой драфт Linken's выключает вражеского инициатора.",
+            })
+
+    # 4. Farm stalls or long item gap
+    if d.get("lh_stalls"):
+        mistakes.append({
+            "time": d["lh_stalls"][0].split("–")[0] + ":00",
+            "what_happened": f"Простой по фарму: {', '.join(d['lh_stalls'][:2])}.",
+            "how_to_play": "Не стой в ожидании драки без крипов: каждый раз между стычками забирай пачку на безопасной линии или кемп по пути.",
+        })
+    elif is_core and (d.get("item_gap_min") or 0) >= 9.0:
+        mistakes.append({
+            "time": "22:00",
+            "what_happened": f"Дыра по темпу: {d['item_gap_min']:.0f} мин без нового крупного слота (на смертях потеряно ~{d.get('gold_lost_deaths', 0)} золота).",
+            "how_to_play": "Не сливай золото на лишние смерти и ранние байбеки — довези ключевой защитный слот и только потом принимай драку.",
+        })
+
+    # 5. Free wards / excessive deaths
+    if (d.get("deaths") or 0) >= 7:
+        top_k = ", ".join(f"{k} ×{n}" for k, n in (d.get("top_killers") or [])[:2])
+        ward_note = " и 0 поставленных обсов" if d.get("obs_placed") == 0 else ""
+        mistakes.append({
+            "time": (d.get("deaths_log") or [{}])[-1].get("mmss") or "25:00",
+            "what_happened": f"{d['deaths']} смертей за игру{ward_note}" + (f" (чаще всего убивали: {top_k})." if top_k else "."),
+            "how_to_play": "Поставь цель ≤5 смертей: если главных инициаторов врага нет на миникарте — уходи с открытой линии и ставь себе бесплатный обс на вход в лес.",
+        })
+
+    if not mistakes:
+        mistakes.append({
+            "time": "10:00",
+            "what_happened": f"Грубых системных провалов по цифрам не видно ({d.get('kda')}, {d.get('gpm')} GPM).",
+            "how_to_play": "Держи темп по строениям и Рошану после выигранных драк, чтобы закрывать игру на пике силы.",
+        })
+
+    outcome = "Победа" if d.get("win") else "Поражение" if d.get("win") is False else "Матч"
+    summary = (
+        f"{outcome} на {hname} ({d.get('kda')} · {d.get('gpm')} GPM · {d.get('duration_min')} мин). "
+        + (f"На смертях потеряно {d['gold_lost_deaths']} золота." if d.get("gold_lost_deaths") else "Ключевые моменты разобраны по логу реплея.")
+    )
+    next_rule = (
+        "Правило на следующую игру: сапог до 4:30, ≤5 смертей и проверка Tab перед каждым защитным слотом."
+        if is_core
+        else "Правило на следующую игру: первый сейв-слот (Force/Glimmer) до 20-й минуты и ≤6 смертей."
+    )
+
+    facts = []
+    if d.get("boots_mmss"):
+        facts.append(f"Сапог: {d['boots_mmss']}")
+    if d.get("gold_lost_deaths"):
+        facts.append(f"Потеряно смертями: -{d['gold_lost_deaths']}g")
+    if d.get("bkb_min") is not None:
+        facts.append(f"BKB: {int(d['bkb_min'])}м · нажато {d.get('bkb_uses', 0)}×")
+    if d.get("obs_placed") is not None:
+        facts.append(f"Варды: {d['obs_placed']} обс / {d.get('sen_placed', 0)} сент")
+    if d.get("top_killers"):
+        facts.append("Убивал: " + ", ".join(f"{k} ×{n}" for k, n in d["top_killers"][:2]))
+
+    return {
+        "provider": "local",
+        "model": "Локальный разбор реплея",
+        "parsed": bool(d.get("parsed")),
+        "summary": summary,
+        "mistakes": mistakes[:4],
+        "next_game_rule": next_rule,
+        "facts": facts,
+        "cloud_hint": "Подключи бесплатный ключ Groq или Google AI Studio в Настройках → ИИ-коуч для глубокого AI-разбора реплея.",
+    }
+
+
+def coach_match(match_id: int, hero_id: int, force: bool = False) -> dict[str, Any]:
+    """Post-match AI replay breakdown for one player («Ты сделал → Надо было»)."""
+    from . import ruin, ruin_detail
+
+    raw = ruin.fetch(match_id, refresh=False)
+    analysis = ruin.analyze(raw)
+    od = raw.get("opendota") or {}
+    digest = ruin_detail.player_replay_digest(od, analysis.get("players") or [], hero_id)
+    if not digest:
+        raise ValueError("Игрок с таким героем не найден в этом матче")
+
+    local_res = _local_match_coach(digest)
+    pref = os.getenv("AI_PROVIDER", "auto").strip().lower()
+    chain = _provider_chain(pref)
+    if not chain or os.environ.get("DRAFTER_NO_NET") == "1":
+        return local_res
+
+    cache_key = (match_id, hero_id, tuple(chain), os.getenv("AI_MODEL", "").strip(), bool(digest.get("parsed")))
+    if not force:
+        cached = _MATCH_COACH_CACHE.get(cache_key)
+        if cached and time.monotonic() - cached[0] < 600.0:
+            return cached[1]
+
+    sys_msg = (
+        "Ты жёсткий, конкретный Immortal-тренер по Dota 2 (патч 7.42a). "
+        "Тебе дан точный JSON-лог разобранного реплея одного игрока (тайминги сапога, раскачка, смерти с убийцами, "
+        "нажатия BKB, реальные слоты врагов — НИКОГДА не выдумывай предметы, которых нет в enemy_builds!). "
+        "Пиши коротко, без воды, на русском языке, в формате «Ты сделал → Надо было». "
+        "Верни СТРОГО валидный JSON без markdown:\n"
+        '{"summary": "1-2 предложения с главным диагнозом этой игры", '
+        '"mistakes": [{"time": "4:35", "what_happened": "что конкретно игрок сделал не так", "how_to_play": "что надо было сделать вместо этого"}], '
+        '"next_game_rule": "1 конкретное правило на следующую игру"}'
+    )
+    user_msg = json.dumps(digest, ensure_ascii=False)
+    custom_model = os.getenv("AI_MODEL", "").strip()
+    errors: list[str] = []
+
+    for active in chain:
+        key = _key_for(active)
+        meta = PROVIDERS[active]
+        model = custom_model or str(meta["default_model"])
+        try:
+            if active == "gemini":
+                raw_txt, model = _call_gemini(key, model, sys_msg, user_msg)
+            else:
+                extra = (
+                    {"HTTP-Referer": "https://github.com/kuzak018-arch/ddddq", "X-Title": "Dota Drafter"}
+                    if active == "openrouter"
+                    else None
+                )
+                raw_txt = _call_openai_compat(str(meta["url"]), key, model, sys_msg, user_msg, extra)
+            parsed = _extract_json(raw_txt)
+            if not parsed:
+                raise ValueError("LLM вернула не JSON")
+            raw_m = parsed.get("mistakes") or []
+            clean_m = [
+                {
+                    "time": str(x.get("time") or "—")[:12],
+                    "what_happened": str(x.get("what_happened") or "").strip()[:260],
+                    "how_to_play": str(x.get("how_to_play") or "").strip()[:260],
+                }
+                for x in raw_m
+                if isinstance(x, dict) and (x.get("what_happened") or x.get("how_to_play"))
+            ][:4]
+            result = {
+                "provider": active,
+                "model": model,
+                "parsed": bool(digest.get("parsed")),
+                "summary": str(parsed.get("summary") or "").strip() or local_res["summary"],
+                "mistakes": clean_m or local_res["mistakes"],
+                "next_game_rule": str(parsed.get("next_game_rule") or "").strip() or local_res["next_game_rule"],
+                "facts": local_res["facts"],
+                "cloud_hint": None,
+            }
+            _MATCH_COACH_CACHE[cache_key] = (time.monotonic(), result)
+            return result
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{active}: {str(e)[:140]}")
+
+    return {
+        **local_res,
+        "fallback_error": " · ".join(errors) if errors else None,
+    }

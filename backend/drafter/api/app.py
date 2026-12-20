@@ -966,6 +966,23 @@ def match_ruin(match_id: int, refresh: bool = False):
         raise HTTPException(404, str(e)) from e
 
 
+class MatchCoachIn(BaseModel):
+    hero: int = Field(..., ge=1)
+    force: bool = False
+
+
+@app.post("/match/{match_id}/coach")
+def match_ai_coach(match_id: int, body: MatchCoachIn):
+    """Post-match AI replay breakdown («Ты сделал → Надо было») for one player."""
+    from .. import ai_coach
+    if match_id <= 0:
+        raise HTTPException(422, "нужен номер матча")
+    try:
+        return ai_coach.coach_match(match_id, body.hero, force=body.force)
+    except (ruin.RuinError, ValueError) as e:
+        raise HTTPException(404, str(e)) from e
+
+
 @app.get("/me/matches")
 def my_matches_list(refresh: bool = False):
     """Recent ranked matches with an estimate of how I played. Answers from the cache at once and
@@ -1271,7 +1288,7 @@ def game_live(targets: str = "", skills: str = "", pos: int | None = Query(None,
     live = _live()
     keys = [k for k in targets.split(",") if re.fullmatch(r"[a-z0-9_]{1,60}", k)][:30]
     order = [k for k in skills.split(",") if re.fullmatch(r"[a-z0-9_]{1,80}", k)][:30]
-    out = ingame.hints(live, keys, order)
+    out = ingame.hints(live, keys, order, pos=pos)
     out["pace"] = pace.pace(live, (live or {}).get("hero_id"), pos)
     return out
 
@@ -2016,6 +2033,14 @@ class AiCoachIn(BaseModel):
     enemies: list[int] = Field(default_factory=list)
     mode: str = Field("game", pattern=r"^(draft|game)$")
     force: bool = False
+    lane_opp: int | None = None
+
+
+class DefenseIn(BaseModel):
+    hero: int | None = None
+    pos: int = Field(2, ge=1, le=5)
+    enemies: list[int] = Field(default_factory=list)
+    lane_opp: int | None = None
 
 
 @app.get("/ai/status")
@@ -2057,7 +2082,38 @@ def ai_coach_analyze(body: AiCoachIn):
         gold=live.get("gold") if live else None,
         mode=body.mode,
         force=body.force,
+        lane_opp=body.lane_opp,
     )
+
+
+@app.post("/game/defense")
+def game_defense_matrix(body: DefenseIn):
+    """Defense Matrix (BKB-piercing disables, Linken's breakers, MK tree-breakers) + 1v1 mid plan."""
+    from .. import defense
+    live = _live()
+    return defense.analyze(
+        hero_id=body.hero or (live.get("hero_id") if live else None),
+        enemies=body.enemies[:5],
+        pos=body.pos,
+        lane_opp=body.lane_opp,
+    )
+
+
+@app.get("/trainer/mobile")
+def trainer_mobile_html(download: bool = False):
+    """Serve the standalone offline mobile HTML trainer for Mid / Monkey King (7.42a)."""
+    from fastapi.responses import HTMLResponse
+    from .. import trainer_export
+    html, _ = trainer_export.render_html()
+    headers = {"Content-Disposition": 'attachment; filename="dota-mid-trainer-742a.html"'} if download else {}
+    return HTMLResponse(content=html, headers=headers)
+
+
+@app.post("/trainer/export")
+def trainer_mobile_export():
+    """Write the standalone offline mobile trainer HTML to exports/mid_trainer.html."""
+    from .. import trainer_export
+    return trainer_export.export_file()
 
 
 # ---------- Personal MMR Leaks Audit (me_audit.py) ---------------------------------------------
